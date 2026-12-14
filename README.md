@@ -4,7 +4,11 @@
 
 [打开 3D 查看器](https://longern.github.io/husky-hood/)　·　[半透明侧视图](https://longern.github.io/husky-hood/?view=side&opacity=35)　·　[下载 I 版头套 GLB](https://longern.github.io/husky-hood/docs/Husky.glb)
 
+[![I 版的正面、45° 和侧面](review/I-views.png)](https://longern.github.io/husky-hood/)
+
 ## 查看模型
+
+默认显示 I 版，首次加载头套与头模约 29 MB。I 版这次收薄了耳根，调整了耳背和耳窝，保留头围、眼孔和鼻尖位置。
 
 进入页面后，可切换 A 至 I 版，拖动旋转，滚轮缩放。开启「头套半透明」可以检查眼孔、耳侧和后脑的相对位置。手机上点击右上角的设置按钮。可用 `?view=side&opacity=35` 直接显示半透明侧视图。
 
@@ -26,7 +30,7 @@ python -m playwright install chromium
 bash model/rebuild.sh
 ```
 
-重建会更新 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。含头模的组合文件保存为 `build/Husky-AM056.glb`。A 至 H 版以历史 GLB 和 PDF 保留。
+重建后运行 `npm run build` 刷新页面中的文件版本号。重建会更新 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。含头模的组合文件保存为 `build/Husky-AM056.glb`。A 至 H 版以历史 GLB 和 PDF 保留。
 
 ## 素材
 

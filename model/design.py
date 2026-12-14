@@ -89,26 +89,38 @@ earPath=spline([(186,59,6**2,4,9**2),(204,57,23**2,6,25**2),
  (290,54,36.8**2,15,37**2),(301,55.8,30.7**2,20,31**2),
  (312,57.8,23.3**2,26,24**2),(322,59.1,16.6**2,31,16.6**2),
  (330,60,9.7**2,35.5,9.6**2),(334.7,60.3,0,37.7,0)])
+# Independent fore and aft shaping from the visible ear in profile.
+# The upper pole and the frontal half-widths stay registered to AM-056.
+earSection=spline([(186,1,0),(221,1,0),(241,.907,0),(265,.78,.1),
+ (280,.754,.5),(290,.766,1.),(300,.776,.83),(311,.82,.82),
+ (321,.886,.71),(328,.949,.34),(334,1,0)],False)
 def ears(x,y,z):
  x=x/.915
- z=(z-8)*1.115+4.5
  cx,r2,cz,d2=earPath(y)
+ thick,shift=earSection(y)
+ z=cz+((z-8-shift)*1.115+4.5-cz)/thick
  u=x-cx
- p=z-cz+(.205+.265*remap(y,334,255))*u
+ # The inner rim turns outward a little farther than the original at
+ # the upper third, gradually relaxing towards the root.
+ flare=.231+.144*remap(y,333,291)+.092*blob((y-312)/16)
+ p=z-cz+flare*u
  r2=high(.001,r2)
  e=sqrt(u*u+p*p*r2/high(d2,.001)+.0001)
  profile=(e*e-r2)/high(e+sqrt(r2),19.)
  profile+=high(y-334.7,0)*1.19+high(186-y,0)
- # The bowl is a tapered, tilted scoop within the pinna. Its rounded
- # inner rim turns outwards and its lower end rolls into the forehead.
- uu=x-60.35+.119*(y-299)
- vv=y-273+.145*(x-61)
- side=29.15-.204*(y-280)
+ # Hollow behind the roll. Rounding the two lower corners avoids
+ # the previous horizontal shelf where the ear meets the skull.
+ uu=x-61.4+.08*(y-295)
+ vv=y-276+.14*(x-61)
+ side=30.8-.212*(y-280)
  depth=(p-2)/sqrt(high(d2,1))
- blade=abs(uu/high(8,side))**2.12+abs(vv/55.1)**2.16
- bowl=14.4*(blade+abs((depth-1.14)/.824)**2.-1)
- bowl=-soft(-bowl,-(228+.56*(73-x)+.007*(x-58)**2-y)*.75,12.3)
- pin=minus(profile,bowl,6.05)
+ blade=abs(uu/high(8,side))**2.08+abs(vv/53.7)**2.1
+ # Lift the floor of the concha towards its root, transitioning to
+ # the forehead on a longer curve, with a distinct rim all around.
+ hollow=.855-.23*remap(y,311,265)
+ bowl=14.4*(blade+abs((depth-1.108)/hollow)**2.-1)
+ bowl=-soft(-bowl,-(232+.66*(73-x)+.013*(x-58)**2-y)*.77,13.)
+ pin=minus(profile,bowl,5.65)
  return pin,bowl,depth,uu,profile
 # A stack of asymmetric transverse sections. z=front and z=back are
 # registered separately so the silhouette does not inherit ellipsoid arcs.
@@ -209,7 +221,7 @@ def form(x,y,z):
  h-=2.24*blob((gap-6.5)/9.9)*blob((x-33.6)/13.5)*blob((Z-124)/30)
  h+=1.06*blob(x/1.31)*remap(Z,153,165)*remap(Y,79,86)*remap(Y,104,98)
  pin,bowl,d,u,outer=ears(x,y,z)
- h=soft(h,pin,13.75)
+ h=soft(h,pin,15.3+4.9*remap(z,12,-17))
  h+=2.19*blob((x-39.9)/11.55)*blob((y-275)/19.5)*remap(z,23,46)
  a,air=nose(X,Y,Z)
  h=soft(h,a,3.2)

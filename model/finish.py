@@ -26,7 +26,11 @@ shade*=.99-.32*remap(x,24,7)*remap(v,323,410)*remap(z,60,89)
 taper=remap(v,690,625)*remap(s,1190,1280)
 shade*=high(taper,remap(v,564,450))
 pin,well,depth,u,pr=ears(x,y,z)
-earpaint=ink(3.18-well,6.1)*ink(depth-.04,.17)*remap(228+.56*(73-x/.915)+.007*(x/.915-58)**2-y,7,-6)*ink(2.55-pr,6.7)
+earpaint=ink(3.68-well,6.45)*ink(depth-.04,.17)*remap(232+.66*(73-x/.915)+.013*(x/.915-58)**2-y,7,-6)*ink(2.95-pr,6.55)
+# Keep warm white on the face of the pinna. The field from the
+# hollow must fall off before it reaches the scalp below the rim.
+front_edge=45.7-.42*high(283-y,0)-.012*high(274-y,0)**2
+earpaint*=remap(front_edge-z,-4.7,6.0)+(1-remap(front_edge-z,-4.7,6.0))*remap(y,276,298)
 earpaint*=remap(y,330,320)
 shade*=1-earpaint
 d,b,U=ocular(x,y,z)
@@ -65,8 +69,9 @@ c*=1-(.29*blob((slit+1.16)/2.42)*remap(z,95,137)*blob(x/28.7))[:,None]
 c*=1-(.28*blob((y-96)/7.5)*remap(z,145,160)*blob(x/14.2))[:,None]
 x,y,z=realx,realy,realz
 c*=1-((.46*ao+.46*remap(ao,.63,1))*(1-.55*remap(z,77,95)*blob((y-175)/11)*blob((x-32)/18)))[:,None]
-c*=1+(.24*earpaint)[:,None]
-c*=1-(.35*earpaint*blob((u+2.8)/12.3)*blob((y-282)/31))[:,None]*np.array([.64,.94,1.08])
+c*=1+(.155*earpaint)[:,None]
+c*=1-(.24*earpaint*blob((u+2.8)/12.3)*blob((y-282)/31))[:,None]*np.array([.64,.94,1.08])
+c*=1-(.22*earpaint*remap(y,299,267)*remap(z,18,33))[:,None]
 # Model units are millimetres up to this point; glTF uses metres.
 m.apply_scale(.001)
 m.visual=tr.visual.TextureVisuals(material=tr.visual.material.PBRMaterial(name='Ivory • graphite • onyx',baseColorFactor=[255]*4,roughnessFactor=.465,metallicFactor=0.0))
