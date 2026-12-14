@@ -1,4 +1,4 @@
-"""J – traced guides in the coordinate system of Husky-F.png.
+"""J2 – traced guides in the coordinate system of Husky-F.png.
 Coordinates in code are millimeters. v and s index rows of the art and the
 horizontal axis of the profile respectively. Increasing z points to the snout.
 """
@@ -46,16 +46,20 @@ inside=smoothed('pinnaInside',1,2)
 earRear=smoothed('pinnaBack',1,3)
 # The pressure-free eye line follows the canthi, not a scaled ellipse.
 # Coordinates measured from the centre seam of the frontal drawing.
-lid=spline([(40,420,0),(43,417,6.9),(52,413.4,13.25),(63,409.4,17.4),
- (74,407.1,18.25),(84,404.5,16.05),(95,401.2,10.2),(101,400.6,4.3),(102,401,0)],False)
+lid=spline([(40,421,0),(43,417.5,6.6),(52,414.4,13.05),(63,409.4,17.55),
+ (74,407.9,18.25),(84,405.9,16.8),(95,403.1,9.52),(101,402.6,2.83),(102,403,0)],False)
 def ocular(x,y,z):
  # Two flared almond apertures with the same fixed AM-056 pupil datum.
- U=(x-32.2)/(.504+.029*remap(z,95,104))+71
+ # The new bevel opens laterally toward the temples. The medial seat
+ # stays in the same place on AM-056 and the eye itself is unmodified.
+ outer=remap(x,35,49)
+ fan=(3.35+1.58*remap(z,88,97))*outer
+ U=(x-fan-32.2)/(.504+.029*remap(z,95,104))+71
  mid,half=lid(U)
  gap=y-(176.5+(407-mid)*.502+.32)
  dx=high(abs(U-71)-31,0)*.504
  height=half*.498
- height=height+remap(gap,0,4)*(3.62*blob((U-47)/10.7)*remap(U,40,43))
+ height=height+remap(gap,0,4)*(2.56*blob((U-46.8)/10.5)*remap(U,40,43))
  d=abs(gap)-height
  return low(d,0)+sqrt(dx*dx+high(d,0)**2+1e-5),gap,U
 
@@ -65,20 +69,28 @@ def nose(x,y,z):
  a=y-119.47
  rz=15.3
  depth=(z-173.95)/rz
- r=21.2-4.65*remap(y,114,97)-2.1*remap(y,121,131)
+ r=21.32-6.08*remap(y,111,97)-2.45*remap(y,121,131)
  h=a/(9.34+12.76*remap(a,0,-3))
- d=13.8*((abs(x/r)**2.32+abs(h)**2.05+depth**2+1e-8)**.5-1)
- d=soft(d,oval(x,y-103.6,z-172.45-.36*(y-103.6),12.5,9.75,9.95),5.25)
+ d=13.8*((abs(x/r)**2.18+abs(h)**2.05+depth**2+1e-8)**.5-1)
+ d=soft(d,oval(x,y-103.6,z-172.45-.36*(y-103.6),10.15,10.35,10.26),5.25)
  # Recessed nostrils and short, lateral alar grooves.
- t=x-9.25
- u=y-110.35-.246*t
- v=z-183.95+.39*t-.27*u
- hole=oval(t-.068*v,u,v,4.23,4.75,10.35)
+ t=x-9.80
+ u=y-110.12-.152*t
+ v=z-183.15+.43*t-.14*u
+ hole=oval(t-.042*v,u,v,5.04,4.95,12.48)
  q=clip(x-10,0,10.2)
- h=y-106.03+.29*q-.098*q*q
- b=z-184.18+.30*q+.090*q*q-.14*h
- fold=oval(x-14,h,b,6.35,1.13,4.16)
+ h=y-106.63+.24*q-.094*q*q
+ b=z-182.64+.37*q+.089*q*q-.14*h
+ fold=oval(x-14.4,h,b,6.35,1.15,5.9)
  return d,soft(hole,fold,1.35)
+
+# Fit the lateral skull and the pinnae together. The leading edge
+# of the band stops above the real ears, which have little clearance.
+contour=spline([(176,0),(186,.14),(194,.61),(202,1.53),(212,2.81),(220,3.13),
+ (232,2.88),(241,2.56),(251,2.74),(260,3.67),(270,4.65),(280,4.55),
+ (292,3.25),(304,1.3),(320,0)],False)
+def lateral_coord(x,y):
+ return x+contour(y)*remap(x,43,81)
 
 # Pinna sections, front and side tangencies independent.
 # Use squared radii through the apex to avoid a flat, dark end cap.
@@ -86,7 +98,7 @@ earPath=spline([(181,53,6**2,0,10**2),(202,56,21**2,5,25**2),
  (215,54,29**2,9,32**2),(228,51,34.5**2,13,40**2),(242,50,38.45**2,16,40.5**2),
  (254,50,39.35**2,16.8,40.15**2),(267,50,38.3**2,16.8,37.2**2),(281,50.3,35.6**2,16.7,33.4**2),
  (293,51.2,31.8**2,18.8,28**2),(305,52.7,26.4**2,23.7,22.5**2),
- (317,53.5,19.35**2,29.8,16.6**2),(326,53.9,12.2**2,35.3,11.6**2),(333.5,54.6,0,39.4,0)])
+ (317,53.3,19.95**2,29.5,16.7**2),(326,53.55,12.25**2,34.1,11.8**2),(333.5,54.1,0,37.4,0)])
 def ears(x,y,z):
  # The forward rim rolls into a deep concha whose floor continues
  # onto the temple. The opening flares outward below the ear tip.
@@ -98,15 +110,15 @@ def ears(x,y,z):
  e=sqrt(u*u+p*p*r2/high(d2,.001)+.0001)
  profile=(e*e-r2)/high(e+sqrt(r2),19.)
  profile+=high(y-333.5,0)*1.19+high(181-y,0)
- uu=x-54.65+.128*(y-289)
- vv=y-271+.19*(x-55)
- side=29.83-.187*(y-277)
+ uu=x-55.1+.105*(y-289)
+ vv=y-269+.16*(x-55)
+ side=30.35-.149*(y-277)
  depth=(p-1.55)/sqrt(high(d2,1))
- blade=abs(uu/high(9,side))**2.18+abs(vv/55.2)**2.05
- hollow=.805-.174*remap(y,304,250)
+ blade=abs(uu/high(9,side))**2.18+abs(vv/57.4)**2.05
+ hollow=.864-.132*remap(y,303,248)
  bowl=15.7*(blade+abs((depth-1.09)/hollow)**2.-1)
- bowl=-soft(-bowl,-(219+.81*(79-x)+.005*(x-62)**2-y)*.84,12.8)
- pin=minus(profile,bowl,5.1)
+ bowl=-soft(-bowl,-(216+.74*(79-x)+.008*(x-62)**2-y)*.84,12.8)
+ pin=minus(profile,bowl,4.45)
  return pin,bowl,depth,uu,profile
 # A stack of asymmetric transverse sections. z=front and z=back are
 # registered separately so the silhouette does not inherit ellipsoid arcs.
@@ -145,11 +157,11 @@ bridge=spline([(82,179,34),(94,190,32.1),(103,189,28),(111,173.5,24.6),
  (118,165.4,24.15),(128,158.35,23.5),(142,149.85,23.0),(154,142.72,21.8),
  (166,135.63,20.2),(176,129.85,18.55),(182,126.55,16.7),(187,123.1,12.3)],False)
 # Define the shadow line by arc length along the tapering muzzle.
-lipcurve=spline([(76,85),(89,89.2),(99,91.95),(109,89.1),(120,83.6),
- (131,80.2),(142,79.5),(152,80.25),(162,82.7),(174,87)],False)
+lipcurve=spline([(76,85),(89,89.2),(99,92.5),(109,91.4),(120,86.0),
+ (131,82.91),(142,81.7),(152,82.08),(162,83.0),(174,85.2)],False)
 def lips(x,y,z):
- rise=5.2*blob(x/13.35)*remap(z,123,155)
- return y-lipcurve(z)-rise-2.9*remap(x,24,39)*remap(z,108,139)
+ rise=5.55*blob(x/13.35)*remap(z,123,155)
+ return y-lipcurve(z)-rise-3.6*remap(x,23,40)*remap(z,108,139)
 def muzzle(x,y,z):
  roof,w=bridge(z)
  floor=101.25
@@ -157,13 +169,13 @@ def muzzle(x,y,z):
  k=clip((z-97)/66,0,1)
  wing=oval(x,y-112+10.7*k,high(high(93-z,z-125),0),51.4-16.8*k,36-11*k,34.2)
  # A broad transition above, two distinct convex lip rolls below.
- cx=16.8+.104*(y-105)-.105*(z-144)
+ cx=17.2+.094*(y-105)-.084*(z-144)
  def lobe(t):
-  return oval(t,y-104.25+.036*(z-144),z-144.6+.255*t,23.45,29.05,28.6)
+  return oval(t,y-106.28+.061*(z-144),z-143.65+.198*t,23.81,30.42,29.09)
  pad=soft(lobe(x-cx),lobe(-x-cx),7.3)
  # Curved underside of the paired upper lips returns to the corner.
- pad+=2.05*remap(x,23,40)*remap(y,99,77)*remap(z,112,142)
- pad+=1.88*blob(x/9.)*remap(z,140,165)
+ pad+=1.14*remap(x,22,41)*remap(y,99,77)*remap(z,112,142)
+ pad+=2.43*blob(x/9.4)*remap(z,140,165)
  # Retain a continuous dorsal plane above the leather and return the
  # cheek under its alar wings. No separate spherical cap on the bridge.
  seat=z-174.2-9.1*remap(y,101,129)+.012*x*x
@@ -171,12 +183,13 @@ def muzzle(x,y,z):
  upper=soft(soft(wing,pad,14.7),ridge,11.8)
  recess=lips(x,y,z)
  # The chin sweeps into the underside of the jaw on a shallow shelf.
- jaw=oval(x,y-80.65-.029*(122-z),high(0,high(z-117,88-z)),37.4-.156*(z-112),20.25,38.6)
- upper=-soft(-upper,recess-1.61,6.2)
- lower=-soft(-jaw,-recess-.94,5.5)
+ jaw=oval(x,y-81.8-.035*(121-z),high(0,high(z-121,89-z)),35.5-.171*(z-111),19.3,33.4)
+ upper=-soft(-upper,recess-1.18,6.62)
+ lower=-soft(-jaw,-recess-1.34,6.92)
  core=oval(x,y-98.4,high(high(89-z,z-114),0),36.4,26,43.1)
- return soft(soft(upper,lower,6.77),core,5.35)
+ return soft(soft(upper,lower,7.5),core,5.35)
 def form(x,y,z):
+ x=lateral_coord(x,y)
  v=V(y)
  face=skull(x,y,z)
  t=x-33
@@ -186,29 +199,31 @@ def form(x,y,z):
  # the eyelid and a shallow valley running diagonally under the eye.
  peak=199.25+.10*t-.0138*t*t
  face+=remap(z,28,79)*(
-    -5.25*blob((t+1.5)/24.3)*blob((y-peak)/19.4)
+    -5.45*blob((t+1.3)/25.5)*blob((y-peak)/21.4)
     -3.6*blob((t+5)/17.6)*blob((y-211)/23)
     +2.66*blob(t/23)*blob((eyeheight-1.1)/10.8)
     +3.65*blob((x-49)/15.5)*blob((eyeheight+.6)/12.3)
-    -2.65*blob((x-37.3)/22)*blob((eyeheight+13.1)/12.4)
-    +4.5*blob((x-51.6-.46*(y-155))/13.95)*blob((y-152)/25)
-    -7.05*blob((x-65-.11*(y-148))/17.45)*blob((y-146)/30.5)
-    +2.65*blob(x/8.4)*blob((y-199)/22))
+    -2.25*blob((x-37.3)/24)*blob((eyeheight+13.1)/12.4)
+    +3.4*blob((x-51.6-.46*(y-155))/15.5)*blob((y-152)/25)
+    -6.63*blob((x-65-.11*(y-148))/18.6)*blob((y-146)/30.5)
+    +1.65*blob(x/9.6)*blob((y-199)/23))
  # The outer brow ends in a soft temporal plane.
- face+=2.7*blob((x-64)/15)*blob((y-208)/26)*remap(z,20,49)
+ face+=1.52*blob((x-64)/17)*blob((y-208)/32)*remap(z,20,49)
  face+=1.05*blob((cut-4.8)/4.3)*remap(z,76,95)*remap(b,1,6)
  face-=1.4*blob((cut-1.05)/3.2)*remap(z,72,94)
  X,Y,Z=local(x,y,z)
  h=soft(face,muzzle(X,Y,Z),22.6)
  gap=lips(X,Y,Z)
- end=blob((Z-102.5)/7.5)
- region=remap(Z,96,104)*remap(Z,171,157)*remap(x,52,43)
- h+=(1.75+2.15*end)*blob((gap+.06)/(1.68+end*.44))*region*remap(h,-7.2,-2.8)
- h-=2.4*blob((gap-7.85)/11.9)*blob((x-33.6)/13.8)*blob((Z-126)/32)
- h+=1.08*blob(x/1.28)*remap(Z,156,167)*remap(Y,81,87)*remap(Y,106,97)
+ end=blob((Z-107.2)/8.1)
+ region=remap(Z,98,107)*remap(Z,171,157)*remap(x,52,43)
+ h+=(1.58+2.59*end)*blob((gap+.06)/(1.77+end*.52))*region*remap(h,-7.2,-2.8)
+ h-=2.05*blob((gap-7.85)/12.2)*blob((x-33.6)/13.8)*blob((Z-126)/32)
+ h+=1.20*blob(x/1.40)*remap(Z,156,167)*remap(Y,81,87)*remap(Y,106,97)
  pin,bowl,d,u,outer=ears(x,y,z)
  h=soft(h,pin,15.4+5.2*remap(z,12,-17))
- h+=1.56*blob((x-39.9)/12.8)*blob((y-275)/19.5)*remap(z,23,46)
+ h+=1.97*blob((x-42)/11.8)*blob((y-273)/23.5)*remap(z,20,44)
+ # Turn the anterior rim into the crown on a curved fillet.
+ h-=1.54*blob((x-59)/20)*blob((y-248+.71*(x-59))/12)*remap(z,24,45)
  # A sweeping return along the anterior ear root continues onto the
  # side of the skull. Avoid a step where the temple meets the inner rim.
  h+=1.1*blob((x-63)/19)*blob((y-240+.65*(x-65))/13)*remap(z,24,52)
@@ -217,5 +232,5 @@ def form(x,y,z):
  # Shallow change of curvature at the front edge of the bridge.
  h+=.69*blob((z-180.4)/5.85)*remap(y,121,126)*remap(x,17,5)
  h=minus(h,air,1.49)
- h+=.7*blob(x/1.14)*remap(Z,175,182)*remap(Y,111,102)
+ h+=.95*blob(x/1.14)*remap(Z,175,182)*remap(Y,111,102)
  return h

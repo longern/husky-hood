@@ -62,6 +62,11 @@ for j in range(0,len(ay),10):
  y=ay[None,j:j+10,None]
  d=F[:,j:j+10]
  inner=Q[:,j:j+10]
+ # Trim only the exterior roll at the outer canthus. Budget the
+ # relief against the local wall field and leave the cavity untouched.
+ lateral=remap(x,35,47)*remap(x,67,51)*remap(z,67,86)
+ relief=6.27*blob((y-176.4-.083*(x-48))/11.48)*lateral
+ d=d+low(relief,high(0,inner-d-3.22))
  eye=ocular(x,y,z)[0]
  above=high(eye,66-z)
  shell=high(high(d,-inner),lipY-y)
@@ -82,9 +87,18 @@ if m.body_count!=1:
 np.savez('build/gfull.npz',v=m.vertices,f=m.faces)
 # An isosurface can pass exactly through a voxel corner. Weld the
 # resulting nearly coincident samples before quadric simplification.
-m.merge_vertices(digits_vertex=4)
-m.update_faces(m.nondegenerate_faces() & m.unique_faces())
-m.remove_unreferenced_vertices()
+# Only discard triangles whose endpoints actually coalesced.
+# A very narrow triangle with three distinct endpoints may still
+# close an edge in the level set.
+for digits in (4,3,5):
+ candidate=m.copy()
+ candidate.merge_vertices(digits_vertex=digits)
+ i,j,k=candidate.faces.T
+ candidate.update_faces((i!=j)&(j!=k)&(k!=i)&candidate.unique_faces())
+ candidate.remove_unreferenced_vertices()
+ if candidate.is_volume and candidate.euler_number==-2 and candidate.body_count==1:
+  m=candidate
+  break
 check(m)
 assert m.is_volume and m.euler_number==-2 and m.body_count==1
 original=m

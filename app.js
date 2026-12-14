@@ -13,12 +13,12 @@ const params = new URLSearchParams(location.search)
 const versionsById = new Map(variants.map(button=>[button.dataset.version,button.textContent]))
 const files = Object.fromEntries(variants.map(button=>{
   const id = button.dataset.version
-  return [id, downloads.map(link=>id==='J' ? link.href : link.dataset[id.toLowerCase()])]
+  return [id, downloads.map(link=>id==='J2' ? link.href : link.dataset[id.toLowerCase()])]
 }))
-const initialVersion = versionsById.has(params.get('version')) ? params.get('version') : 'J'
+const initialVersion = versionsById.has(params.get('version')) ? params.get('version') : 'J2'
 function selectFiles(version){
   for(const button of variants)button.setAttribute('aria-pressed',String(button.dataset.version===version))
-  document.querySelector('nav button:last-child').hidden=!['G','H','I','J'].includes(version)
+  document.querySelector('nav button:last-child').hidden=!['G','H','I','J','J2'].includes(version)
   downloads.forEach((el,i)=>{
     el.href=files[version][i]
     el.download=i===0?'Husky-'+version+'.glb':'Paint-Guide-'+version+'.pdf'
@@ -238,7 +238,7 @@ for(const button of variants){
      const next=await loadMask(version)
      if(mask.children[0]!==next){mask.clear();mask.add(next)}
      if(!mask.visible)$('#mask').click()
-     if(!['G','H','I','J'].includes(version)&&views[7].classList.contains('active'))preset(3)
+     if(!['G','H','I','J','J2'].includes(version)&&views[7].classList.contains('active'))preset(3)
      updateShell(next)
      selectFiles(version)
      dirty=true
