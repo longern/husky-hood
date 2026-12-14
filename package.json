@@ -7,7 +7,7 @@
   "name": "husky-hood",
   "private": true,
   "scripts": {
-    "build": "esbuild app.js --bundle --minify --format=esm --outfile=docs/app.js",
+    "build": "node build.mjs",
     "start": "python3 -m http.server 3000 --directory docs"
   }
 }

@@ -2,6 +2,8 @@
 
 基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。
 
+[打开 3D 查看器](https://longern.github.io/husky-hood/)　·　[半透明侧视图](https://longern.github.io/husky-hood/?view=side&opacity=35)　·　[下载 I 版头套 GLB](https://longern.github.io/husky-hood/docs/Husky.glb)
+
 ## 查看模型
 
 进入页面后，可切换 A 至 I 版，拖动旋转，滚轮缩放。开启「头套半透明」可以检查眼孔、耳侧和后脑的相对位置。手机上点击右上角的设置按钮。可用 `?view=side&opacity=35` 直接显示半透明侧视图。
@@ -12,7 +14,7 @@ GLB 下载和三色上色参考随版本切换。下载的头套不含头模，G
 
 已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
 
-修改 `app.js` 或 `ring.json` 后运行 `npm ci` 和 `npm run build`。部署 GitHub Pages 时选择 `main` 分支的 `/docs` 目录。
+首次开发运行 `npm ci`。修改 `app.js`、`ring.json` 或 `docs/index.html` 后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
 ## 重建 I 版
 
