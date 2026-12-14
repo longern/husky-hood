@@ -80,6 +80,13 @@ if m.body_count!=1:
  for o in pieces[:8]:check(o)
  m=pieces[0]
 np.savez('build/gfull.npz',v=m.vertices,f=m.faces)
+# An isosurface can pass exactly through a voxel corner. Weld the
+# resulting nearly coincident samples before quadric simplification.
+m.merge_vertices(digits_vertex=4)
+m.update_faces(m.nondegenerate_faces() & m.unique_faces())
+m.remove_unreferenced_vertices()
+check(m)
+assert m.is_volume and m.euler_number==-2 and m.body_count==1
 original=m
 for budget in (780000,890000,1000000):
  m=original.simplify_quadric_decimation(face_count=min(budget,int(len(original.faces)*.9)),aggression=5)
@@ -88,5 +95,15 @@ for budget in (780000,890000,1000000):
 else:m=original
 assert m.is_volume and m.is_watertight and m.euler_number==-2 and m.body_count==1
 tr.smoothing.filter_taubin(m,iterations=5)
+# Pin the very front of the nose in all three axes to I after meshing.
+# The local translation damps to zero well before the bridge or mouth.
+ref=tr.load('docs/Husky-I.glb',process=False).geometry['Latex']
+target=ref.vertices[ref.vertices[:,2].argmax()]*1000
+i=m.vertices[:,2].argmax()
+offset=target-m.vertices[i]
+info("Submillimetre registration, xyz (mm)",offset)
+assert np.linalg.norm(offset)<1.25
+m.vertices=m.vertices+remap(m.vertices[:,2],174,187)[:,None]*offset
+assert np.allclose(m.vertices[m.vertices[:,2].argmax()],target,rtol=0,atol=.0001)
 check(m)
 np.savez('build/outer.npz',v=m.vertices,f=m.faces)

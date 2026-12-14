@@ -9,17 +9,23 @@ for(const e of document.querySelectorAll('[data-icon]'))e.insertAdjacentHTML('af
 $('#settings').onclick=()=>$('aside').classList.toggle('show')
 const downloads=[$('#saveMask'),$('#guide')]
 const variants=[...document.querySelectorAll('#versions button')]
-const files={A:downloads.map(el=>el.dataset.a),B:downloads.map(el=>el.dataset.b),C:downloads.map(el=>el.dataset.c),D:downloads.map(el=>el.dataset.d),E:downloads.map(el=>el.dataset.e),F:downloads.map(el=>el.dataset.f),G:downloads.map(el=>el.dataset.g),H:downloads.map(el=>el.dataset.h),I:downloads.map(el=>el.href)}
+const params = new URLSearchParams(location.search)
+const versionsById = new Map(variants.map(button=>[button.dataset.version,button.textContent]))
+const files = Object.fromEntries(variants.map(button=>{
+  const id = button.dataset.version
+  return [id, downloads.map(link=>id==='J' ? link.href : link.dataset[id.toLowerCase()])]
+}))
+const initialVersion = versionsById.has(params.get('version')) ? params.get('version') : 'J'
 function selectFiles(version){
   for(const button of variants)button.setAttribute('aria-pressed',String(button.dataset.version===version))
-  document.querySelector('nav button:last-child').hidden=!['G','H','I'].includes(version)
+  document.querySelector('nav button:last-child').hidden=!['G','H','I','J'].includes(version)
   downloads.forEach((el,i)=>{
     el.href=files[version][i]
     el.download=i===0?'Husky-'+version+'.glb':'Paint-Guide-'+version+'.pdf'
   })
 }
 async function start(forceWebGL=false){
-selectFiles('I')
+selectFiles(initialVersion)
 variants.forEach(el=>el.disabled=true)
 $('#swatches').replaceChildren();for(const el of document.querySelectorAll('.row'))el.classList.toggle('active',['mask','head'].includes(el.id))
 const scene = new T.Scene()
@@ -121,7 +127,7 @@ async function loadMask(version){
   return group
 }
 const mats=[]
-mask.add(await loadMask('I'))
+mask.add(await loadMask(initialVersion))
 updateShell(mask.children[0])
 scene.add(mask)
 renderer.shadowMap.enabled=true
@@ -232,7 +238,7 @@ for(const button of variants){
      const next=await loadMask(version)
      if(mask.children[0]!==next){mask.clear();mask.add(next)}
      if(!mask.visible)$('#mask').click()
-     if(!['G','H','I'].includes(version)&&views[7].classList.contains('active'))preset(3)
+     if(!['G','H','I','J'].includes(version)&&views[7].classList.contains('active'))preset(3)
      updateShell(next)
      selectFiles(version)
      dirty=true
@@ -240,7 +246,7 @@ for(const button of variants){
      console.error('Unable to load mask',err)
      button.textContent='重试加载'
    }finally{
-     if(versions[version])button.textContent=({A:'A　原版',B:'B　修订',C:'C　CT',D:'D　重构',E:'E　修型',F:'F　光面',G:'G　重建',H:'H　塑形',I:'I　贴合'})[version]
+     if(versions[version])button.textContent=versionsById.get(version)
      variants.forEach(el=>el.disabled=false)
    }
  }
@@ -259,8 +265,8 @@ function label(){
  tag.hidden=ty<30||ty>H-85
  tag.style.left=x-w+'px';tag.style.top=ty+'px';tag.style.setProperty('--w',w+'px')
 }
-const params=new URLSearchParams(location.search)
-if(params.get('view')==='side')preset(2)
+const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['eyes',5],['30',6]])
+if(angleIndex.has(params.get('view')))preset(angleIndex.get(params.get('view')))
 if(params.has('opacity')){
  const alpha=Number(params.get('opacity'))
  if(Number.isFinite(alpha)&&alpha>=5&&alpha<=95){

@@ -7,7 +7,7 @@ r=np.load(src/'neck.npz')
 az,yy=r['angle'],r['height']
 sample=r['radius']
 # Compact nape, raised sides above trapezius and short curved throat.
-edge=spline([(-90,41.),(-74,42.1),(-59,45.2),(-42,48.6),(-30,48.9),(-18,46.3),(-7,40.2),(6,32.5),(17,24.9),(29,18.1),(44,12.6),(60,9.3),(74,7.8),(90,7.1)])
+edge=spline([(-90,41.),(-74,43),(-59,47.7),(-42,52.5),(-30,54.2),(-18,53.3),(-7,48.4),(6,40.9),(17,33.5),(29,25.1),(44,16.15),(60,9.8),(74,7.9),(90,7.1)])
 # Extend the data away from the shoulder only up to the hem.
 # Otherwise, the wide shoulder section would distort the roll at the edge.
 coords=np.indices(sample.shape).astype(float)
@@ -16,7 +16,7 @@ under=map_coordinates(sample,coords,order=1,mode='nearest')
 tab=gaussian_filter(under,(3.45,3.3))
 # 4.2 mm nominal shell field plus seating room, increased where the
 # normal changes quickly over the shoulder.
-offset=8.45+2.35*blob((az[None,:]+17)/27)*remap(yy[:,None],67,37)
+offset=8.25+1.48*blob((az[None,:]+17)/27)*remap(yy[:,None],67,37)
 radius=tab+offset
 def collarXZ(x,z):
  A=np.degrees(np.arctan2(z+15,x))
@@ -30,11 +30,11 @@ def join(d,x,y,z,angles):
  t,k=np.broadcast_arrays((low(y,80)-yy[0]),(A+90)/2)
  R=map_coordinates(radius,[t,k],order=1,mode='nearest',output='f')
  # A very slight flare is the only extra seam allowance at the cut.
- C=rho-R-2.85*blob((y-54)/22.5)*remap(A,-49,-4)*remap(A,75,45)-.9*blob((y-hem-1)/3.1)
- blend=remap(y,28.+front*14,112-24*front)
+ C=rho-R-1.04*blob((y-57)/23)*remap(A,-49,-4)*remap(A,75,45)-.27*blob((y-hem-1)/4.1)
+ blend=remap(y,23.+front*18,100-13*front)
  side=C+(d-C)*blend
  # The underside of the chin is retained, the throat turns in under it.
- chin=soft(-soft(-d,y-52.7,6.45),C,14.6)
+ chin=soft(-soft(-d,y-52.7,6.45),C,13.3)
  chin=chin+(d-chin)*remap(y,59,81)
  return side+(chin-side)*phi
 def fastener(x,y,z):
