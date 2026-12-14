@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.0",
+    "three": "^0.180.0"
+  },
+  "name": "husky-hood",
+  "private": true,
+  "scripts": {
+    "build": "esbuild app.js --bundle --minify --format=esm --outfile=docs/app.js",
+    "start": "python3 -m http.server 3000 --directory docs"
+  }
+}

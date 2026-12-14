@@ -1,0 +1,31 @@
+# Husky Hood
+
+基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。
+
+## 查看模型
+
+进入页面后，可切换 A 至 I 版，拖动旋转，滚轮缩放。开启「头套半透明」可以检查眼孔、耳侧和后脑的相对位置。手机上点击右上角的设置按钮。可用 `?view=side&opacity=35` 直接显示半透明侧视图。
+
+GLB 下载和三色上色参考随版本切换。下载的头套不含头模，GLB 以米为单位。模型仅用于外观和静态装配检查，尚未验证实际佩戴、视野和通风。
+
+## 本地运行
+
+已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
+
+修改 `app.js` 或 `ring.json` 后运行 `npm ci` 和 `npm run build`。部署 GitHub Pages 时选择 `main` 分支的 `/docs` 目录。
+
+## 重建 I 版
+
+在 Python 3.12 虚拟环境中运行以下命令。建模使用毫米坐标，导出时换算为米。上色参考需要 Chromium 和中文字体。
+
+```sh
+python -m pip install -r model/requirements.txt
+python -m playwright install chromium
+bash model/rebuild.sh
+```
+
+重建会更新 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。含头模的组合文件保存为 `build/Husky-AM056.glb`。A 至 H 版以历史 GLB 和 PDF 保留。
+
+## 素材
+
+AM-056 使用 [MakeHuman](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data) 的 CC0 基础网格、亚洲男性形态和眼部资产。Three.js 采用 MIT 许可，详见 [THREE-LICENSE.txt](THREE-LICENSE.txt)。

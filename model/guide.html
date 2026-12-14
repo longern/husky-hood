@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>HS-056 · 哈士奇头套手工上色参考</title>
+<style>
+@page{size:A4 landscape;margin:0}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,"Noto Sans CJK SC",sans-serif;color:#252b36;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+main{width:1440px;height:1018px;overflow:hidden;padding:49px 60px 34px}
+header,footer,section,article{display:flex;align-items:center}
+header,footer{justify-content:space-between}
+header{border-bottom:2px solid #343a42;padding-bottom:23px;align-items:baseline}
+h1{margin:0;font-size:37px;font-weight:650;letter-spacing:.02em}
+h1 span{font-size:25px;font-weight:400;padding-left:24px;color:#505966}
+small{font:600 16px Arial,"Noto Sans CJK SC",sans-serif;color:#535e70;letter-spacing:.06em}
+figure{margin:0;text-align:center}
+canvas{width:100%;display:block}
+figure:nth-child(1){width:29%}figure:nth-child(2){width:33%}figure:nth-child(3){width:38%}
+section{padding:48px 0 44px}
+figcaption{font-size:18px;line-height:28px;margin-top:15px;letter-spacing:.06em}
+figcaption span{margin-left:12px;font:16px Arial;color:#6f7983}
+article{padding:36px 0;border-top:1px solid #acb4bf;border-bottom:1px solid #acb4bf}
+article div{width:34%;position:relative;padding:0 20px 0 74px}article div+div{padding-left:96px;border-left:1px solid #d9dee6}
+i{position:absolute;top:7px;left:0;width:53px;height:53px;display:block;border-radius:50%}
+div+div i{left:22px}
+b{font-size:21px}p{font-size:17.5px;line-height:1.72;margin:9px 0 0;color:#4b5260}
+footer{color:#525d6c;font-size:16px;margin-top:20px}
+@media print{main{zoom:.778}}
+</style>
+<main>
+<header><h1>哈士奇乳胶头套<span>手工上色参考</span></h1><small>HS-056　 /　 方案 I　 /　 头围 56 cm</small></header>
+<section>
+<figure><canvas></canvas><figcaption>正面<span>0°</span></figcaption></figure>
+<figure><canvas></canvas><figcaption>斜侧面<span>45°</span></figcaption></figure>
+<figure><canvas></canvas><figcaption>侧面<span>90°</span></figcaption></figure>
+</section>
+<article>
+<div><i style="background:#eae4de"></i><b>01　暖白打底</b><p>保留口鼻、脸颊、下颌和耳内的浅色。以鼻梁为中线，把眉弓与脸颊连起来。</p></div>
+<div><i style="background:#4a4649"></i><b>02　深灰铺色</b><p>从头顶铺到后颈，额心留白。用海绵轻拍眉弓、耳根和脸颊的分色边缘。</p></div>
+<div><i style="background:#18191d"></i><b>03　近黑勾边</b><p>涂鼻头，沿唇沟收细勾边。鼻下中线接到上唇，眼孔边缘轻晕。</p></div>
+</article>
+<footer><span>两侧对称分色。眼孔留空，图中的明暗用于表现曲面，无需逐处补色。</span><span>正交视图　 /　 非等比放样图</span></footer>
+</main>
+<script>
+const clamp=x=>Math.max(0,Math.min(x,1))
+function draw(canvas,phase,buffer){
+ const angle=phase*Math.PI/4,c=Math.cos(angle),s=Math.sin(angle)
+ const [n,nface]=new Uint32Array(buffer,0,2)
+ const data=new Float32Array(buffer,8,n*9),indices=new Uint32Array(buffer,8+36*n)
+ const width=canvas.width=Math.round(canvas.getBoundingClientRect().width*3),height=canvas.height=1410
+ const scale=height/371
+ const ctx=canvas.getContext('2d'),img=ctx.createImageData(width,height)
+ const zbuf=new Float32Array(width*height).fill(-1e5)
+ const px=new Float32Array(n),py=new Float32Array(n),pz=new Float32Array(n)
+ let left=1e6,right=-1e6
+ for(let i=0;i<n;i++){
+  const k=9*i
+  px[i]=scale*(c*data[k]-s*data[k+2])
+  py[i]=height/2-scale*(data[k+1]-170.5)
+  pz[i]=s*data[k]+c*data[k+2]
+  left=Math.min(left,px[i]);right=Math.max(right,px[i])
+ }
+ for(let i=0;i<n;i++)px[i]+=(width-left-right)/2
+ for(let t=0;t<indices.length;t+=3){
+  const a=indices[t],b=indices[t+1],d=indices[t+2]
+  const x=px[a],y=py[a],u=px[b]-x,v=py[b]-y,w=px[d]-x,q=py[d]-y
+  const den=u*q-v*w
+  if(den>=0)continue
+  const L=Math.max(0,Math.ceil(Math.min(x,px[b],px[d]))),R=Math.min(width-1,Math.max(x,px[b],px[d]))
+  const T=Math.max(0,Math.ceil(Math.min(y,py[b],py[d]))),B=Math.min(height-1,Math.max(y,py[b],py[d]))
+  for(let j=T;j<=B;j++)for(let i=L;i<=R;i++){
+   const m=((i-x)*q-(j-y)*w)/den,l=((j-y)*u-(i-x)*v)/den,h=1-m-l
+   if(Math.min(m,l,h)<-1e-6)continue
+   const id=j*width+i,Z=h*pz[a]+m*pz[b]+l*pz[d]
+   if(Z<zbuf[id])continue
+   zbuf[id]=Z
+   const val=k=>h*data[a*9+k]+m*data[b*9+k]+l*data[d*9+k]
+   const nx=c*val(3)-s*val(5),ny=val(4),nz=s*val(3)+c*val(5)
+   const gray=clamp(.5+1.85*(val(6)-.5)),ink=clamp(.5+1.45*(val(7)-.5))
+   const light=clamp(-.33*nx+.59*ny+.73*nz)
+   const shadow=1-.28*val(8)
+   const intensity=(.86+.15*light-.17*(1-nz)**4)*shadow
+   const bg=Z<0&&val(1)>147&&val(1)<206&&(val(2)*val(5)+val(0)*val(3))<-20
+   for(let ch=0;ch<3;ch++){
+    const surface=(1-gray)*[234,228,222][ch]+gray*[74,70,73][ch]
+    img.data[4*id+ch]=bg?246:((1-ink)*surface+ink*[24,25,29][ch])*intensity
+   }
+   img.data[4*id+3]=255
+  }
+ }
+ ctx.putImageData(img,0,0)
+}
+fetch('/guide.bin').then(r=>r.arrayBuffer()).then(buf=>{
+ document.querySelectorAll('canvas').forEach((canvas,i)=>draw(canvas,i,buf))
+ document.body.dataset.render='ready'
+})
+</script>

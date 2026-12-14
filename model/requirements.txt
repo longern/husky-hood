@@ -1,0 +1,6 @@
+numpy
+scipy
+trimesh==5.2.5
+fast-simplification==0.2.0
+scikit-image==0.26.0
+playwright
