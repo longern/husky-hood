@@ -1,3 +1,4 @@
+import {CanvasRenderer} from './canvas-renderer.js'
 import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
@@ -21,8 +22,19 @@ async function start(forceWebGL=false){
 selectFiles('I')
 variants.forEach(el=>el.disabled=true)
 $('#swatches').replaceChildren();for(const el of document.querySelectorAll('.row'))el.classList.toggle('active',['mask','head'].includes(el.id))
-const canvas=$('canvas'),scene=new T.Scene(),renderer=new T.WebGPURenderer({forceWebGL,canvas,antialias:true,alpha:true})
-await renderer.init()
+const scene = new T.Scene()
+let canvas = $('canvas'), renderer
+try {
+  renderer = new T.WebGPURenderer({forceWebGL,canvas,antialias:true,alpha:true})
+  await renderer.init()
+} catch (err) {
+  // A canvas cannot change context type after an unsuccessful GPU setup.
+  console.warn('GPU rendering unavailable, using Canvas 2D', err)
+  const fresh = document.createElement('canvas')
+  canvas.replaceWith(fresh)
+  canvas = fresh
+  renderer = new CanvasRenderer(canvas)
+}
  // Software adapters can lack browser compositor interop. Present their
  // WebGPU output via a CPU-readable buffer while keeping the GPU shaders.
  const backend=renderer.backend
@@ -61,7 +73,7 @@ await renderer.init()
    }finally{buf.destroy();busy=false}
  }
 renderer.onDeviceLost=()=>{if(forceWebGL)return;console.warn('WebGPU device lost');renderer.setAnimationLoop(null);ctl.dispose();output?.remove();canvas.replaceWith(document.createElement("canvas"));$("#wait").hidden=false;start(true).catch(fail)}
-$('#status').textContent=renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2'
+$('#status').textContent=backend.isCPU?'CPU 3D':backend.isWebGPUBackend?'WebGPU':'WebGL 2'
 const model=(await new GLTFLoader().loadAsync('AM-056-tinted.glb')).scene
 const mask=new T.Group()
 const versions={}
@@ -266,5 +278,5 @@ renderer.setAnimationLoop(now=>{
  label();$('b').textContent=Math.round(D/ctl.getDistance()*100)+'%'
 })
 }
-function fail(e){console.error(e);$('#wait').textContent='加载失败，请启用浏览器硬件加速并刷新页面';$('#status').textContent='未连接'}
+function fail(e){console.error(e);$('#wait').textContent='模型加载失败，请检查网络并刷新，或直接下载 GLB';$('#status').textContent='未连接'}
 start().catch(fail)
