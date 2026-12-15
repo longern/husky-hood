@@ -1,13 +1,26 @@
 # Husky Hood
 
-哈士奇乳胶头套 3D 查看器。默认展示 **S4（方案④）**，可在同一机位切换到原 S 版。两版使用相同的 56 cm 头围 AM-056 头模、贯穿眼孔、三色涂装与后中拉链。
+哈士奇乳胶头套 3D 查看器。默认展示 **S5**，可以在同一机位切换到 S4 或 S。三个版本使用同一个 56 cm 头围 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
 
-[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?version=S4&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=S4&view=side)　·　[半透明侧视图](https://husky-hood.pupplay.men/?version=S4&view=side&opacity=35)　·　[原 S 版](https://husky-hood.pupplay.men/?version=S&view=45)
+[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?version=S5&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=S5&view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?version=S5&view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?version=S5&view=back&ears=off)
 
 | 版本 | 头套模型 | 可编辑工程 | 三色手工上色参考 |
 | --- | --- | --- | --- |
-| S4 · 方案④ | [GLB](https://husky-hood.pupplay.men/docs/Husky-S4.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S4.blend) | [PDF](docs/Paint-Guide-S4.pdf) |
-| S · 原版 | [GLB](https://husky-hood.pupplay.men/docs/Husky-S.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S.blend) | [PDF](docs/Paint-Guide-S.pdf) |
+| [S5 · 颧侧与耳上轮廓](https://husky-hood.pupplay.men/?version=S5) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S5.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S5.blend) | [PDF](docs/Paint-Guide-S5.pdf) |
+| [S4 · 方案④](https://husky-hood.pupplay.men/?version=S4) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S4.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S4.blend) | [PDF](docs/Paint-Guide-S4.pdf) |
+| [S · 原版](https://husky-hood.pupplay.men/?version=S) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S.blend) | [PDF](docs/Paint-Guide-S.pdf) |
+
+## S5 的颧侧与耳上轮廓
+
+S5 沿用 S4 的鼻尖位置、眼孔边缘与狗耳高度。眼下到面侧的过渡更缓。在瞳孔下方约 15 mm 的水平截面上，沿颧侧取 10 mm 弧长，局部最大切线转角从 24.5° 降至 14.7°。人耳上方每侧最多补宽 3.4 mm，让侧缘逐渐收向狗耳根。
+
+[![S4 与 S5 的正面、45°、侧面与背面](review/Husky-S5-Views.png)](https://husky-hood.pupplay.men/?version=S5&view=45)
+
+[背面与去耳轮廓对照](review/Husky-S5-Back.png)　·　[设计图、颧侧细节与截面转角](review/Husky-S5-Cheek.png)
+
+在设置中开启「隐藏狗耳」可单独观察头壳。狗耳与壳体相连，去耳时会按头模及耳根周围的曲面估算头顶。这一补面只用于在线观察，下载的 GLB 和 Blender 工程都保留双耳。
+
+在 S5 的 Blender 工程中选中 Hood，形态键 44 调整颧侧弧度，45 调整人耳上方的轮廓。两项均为 1 时对应 S5，均为 0 时还原 S4。
 
 ## S4 的眼眶与鼻梁
 
@@ -29,7 +42,7 @@
 | 1 | 0 | 试样③ |
 | 0 | 0 | S |
 
-壳厚目标为 3 mm，S4 采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。图中的眼球可见比例描述从外部观察的效果。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
+壳厚目标为 3 mm，S5 采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。图中的眼球可见比例描述从外部观察的效果。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
 
 ## 旧版存档
 
@@ -47,16 +60,16 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
 
-首次开发运行 `npm ci`。修改 `app.js`、`studio.js`、`canvas-renderer.js`、`ring.json` 或 `docs/index.html` 后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+首次开发运行 `npm ci`。修改 `app.js`、`dome.js`、`studio.js`、`canvas-renderer.js`、`ring.json`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
 ## 静态装配检查
 
-在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S4，可指定 S 版进行对照。
+在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S5，可指定 S4 版进行对照。
 
 ```sh
 python -m pip install -r model/requirements.txt
 python model/check_fit.py
-python model/check_fit.py docs/Husky-S.glb
+python model/check_fit.py docs/Husky-S4.glb
 ```
 
 脚本以包围球筛选候选三角面，再用分离轴测试检查头套、拉链与原假人之间的相交。修改 Blender 工程后需导出对应版本的 GLB 并重新检查。仓库中的 `model/rebuild.sh` 仅用于重建历史 J2 网格，会在本地生成 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。详见[历史重建说明](https://github.com/longern/husky-hood/blob/bfa95c298c30c015e594fad4b1267defe0a69728/README.md#重建-j2-版)。

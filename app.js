@@ -1,3 +1,4 @@
+import {setEarPreview} from './dome.js'
 import {CanvasRenderer} from './canvas-renderer.js'
 import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
@@ -135,6 +136,7 @@ async function loadMask(version){
     mesh.add(pass)
     return {mesh,pass}
   })
+  group.userData.dome=variants.find(el=>el.dataset.version===version).dataset.dome
   versions[version]=group
   return group
 }
@@ -229,16 +231,45 @@ mat.color.set('#ffffff')
  el.onclick=()=>{$('#swatches .active')?.classList.remove('active');el.classList.add('active');for(const m of mats)if(!m.name.startsWith('Eye'))m.roughness=m.userData.base*[2,1,.64][i];dirty=true}
  $('#swatches').append(el);if(i===1)el.click()
 })
+const ears=$('#noEars'), notice=$('#earNotice')
+function lockSelection(locked){
+ ears.disabled=locked
+ variants.forEach(el=>el.disabled=locked)
+}
+async function preview(group,hide){
+ try{
+   await setEarPreview(group,hide)
+   notice.textContent='头顶为估算补面 · 下载保留双耳'
+   notice.hidden=!hide
+ }catch(error){
+   console.warn('Unable to load crown preview',error)
+   hide=false
+   notice.textContent='去耳预览加载失败，请重试'
+   notice.hidden=false
+ }
+ ears.classList.toggle('active',hide)
+ ears.setAttribute('aria-pressed',String(hide))
+ dirty=true
+}
+ears.disabled=false
+ears.onclick=async()=>{
+ lockSelection(true)
+ try{
+   if(!mask.visible)$('#mask').click()
+   await preview(mask.children[0],!ears.classList.contains('active'))
+ }finally{lockSelection(false)}
+}
 // All versions share camera, wearer, lights, zoom and surface finish.
 for(const button of variants){
  button.disabled=false
  button.onclick=async()=>{
    const version=button.dataset.version
    stop()
-   variants.forEach(el=>el.disabled=true)
+   lockSelection(true)
    if(!versions[version])button.textContent='加载中…'
    try{
      const next=await loadMask(version)
+     await preview(next,ears.classList.contains('active'))
      if(mask.children[0]!==next){mask.clear();mask.add(next)}
      if(!mask.visible)$('#mask').click()
      updateShell(next)
@@ -249,7 +280,7 @@ for(const button of variants){
      button.textContent='重试加载'
    }finally{
      if(versions[version])button.textContent=versionsById.get(version)
-     variants.forEach(el=>el.disabled=false)
+     lockSelection(false)
    }
  }
 }
@@ -269,6 +300,7 @@ function label(){
 }
 const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['top',4],['eyes',5],['30',6]])
 if(angleIndex.has(params.get('view')))preset(angleIndex.get(params.get('view')))
+if(params.get('ears')==='off' || ears.classList.contains('active'))await preview(mask.children[0],true)
 if(params.get('mask')==='off')$('#mask').click()
 if(params.has('opacity')){
  const alpha=Number(params.get('opacity'))

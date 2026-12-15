@@ -15,7 +15,7 @@ await build({
 // Version the live model and its paint guide so returning visitors get the
 // new mesh even when GitHub Pages caches the old binary under the same name.
 let page = await readFile('docs/index.html', 'utf8')
-const asset = /\b(href|src|data-model|data-guide|data-blend)="([\w.-]+\.(?:js|glb|pdf|blend))(?:\?v=[a-f0-9]+)?"/g
+const asset = /\b(href|src|data-model|data-guide|data-blend|data-dome)="([\w.-]+\.(?:js|glb|pdf|blend|bin))(?:\?v=[a-f0-9]+)?"/g
 const hashes = new Map()
 for (const [, , name] of page.matchAll(asset)) {
   if (!hashes.has(name)) {

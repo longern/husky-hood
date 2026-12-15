@@ -4,7 +4,7 @@ import numpy as np
 import trimesh as tr
 from scipy.spatial import cKDTree
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('hood',nargs='?',default='docs/Husky-S4.glb',help='Hood-only GLB in metres')
+parser.add_argument('hood',nargs='?',default='docs/Husky-S5.glb',help='Hood-only GLB in metres')
 args=parser.parse_args()
 m=tr.load(args.hood,force='mesh',process=False)
 a=m.triangles*1000
