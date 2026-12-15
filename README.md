@@ -2,38 +2,52 @@
 
 基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。两者均不可用时，自动切换至 CPU 3D，直接绘制同一份 GLB 模型。CPU 模式使用简化光照，旋转速度取决于设备性能。
 
-[打开 3D 查看器](https://longern.github.io/husky-hood/)　·　[半透明侧视图](https://longern.github.io/husky-hood/?view=side&opacity=35)　·　[下载 K-61 头套 GLB](https://longern.github.io/husky-hood/docs/Husky-K-61.glb)　·　[下载 K-61 Blender 工程](https://longern.github.io/husky-hood/docs/Husky-K-61.blend)
+[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[半透明侧视图](https://husky-hood.pupplay.men/?view=side&opacity=35)　·　[下载 K-61.1 头套 GLB](https://husky-hood.pupplay.men/docs/Husky-K-61.1.glb)　·　[下载 K-61.1 Blender 工程](https://husky-hood.pupplay.men/docs/Husky-K-61.1.blend)
 
-[![K-61、K-60 喷色试样与原设计图的颧部对照](review/K61-cheek.png)](https://longern.github.io/husky-hood/?version=K-61&view=30)
+## K-61.1 曲面微修
 
-[正面、45°、侧面与人耳附近喷色](review/K61-views.png)　·　[颈部截面](review/K61-neck.png)　·　[三色上色参考](https://longern.github.io/husky-hood/docs/Paint-Guide-K-61.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://longern.github.io/husky-hood/docs/Husky-K-61.zip)
+[正面](https://husky-hood.pupplay.men/?version=K-61.1&view=front)　·　[45°](https://husky-hood.pupplay.men/?version=K-61.1&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=K-61.1&view=side)　·　[俯视](https://husky-hood.pupplay.men/?version=K-61.1&view=top)
+
+[![K-61 和 K-61.1 同机位对比](review/K61.1-views.png)](https://husky-hood.pupplay.men/?version=K-61.1)
+
+K-61.1 修顺两耳之间沿前额延伸的浅脊和外眼角下方的细小折痕，局部位移最大约 0.28 mm。头模、眼孔、鼻尖、颈围、拉链和喷色保持 K-61 的设置。切换到 K-61 可在同一视角查看原版。
+
+[反光条纹检查](review/K61.1-surface.png)　·　[三色上色参考](https://husky-hood.pupplay.men/docs/Paint-Guide-K-61.1.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://husky-hood.pupplay.men/docs/Husky-K-61.1.zip)
+
+## K-61 颧部和颈围
+
+[![K-61、K-60 喷色试样与原设计图的颧部对照](review/K61-cheek.png)](https://husky-hood.pupplay.men/?version=K-61&view=30)
+
+[正面、45°、侧面与人耳附近喷色](review/K61-views.png)　·　[颈部截面](review/K61-neck.png)　·　[三色上色参考](https://husky-hood.pupplay.men/docs/Paint-Guide-K-61.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://husky-hood.pupplay.men/docs/Husky-K-61.zip)
 
 K-61 保留原假人、贯穿眼孔、鼻尖位置和 60% 的太阳穴外扩。收窄眼下颧部，沿人耳前方把灰白分界顺接到后颈，颈侧和后颈收紧，拉链随新轮廓移动。沿原来的 14.3° 斜截面测量，拉链闭合时内围由 37.6 cm 减至 36.4 cm，假人同截面为 33.9 cm。
 
-在 [K-60](https://longern.github.io/husky-hood/?version=K-60&view=30) 和 [K-61](https://longern.github.io/husky-hood/?version=K-61&view=30) 之间切换可以保持 30° 机位。上图中的 K-60 喷色试样与网页 K-60 的几何相同，喷色有差别。原设计图未标注机位，百分比只比较两版模型。
+在 [K-60](https://husky-hood.pupplay.men/?version=K-60&view=30) 和 [K-61](https://husky-hood.pupplay.men/?version=K-61&view=30) 之间切换可以保持 30° 机位。上图中的 K-60 喷色试样与网页 K-60 的几何相同，喷色有差别。原设计图未标注机位，百分比只比较两版模型。
 
 ## 查看模型
 
-网页默认展示 K-61 的 30° 视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
+网页默认展示 K-61.1 的 30° 视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
 
 ### K 系列早期太阳穴对照
 
-[![K 系列太阳穴正面轮廓对比](review/Husky-K-Temples.png)](https://longern.github.io/husky-hood/?version=K-60&view=front)
+[![K 系列太阳穴正面轮廓对比](review/Husky-K-Temples.png)](https://husky-hood.pupplay.men/?version=K-60&view=front)
 
 | 版本 | 太阳穴外扩 | 单侧最大内收 |
 | --- | ---: | ---: |
-| [J2](https://longern.github.io/husky-hood/?version=J2&view=front) | 原版参照 | 3.98 mm |
-| [K](https://longern.github.io/husky-hood/?version=K&view=front) | 0% | 4.88 mm |
-| [K-60](https://longern.github.io/husky-hood/?version=K-60&view=front) | 60% | 2.58 mm |
-| [K-T](https://longern.github.io/husky-hood/?version=K-T&view=front) | 100% | 1.05 mm |
+| [J2](https://husky-hood.pupplay.men/?version=J2&view=front) | 原版参照 | 3.98 mm |
+| [K](https://husky-hood.pupplay.men/?version=K&view=front) | 0% | 4.88 mm |
+| [K-60](https://husky-hood.pupplay.men/?version=K-60&view=front) | 60% | 2.58 mm |
+| [K-T](https://husky-hood.pupplay.men/?version=K-T&view=front) | 100% | 1.05 mm |
 
 内收量取正交投影上同侧外缘与基准连线之间的最大水平距离。基准线连接高度 154 mm 和 248 mm 处的外缘，采样间隔为 0.5 mm。K 系列保留 AM-056 人头、贯穿眼孔、后中拉链和 J2 鼻尖位置。三档均已检查静态网格与头模的相交情况，实际佩戴、视野和通风仍需打样验证。
 
-[正面、45° 与侧面](review/Husky-J2-K-60-views.png)　·　[原设计图对照](review/Husky-K-60-Design.png)　·　[Blender 灯光下的 J2 和 K](review/Husky-J2-K-Cycles.png)　·　[K-60 模型包，含 STL、GLB、PDF 和测量说明](https://longern.github.io/husky-hood/docs/Husky-K-60.zip)
+[正面、45° 与侧面](review/Husky-J2-K-60-views.png)　·　[原设计图对照](review/Husky-K-60-Design.png)　·　[Blender 灯光下的 J2 和 K](review/Husky-J2-K-Cycles.png)　·　[K-60 模型包，含 STL、GLB、PDF 和测量说明](https://husky-hood.pupplay.men/docs/Husky-K-60.zip)
 
-拖动可旋转，滚轮可缩放。开启「头套半透明」可检查眼孔、耳侧和后脑的相对位置。手机上点击右上角的设置按钮。H、I、J、J2 可通过第二排按钮或 `?version=J&view=side` 这类链接打开。支持 `?view=front`、`?view=45`、`?view=side&opacity=35` 等视图。
+拖动可旋转，滚轮可缩放。开启「头套半透明」可检查眼孔、耳侧和后脑的相对位置。手机上点击右上角的设置按钮。H、I、J、J2 可通过第二排按钮或 `?version=J&view=side` 这类链接打开。支持 `?view=top`、`?view=front`、`?view=45`、`?view=side&opacity=35` 等视图。
 
 ## 编辑 Blender K
+
+[K-61.1 工程](docs/Husky-K-61.1.blend) 中选中 Hood，在形态键面板调整第 13 项 `Surface polish`。保持其他项为默认值，设为 1 可查看微修结果，设为 0 可还原 K-61。
 
 [K-61 工程](docs/Husky-K-61.blend) 默认使用 30° 相机。形态键 10 保留 0.60，第 11 项 `Neck taper` 和第 12 项 `Cheek profile` 默认均为 1。将这两项调到 0 可恢复 K-60 的轮廓，仍保留新喷色。后中拉链跟随第 11 项，J2 参照场景保留独立的拉链。
 
@@ -49,7 +63,7 @@ K-61 保留原假人、贯穿眼孔、鼻尖位置和 60% 的太阳穴外扩。�
 
 ## 头模与光照
 
-[查看假人眼部](https://longern.github.io/husky-hood/?view=eyes&mask=off)　·　[查看佩戴效果](https://longern.github.io/husky-hood/?view=eyes)　·　[调整前后对比](review/J2-skin.png)
+[查看假人眼部](https://husky-hood.pupplay.men/?view=eyes&mask=off)　·　[查看佩戴效果](https://husky-hood.pupplay.men/?view=eyes)　·　[调整前后对比](review/J2-skin.png)
 
 AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不再把头套投影写入顶点色。运行 `python model/skin.py` 可根据 `model/skin-base.npz` 中保存的原始头模灰度重新上色。脚本会先验证顶点顺序。
 
@@ -75,7 +89,7 @@ bash model/rebuild.sh
 
 ## 静态装配检查
 
-在项目根目录运行 `python model/check_fit.py` 检查 J2，或运行 `python model/check_fit.py docs/Husky-K-61.glb` 检查 K-61，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
+在项目根目录运行 `python model/check_fit.py` 检查 J2，或运行 `python model/check_fit.py docs/Husky-K-61.1.glb` 检查 K-61.1，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
 
 ## 素材
 

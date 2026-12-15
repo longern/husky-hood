@@ -183,7 +183,7 @@ function preset(i){
  
  ctl.update();dirty=true
 }
-const defaultView=initialVersion==='K-61'?6:1
+const defaultView=['K-61','K-61.1'].includes(initialVersion)?6:1
 views.forEach((e,i)=>e.onclick=()=>preset(i));preset(defaultView)
 ctl.addEventListener('change',()=>dirty=true)
 ctl.addEventListener('start',()=>{stop();$('aside').classList.remove('show')})
@@ -267,7 +267,7 @@ function label(){
  tag.hidden=ty<30||ty>H-85
  tag.style.left=x-w+'px';tag.style.top=ty+'px';tag.style.setProperty('--w',w+'px')
 }
-const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['eyes',5],['30',6]])
+const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['top',4],['eyes',5],['30',6]])
 if(angleIndex.has(params.get('view')))preset(angleIndex.get(params.get('view')))
 if(params.get('mask')==='off')$('#mask').click()
 if(params.has('opacity')){
