@@ -26,6 +26,11 @@ preload.href=files[initialVersion][0]
 document.head.append(preload)
 function selectFiles(version){
   for(const button of variants)button.setAttribute('aria-pressed',String(button.dataset.version===version))
+  const blend=$('#blend')
+  const project=variants.find(button=>button.dataset.version===version).dataset.blend
+  blend.href=project || blend.dataset.defaultBlend
+  blend.download=blend.href.split('/').pop().split('?')[0]
+  blend.title=project ? '下载 '+version+' 的 Blender 工程' : '下载 K 与 J2 的 Blender 工程'
   downloads.forEach((el,i)=>{
     el.href=files[version][i]
     el.download=i===0?'Husky-'+version+'.glb':'Paint-Guide-'+version+'.pdf'
@@ -178,12 +183,13 @@ function preset(i){
  
  ctl.update();dirty=true
 }
-views.forEach((e,i)=>e.onclick=()=>preset(i));preset(1)
+const defaultView=initialVersion==='K-61'?6:1
+views.forEach((e,i)=>e.onclick=()=>preset(i));preset(defaultView)
 ctl.addEventListener('change',()=>dirty=true)
 ctl.addEventListener('start',()=>{stop();$('aside').classList.remove('show')})
 canvas.addEventListener('pointermove',e=>{if(e.buttons)views.forEach(el=>el.classList.remove('active'))})
 document.querySelectorAll('.tools button').forEach((e,i)=>e.onclick=()=>{
- if(i===2)return preset(1)
+ if(i===2)return preset(defaultView)
  camera.position.sub(ctl.target).multiplyScalar(i?1/1.15:1.15).add(ctl.target);ctl.update()
 })
 function toggle(id,fn){

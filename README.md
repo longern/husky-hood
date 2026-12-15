@@ -2,13 +2,23 @@
 
 基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。两者均不可用时，自动切换至 CPU 3D，直接绘制同一份 GLB 模型。CPU 模式使用简化光照，旋转速度取决于设备性能。
 
-[打开 3D 查看器](https://longern.github.io/husky-hood/)　·　[半透明侧视图](https://longern.github.io/husky-hood/?view=side&opacity=35)　·　[下载 K-60 头套 GLB](https://longern.github.io/husky-hood/docs/Husky-K-60.glb)　·　[下载 Blender 工程](https://longern.github.io/husky-hood/docs/Husky-K.blend)
+[打开 3D 查看器](https://longern.github.io/husky-hood/)　·　[半透明侧视图](https://longern.github.io/husky-hood/?view=side&opacity=35)　·　[下载 K-61 头套 GLB](https://longern.github.io/husky-hood/docs/Husky-K-61.glb)　·　[下载 K-61 Blender 工程](https://longern.github.io/husky-hood/docs/Husky-K-61.blend)
 
-[![K 系列太阳穴正面轮廓对比](review/Husky-K-Temples.png)](https://longern.github.io/husky-hood/?view=front)
+[![K-61、K-60 喷色试样与原设计图的颧部对照](review/K61-cheek.png)](https://longern.github.io/husky-hood/?version=K-61&view=30)
+
+[正面、45°、侧面与人耳附近喷色](review/K61-views.png)　·　[颈部截面](review/K61-neck.png)　·　[三色上色参考](https://longern.github.io/husky-hood/docs/Paint-Guide-K-61.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://longern.github.io/husky-hood/docs/Husky-K-61.zip)
+
+K-61 保留原假人、贯穿眼孔、鼻尖位置和 60% 的太阳穴外扩。收窄眼下颧部，沿人耳前方把灰白分界顺接到后颈，颈侧和后颈收紧，拉链随新轮廓移动。沿原来的 14.3° 斜截面测量，拉链闭合时内围由 37.6 cm 减至 36.4 cm，假人同截面为 33.9 cm。
+
+在 [K-60](https://longern.github.io/husky-hood/?version=K-60&view=30) 和 [K-61](https://longern.github.io/husky-hood/?version=K-61&view=30) 之间切换可以保持 30° 机位。上图中的 K-60 喷色试样与网页 K-60 的几何相同，喷色有差别。原设计图未标注机位，百分比只比较两版模型。
 
 ## 查看模型
 
-网页默认展示 K-60 正面，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
+网页默认展示 K-61 的 30° 视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
+
+### K 系列早期太阳穴对照
+
+[![K 系列太阳穴正面轮廓对比](review/Husky-K-Temples.png)](https://longern.github.io/husky-hood/?version=K-60&view=front)
 
 | 版本 | 太阳穴外扩 | 单侧最大内收 |
 | --- | ---: | ---: |
@@ -25,7 +35,9 @@
 
 ## 编辑 Blender K
 
-[Blender 4.3.2 工程](docs/Husky-K.blend) 内有 K 与 J2 两个场景，共用头模、拉链、相机和灯光。在 K 场景选中 Hood，在物体数据属性中找到形态键。工程默认保留 K 原型，将第 10 项 `Temple blend` 从 0 调到 0.60 即可复现网页默认外形。前九项分别控制耳朵、脸颊、眼区和吻部。
+[K-61 工程](docs/Husky-K-61.blend) 默认使用 30° 相机。形态键 10 保留 0.60，第 11 项 `Neck taper` 和第 12 项 `Cheek profile` 默认均为 1。将这两项调到 0 可恢复 K-60 的轮廓，仍保留新喷色。后中拉链跟随第 11 项，J2 参照场景保留独立的拉链。
+
+[旧版 Blender 4.3.2 工程](docs/Husky-K.blend) 内有 K 与 J2 两个场景，共用头模、拉链、相机和灯光。在 K 场景选中 Hood，在物体数据属性中找到形态键。工程默认保留 K 原型，将第 10 项 `Temple blend` 从 0 调到 0.60 即可复现 K-60 外形。前九项分别控制耳朵、脸颊、眼区和吻部。
 
 保持控制网格的顶点顺序、镜像、二级细分和几何节点顺序，以保留细节与顶点色。工程内嵌操作说明，也可查看[形态键与导出说明](model/Husky-K-readme.txt)。网页使用导出的静态 GLB，修改工程后需重新导出相应版本并构建网页。
 
@@ -63,7 +75,7 @@ bash model/rebuild.sh
 
 ## 静态装配检查
 
-在项目根目录运行 `python model/check_fit.py` 检查 J2，或运行 `python model/check_fit.py docs/Husky-K-60.glb` 检查 K-60，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
+在项目根目录运行 `python model/check_fit.py` 检查 J2，或运行 `python model/check_fit.py docs/Husky-K-61.glb` 检查 K-61，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
 
 ## 素材
 
