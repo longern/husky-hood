@@ -3,6 +3,7 @@ import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import ring from './ring.json'
+import {lightStudio} from './studio.js'
 const $=s=>document.querySelector(s)
 const paths={layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',settings:'M3 7h8m4 0h6M3 17h3m4 0h11M11 4v6h4V4zM6 14v6h4v-6z',mesh:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l18 10M21 7 3 17M12 2v20M3 7h18l-9 15z',ring:'M2 12a10 5 0 1 0 20 0a10 5 0 1 0-20 0M7 13v3m5-2v3m5-4v3',spin:'M17 5l4 4-4 4m4-4H9C0 9 0 18 10 18h5m4 0h1',mouse:'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0zM12 6v4',cube:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10',minus:'M5 12h14',plus:'M5 12h14M12 5v14',reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7'}
 for(const e of document.querySelectorAll('[data-icon]'))e.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="'+paths[e.dataset.icon]+'"/></svg>')
@@ -18,7 +19,6 @@ const files = Object.fromEntries(variants.map(button=>{
 const initialVersion = versionsById.has(params.get('version')) ? params.get('version') : 'J2'
 function selectFiles(version){
   for(const button of variants)button.setAttribute('aria-pressed',String(button.dataset.version===version))
-  document.querySelector('nav button:last-child').hidden=!['G','H','I','J','J2'].includes(version)
   downloads.forEach((el,i)=>{
     el.href=files[version][i]
     el.download=i===0?'Husky-'+version+'.glb':'Paint-Guide-'+version+'.pdf'
@@ -80,7 +80,7 @@ try {
  }
 renderer.onDeviceLost=()=>{if(forceWebGL)return;console.warn('WebGPU device lost');renderer.setAnimationLoop(null);ctl.dispose();output?.remove();canvas.replaceWith(document.createElement("canvas"));$("#wait").hidden=false;start(true).catch(fail)}
 $('#status').textContent=backend.isCPU?'CPU 3D':backend.isWebGPUBackend?'WebGPU':'WebGL 2'
-const model=(await new GLTFLoader().loadAsync('AM-056-tinted.glb')).scene
+const model=(await new GLTFLoader().loadAsync($('#headModel')?.href ?? 'AM-056-tinted.glb')).scene
 const mask=new T.Group()
 const versions={}
 const opacity=$('#opacity'), fade=$('#translucent'), panel=$('#opacityPanel')
@@ -131,22 +131,12 @@ mask.add(await loadMask(initialVersion))
 updateShell(mask.children[0])
 scene.add(mask)
 renderer.shadowMap.enabled=true
-renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.shadowMap.type=T.PCFShadowMap
 
 const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.74})
 model.traverse(o=>{if(o.isMesh){o.material=mat;o.receiveShadow=true}})
-scene.add(model,new T.HemisphereLight(0xfffaff,0xfce8d9,1.08))
-function light(x,y,z,color,power){
- const l=new T.DirectionalLight(color,power);l.position.set(x,y,z);scene.add(l)
- if(x===-5){
-  l.castShadow=true
-  l.target.position.set(0,.17,.04);scene.add(l.target)
-  Object.assign(l.shadow.camera,{left:-.265,right:.265,bottom:-.265,top:.265,near:7.8,far:9.5})
-  l.shadow.camera.updateProjectionMatrix()
-  l.shadow.mapSize.set(1536,1536);l.shadow.normalBias=.001;l.shadow.bias=-.00018;l.shadow.radius=3;l.shadow.intensity=.16
- }
-}
-light(-5,6,4,0xfff6ed,1.44);light(2,4,-3,0xfff8f6,1.01);light(4,2,3,0xf3f4ff,.68);light(-1,1,5,0xfff9f3,.40);light(-4,.2,-1,0xfffffc,.3)
+scene.add(model)
+lightStudio(scene, renderer)
 const points=ring.points.map(([x,z])=>new T.Vector3(x*1.009,ring.y,z*1.009))
 const line=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points,true),512,.00083,10,true),new T.MeshBasicMaterial({color:0x275ef4}))
 scene.add(line);line.visible=false
@@ -238,7 +228,6 @@ for(const button of variants){
      const next=await loadMask(version)
      if(mask.children[0]!==next){mask.clear();mask.add(next)}
      if(!mask.visible)$('#mask').click()
-     if(!['G','H','I','J','J2'].includes(version)&&views[7].classList.contains('active'))preset(3)
      updateShell(next)
      selectFiles(version)
      dirty=true
@@ -267,6 +256,7 @@ function label(){
 }
 const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['eyes',5],['30',6]])
 if(angleIndex.has(params.get('view')))preset(angleIndex.get(params.get('view')))
+if(params.get('mask')==='off')$('#mask').click()
 if(params.has('opacity')){
  const alpha=Number(params.get('opacity'))
  if(Number.isFinite(alpha)&&alpha>=5&&alpha<=95){

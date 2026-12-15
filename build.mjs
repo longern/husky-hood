@@ -15,7 +15,7 @@ await build({
 // Version the live model and its paint guide so returning visitors get the
 // new mesh even when GitHub Pages caches the old binary under the same name.
 let page = await readFile('docs/index.html', 'utf8')
-for (const name of ['app.js', 'Husky.glb', 'Paint-Guide.pdf']) {
+for (const name of ['app.js', 'AM-056-tinted.glb', 'Husky.glb', 'Paint-Guide.pdf']) {
   const digest = createHash('sha256').update(await readFile('docs/' + name)).digest('hex').slice(0, 12)
   page = page.replace(/(href|src)="([^"?]+)(?:\?v=[a-f0-9]+)?"/g, (match, attr, file) =>
     file === name ? `${attr}="${file}?v=${digest}"` : match)

@@ -44,8 +44,9 @@ export class CanvasRenderer {
     scene.updateMatrixWorld()
     const vp = new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     const solid=[], clear=[], lights=[]
-    let floor
+    let floor, hemi
     scene.traverseVisible(o=>{
+      if (o.isHemisphereLight) hemi=o
       if (o.isDirectionalLight) {
         const dir = o.position.clone().sub(o.target.position).normalize()
         lights.push({dir, color:o.color, power:o.intensity/Math.PI})
@@ -63,7 +64,7 @@ export class CanvasRenderer {
       const mvp = new Matrix4().multiplyMatrices(vp,o.matrixWorld)
       const count = o.geometry.attributes.position.count
       if (this.vertices.length < count*6) this.vertices = new Float32Array(count*6)
-      project(this.vertices,o,mvp.elements,w,h,lights,camera.position)
+      project(this.vertices,o,mvp.elements,w,h,lights,camera.position,hemi)
       rasterize(this.vertices,o.geometry.index.array,w,h,buffer,depth,o.material.wireframe)
     }
     for (const o of solid) draw(o,pixels,z)
@@ -103,10 +104,12 @@ export class CanvasRenderer {
 
 // Gouraud shading. Positions use reciprocal clip W as depth. All supported
 // camera presets and zoom limits keep the entire model in front of the eye.
-function project(v,mesh,m,w,h,lights,eye) {
+function project(v,mesh,m,w,h,lights,eye,hemi) {
   const {position,normal,color} = mesh.geometry.attributes
   const p=position.array, n=normal.array, mat=mesh.material, tint=mat.color
   const view = eye.clone().sub(new Vector3(0,.17,.03)).normalize()
+  const sky = hemi.color.clone().multiplyScalar(hemi.intensity/Math.PI)
+  const ground = hemi.groundColor.clone().multiplyScalar(hemi.intensity/Math.PI)
   const a2 = Math.max(.001,mat.roughness**4)
   const sources = lights.map(l=>({...l, half:l.dir.clone().add(view).normalize()}))
   for (let i=0,j=0,k=0; i<position.count; i++,j+=3,k+=6) {
@@ -121,7 +124,9 @@ function project(v,mesh,m,w,h,lights,eye) {
     }
     const nx=n[j],ny=n[j+1],nz=n[j+2]
     const nv = Math.max(.05,nx*view.x+ny*view.y+nz*view.z)
-    let r=.34,g=.31+.02*ny,b=.31+.034*ny, spec=0
+    const up = .5+.5*ny
+    let r=ground.r+(sky.r-ground.r)*up, g=ground.g+(sky.g-ground.g)*up
+    let b=ground.b+(sky.b-ground.b)*up, spec=0
     for (let t=0; t<sources.length; t++) {
       const {dir,half,color:light,power} = sources[t]
       const nl=nx*dir.x+ny*dir.y+nz*dir.z
