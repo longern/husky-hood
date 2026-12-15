@@ -2,19 +2,34 @@
 
 基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。两者均不可用时，自动切换至 CPU 3D，直接绘制同一份 GLB 模型。CPU 模式使用简化光照，旋转速度取决于设备性能。
 
-[打开 3D 查看器](https://longern.github.io/husky-hood/)　·　[半透明侧视图](https://longern.github.io/husky-hood/?view=side&opacity=35)　·　[下载 J2 版头套 GLB](https://longern.github.io/husky-hood/docs/Husky.glb)
+[打开 3D 查看器](https://longern.github.io/husky-hood/)　·　[半透明侧视图](https://longern.github.io/husky-hood/?view=side&opacity=35)　·　[下载 K-60 头套 GLB](https://longern.github.io/husky-hood/docs/Husky-K-60.glb)　·　[下载 Blender 工程](https://longern.github.io/husky-hood/docs/Husky-K.blend)
 
-[![J2 版的正面、45° 和侧面](review/J2-views.png)](https://longern.github.io/husky-hood/)
+[![K 系列太阳穴正面轮廓对比](review/Husky-K-Temples.png)](https://longern.github.io/husky-hood/?view=front)
 
 ## 查看模型
 
-默认显示 J2 版，首次加载头套与头模约 29 MB。J2 调整了耳根和太阳穴的轮廓，削薄了外眼角的孔壁，重新塑造了鼻翼、吻垫和下唇。它保留原头模、贯穿眼孔、后脑拉链及 I、J 两版的鼻尖位置。侧面鼻背按 0.1 mm 采样，未测到向上回翘。头顶和后脑按 AM-056 的实际轮廓留出空间。
+网页默认展示 K-60 正面，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
 
-进入页面后，可切换 H、I、J、J2 四个版本，拖动旋转，滚轮缩放。开启「头套半透明」可以检查眼孔、耳侧和后脑的相对位置。手机上点击右上角的设置按钮。支持 `?view=front`、`?view=45`、`?view=side&opacity=35` 等视图，也可以用 `?version=J&view=side` 直接对照上一版。
+| 版本 | 太阳穴外扩 | 单侧最大内收 |
+| --- | ---: | ---: |
+| [J2](https://longern.github.io/husky-hood/?version=J2&view=front) | 原版参照 | 3.98 mm |
+| [K](https://longern.github.io/husky-hood/?version=K&view=front) | 0% | 4.88 mm |
+| [K-60](https://longern.github.io/husky-hood/?version=K-60&view=front) | 60% | 2.58 mm |
+| [K-T](https://longern.github.io/husky-hood/?version=K-T&view=front) | 100% | 1.05 mm |
 
-GLB 下载和三色上色参考随版本切换。下载的头套不含头模，GLB 以米为单位。模型仅用于外观和静态装配检查，尚未验证实际佩戴、视野和通风。
+内收量取正交投影上同侧外缘与基准连线之间的最大水平距离。基准线连接高度 154 mm 和 248 mm 处的外缘，采样间隔为 0.5 mm。K 系列保留 AM-056 人头、贯穿眼孔、后中拉链和 J2 鼻尖位置。三档均已检查静态网格与头模的相交情况，实际佩戴、视野和通风仍需打样验证。
 
-## 颧部与耳根修整
+[正面、45° 与侧面](review/Husky-J2-K-60-views.png)　·　[原设计图对照](review/Husky-K-60-Design.png)　·　[Blender 灯光下的 J2 和 K](review/Husky-J2-K-Cycles.png)　·　[K-60 模型包，含 STL、GLB、PDF 和测量说明](https://longern.github.io/husky-hood/docs/Husky-K-60.zip)
+
+拖动可旋转，滚轮可缩放。开启「头套半透明」可检查眼孔、耳侧和后脑的相对位置。手机上点击右上角的设置按钮。H、I、J、J2 可通过第二排按钮或 `?version=J&view=side` 这类链接打开。支持 `?view=front`、`?view=45`、`?view=side&opacity=35` 等视图。
+
+## 编辑 Blender K
+
+[Blender 4.3.2 工程](docs/Husky-K.blend) 内有 K 与 J2 两个场景，共用头模、拉链、相机和灯光。在 K 场景选中 Hood，在物体数据属性中找到形态键。工程默认保留 K 原型，将第 10 项 `Temple blend` 从 0 调到 0.60 即可复现网页默认外形。前九项分别控制耳朵、脸颊、眼区和吻部。
+
+保持控制网格的顶点顺序、镜像、二级细分和几何节点顺序，以保留细节与顶点色。工程内嵌操作说明，也可查看[形态键与导出说明](model/Husky-K-readme.txt)。网页使用导出的静态 GLB，修改工程后需重新导出相应版本并构建网页。
+
+## J2 颧部与耳根修整
 
 [比较修整前后的侧面、45° 和后上方](review/J2-fairing.png)。J2 保留原始头模、脸宽、眼孔、鼻尖及后脑拉链，放缓了眼孔下方到吻部的转折，并消除了耳根后侧形成的多边形折线。网页使用原灯光。
 
@@ -44,11 +59,11 @@ python -m playwright install chromium
 bash model/rebuild.sh
 ```
 
-重建后运行 `npm run build` 刷新页面中的文件版本号。重建会更新 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。含头模的组合文件保存为 `build/Husky-AM056.glb`。H、I、J 版以历史 GLB 和 PDF 保留。重建时会读取 `docs/Husky-I.glb` 以校准鼻尖。
+重建后运行 `npm run build` 刷新页面中的文件版本号。重建会更新 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。含头模的组合文件保存为 `build/Husky-AM056.glb`。H、I、J 和 Blender K 系列的 GLB 和 PDF 不受重建影响。重建时会读取 `docs/Husky-I.glb` 以校准鼻尖。
 
 ## 静态装配检查
 
-在项目根目录运行 `python model/check_fit.py`，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
+在项目根目录运行 `python model/check_fit.py` 检查 J2，或运行 `python model/check_fit.py docs/Husky-K-60.glb` 检查 K-60，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
 
 ## 素材
 

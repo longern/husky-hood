@@ -15,11 +15,15 @@ await build({
 // Version the live model and its paint guide so returning visitors get the
 // new mesh even when GitHub Pages caches the old binary under the same name.
 let page = await readFile('docs/index.html', 'utf8')
-for (const name of ['app.js', 'AM-056-tinted.glb', 'Husky.glb', 'Paint-Guide.pdf']) {
-  const digest = createHash('sha256').update(await readFile('docs/' + name)).digest('hex').slice(0, 12)
-  page = page.replace(/(href|src)="([^"?]+)(?:\?v=[a-f0-9]+)?"/g, (match, attr, file) =>
-    file === name ? `${attr}="${file}?v=${digest}"` : match)
+const asset = /\b(href|src|data-model|data-guide)="([\w.-]+\.(?:js|glb|pdf|blend))(?:\?v=[a-f0-9]+)?"/g
+const hashes = new Map()
+for (const [, , name] of page.matchAll(asset)) {
+  if (!hashes.has(name)) {
+    const bytes = await readFile('docs/' + name)
+    hashes.set(name, createHash('sha256').update(bytes).digest('hex').slice(0, 12))
+  }
 }
+page = page.replace(asset, (_, attr, file) => `${attr}="${file}?v=${hashes.get(file)}"`)
 const charset = '<meta charset="utf-8">'
 if (!page.includes(charset)) throw new Error('Missing charset in docs/index.html')
 await writeFile('docs/index.html', page)

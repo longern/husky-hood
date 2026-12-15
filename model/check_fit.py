@@ -1,8 +1,12 @@
 """Triangle pair separating-axis test after a broad phase using radial bounds."""
+import argparse
 import numpy as np
 import trimesh as tr
 from scipy.spatial import cKDTree
-m=tr.load('docs/Husky.glb',force='mesh',process=False)
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('hood',nargs='?',default='docs/Husky.glb',help='Hood-only GLB in metres')
+args=parser.parse_args()
+m=tr.load(args.hood,force='mesh',process=False)
 a=m.triangles*1000
 
 def bound(t):

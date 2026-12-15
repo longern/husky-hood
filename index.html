@@ -3,7 +3,6 @@
 <base href="./docs/">
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Headform · 哈士奇头套</title>
 <link id="headModel" rel="preload" as="fetch" href="AM-056-tinted.glb?v=c37a7e7530e1" crossorigin>
-<link rel="preload" as="fetch" href="Husky.glb?v=5582ccc436d0" crossorigin>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#202735;font:14px Arial,"Noto Sans CJK SC",sans-serif;--blue:#275ef4;--line:#dfe3eb;overflow:hidden}
 header,button,a,.row,nav,.tools,#status{display:flex;align-items:center}header{height:72px;background:white;border-bottom:1px solid var(--line);padding:0 3%;gap:12px}
@@ -42,20 +41,26 @@ nav{bottom:14px;left:50%;transform:translateX(-50%);padding:4px}nav button{paddi
 #guide svg{order:3;width:16px;height:16px;color:#59677b}
 #guide:before{content:"";width:14px;height:14px;border-radius:50%;background:#e6e0d7;box-shadow:10px 0 #3d424a,20px 0 #1b1c1f;margin-right:22px}
 @media(max-width:760px),(max-height:550px){#guide{padding:6px 9px;margin-top:10px;font-size:11px}#guide:before{width:12px;height:12px}#guide svg{width:14px;height:14px}}
-#versions{margin-top:20px;display:grid;grid-template-columns:repeat(2,94px);gap:3px;width:max-content;padding:4px;pointer-events:auto;background:#fff;border:1px solid #dde2ea;box-shadow:0 3px 12px #19273b09;border-radius:11px}
-#versions button{border-radius:7px;color:#515f71;font-size:13px;padding:10px 6px;white-space:nowrap}
+#versions{margin-top:20px;display:grid;gap:3px;width:248px;padding:4px;pointer-events:auto;background:#fff;border:1px solid #dde2ea;box-shadow:0 3px 12px #19273b09;border-radius:11px}
+#versions div{display:flex;gap:3px}
+#versions div+div{border-top:1px solid var(--line);padding-top:3px}
+#versions button{flex:1;border-radius:7px;color:#515f71;font-size:13px;padding:10px 6px;white-space:nowrap}
 #versions button[aria-pressed="true"]{color:#fff;background:#263751;font-weight:600}
 #versions button:disabled{cursor:progress}
 #versions button:focus-visible{outline:2px solid #275ef4}
-#guide{margin-top:12px}
+.downloads{display:flex;align-items:center;gap:8px;margin-top:12px;pointer-events:auto}
+#guide{margin:0}
+#blend{padding:9px 10px;font-size:13px;border:1px solid #dfe3eb;background:#ffffffd9;color:#323b4a}
+#blend:hover{border-color:#91a2ba}
+#blend svg{width:15px;height:15px}
 [hidden]{display:none!important}
 main{background:radial-gradient(ellipse at 49% 54%,#fbf8f5,#e9e6e7 70%,#d8d6d6)}
 main:before{opacity:.28}
 nav button:nth-child(7){order:-1}nav button:nth-child(2){order:-2}
 @media(max-width:760px),(max-height:550px){
- #versions{grid-template-columns:repeat(4,1fr);margin-top:10px;padding:3px;gap:1px}
+ #versions{width:min(235px,calc(100vw - 40px));margin-top:10px;padding:3px;gap:1px}
  #versions button{padding:7px min(1.35vw,7px);font-size:12px}
- #guide{margin-top:7px}aside{top:58px;max-height:calc(100% - 115px);overflow-y:auto}.row{height:38px}
+ .downloads{margin-top:7px}#blend{font-size:11px;padding:6px 9px}aside{top:58px;max-height:calc(100% - 115px);overflow-y:auto}.row{height:38px}
 }
 @media(max-height:740px){aside{padding-block:10px}.row{height:35px}article{top:12px}article small{display:none}h1{margin:5px 0}#versions{margin-top:7px}}
 @media(max-width:760px){nav button:nth-child(7) svg{display:none}nav{gap:1px}nav button{padding-inline:min(1.46vw,6px)}}
@@ -69,9 +74,25 @@ main:has(#translucent.active):has(#mask.active){background:radial-gradient(ellip
 @media(min-width:761px) and (min-height:551px){aside{max-height:calc(93% - 106px);overflow-y:auto}}
 @media(max-height:640px){aside{top:10px}aside.show{top:58px}h3{margin-bottom:6px}#swatches{margin-bottom:5px}}
 </style>
-<header><svg style="width:32px;height:36px;color:#275ef4" viewBox="0 0 32 36"><ellipse cx="16" cy="18" rx="14" ry="16"/><ellipse cx="16" cy="18" rx="8" ry="16"/><path d="M2 18h28M5 8Q16 14 27 8M5 28Q16 22 27 28M16 2v32"/></svg><strong>Headform</strong><span>3D 头模查看器</span><div id="status">初始化</div><a id="saveMask" download="Husky-J2.glb" data-j="Husky-J.glb" data-i="Husky-I.glb" data-h="Husky-H.glb" href="Husky.glb?v=5582ccc436d0" data-icon="down">下载 GLB</a></header>
+<header><svg style="width:32px;height:36px;color:#275ef4" viewBox="0 0 32 36"><ellipse cx="16" cy="18" rx="14" ry="16"/><ellipse cx="16" cy="18" rx="8" ry="16"/><path d="M2 18h28M5 8Q16 14 27 8M5 28Q16 22 27 28M16 2v32"/></svg><strong>Headform</strong><span>3D 头模查看器</span><div id="status">初始化</div><a id="saveMask" download="Husky-K-60.glb" href="Husky-K-60.glb?v=7a4ca15648ed" data-icon="down">下载 GLB</a></header>
 <main><canvas></canvas>
-<article><small>HS-056</small><h1>哈士奇乳胶头套</h1><p>三色涂装　/　镂空眼孔　/　头围 56 cm</p><div id="versions" role="group" aria-label="对比头套"><button type="button" data-version="H" aria-pressed="false" disabled>H　塑形</button><button type="button" data-version="I" aria-pressed="false" disabled>I　贴合</button><button type="button" data-version="J" aria-pressed="false" disabled>J　精塑</button><button type="button" data-version="J2" aria-pressed="true" disabled>J2　复核</button></div><a id="guide" data-j="Paint-Guide-J.pdf" data-i="Paint-Guide-I.pdf" data-h="Paint-Guide-H.pdf" data-icon="down" href="Paint-Guide.pdf?v=c0b8fc888030" download="Paint-Guide.pdf">上色参考 PDF</a></article>
+<article><small>HS-056</small><h1>哈士奇乳胶头套</h1><p>三色涂装　/　镂空眼孔　/　头围 56 cm</p><div id="versions" role="group" aria-label="对比头套">
+<div role="group" aria-label="太阳穴外扩比例">
+<button type="button" data-version="K" data-model="Husky-K.glb?v=643d1fe3f9ef" data-guide="Paint-Guide-K.pdf?v=78eda42fea41" aria-pressed="false" disabled>K · 0%</button>
+<button type="button" data-version="K-60" data-model="Husky-K-60.glb?v=7a4ca15648ed" data-guide="Paint-Guide-K-60.pdf?v=d399e6663504" aria-pressed="true" disabled>K-60 · 60%</button>
+<button type="button" data-version="K-T" data-model="Husky-K-T.glb?v=b526008a149e" data-guide="Paint-Guide-K-T.pdf?v=98a85f1330a6" aria-pressed="false" disabled>K-T · 100%</button>
+</div>
+<div role="group" aria-label="历史版本">
+<button type="button" data-version="H" data-model="Husky-H.glb?v=7b176805070b" data-guide="Paint-Guide-H.pdf?v=6790763a1f4a" aria-pressed="false" disabled>H</button>
+<button type="button" data-version="I" data-model="Husky-I.glb?v=a89432a422cc" data-guide="Paint-Guide-I.pdf?v=783e9466ce82" aria-pressed="false" disabled>I</button>
+<button type="button" data-version="J" data-model="Husky-J.glb?v=7fc331c86af6" data-guide="Paint-Guide-J.pdf?v=e3325e179a29" aria-pressed="false" disabled>J</button>
+<button type="button" data-version="J2" data-model="Husky.glb?v=5582ccc436d0" data-guide="Paint-Guide.pdf?v=c0b8fc888030" aria-pressed="false" disabled>J2</button>
+</div>
+</div>
+<div class="downloads">
+<a id="guide" data-icon="down" href="Paint-Guide-K-60.pdf?v=d399e6663504" download="Paint-Guide-K-60.pdf">上色参考 PDF</a>
+<a id="blend" data-icon="down" href="Husky-K.blend?v=0989a646e51e" download="Husky-K.blend" title="下载 Blender 工程，含 K 与 J2 两个场景">Blender</a>
+</div></article>
 <div id="tag" hidden>头围<em>56.0</em>cm</div>
 <button id="settings" data-icon="settings" aria-label="显示设置"></button>
 <aside><h3>乳胶光泽</h3><div id="swatches"></div>
@@ -85,7 +106,7 @@ main:has(#translucent.active):has(#mask.active){background:radial-gradient(ellip
 <footer data-icon="mouse">拖动旋转　·　滚轮缩放</footer>
 <nav><button>45°</button><button>正面</button><button>侧面</button><button>背面</button><button>顶部</button><button>眼部</button><button class="active" data-icon="cube">30°</button><button title="后脑中心拉链">拉链</button></nav>
 <div class="tools"><button data-icon="minus" aria-label="缩小"></button><b>100%</b><button data-icon="plus" aria-label="放大"></button><i></i><button data-icon="reset" aria-label="重置视角"></button></div>
-<div id="wait">正在加载头模和头套（约 29 MB）…</div></main><script type="module" src="app.js?v=a4d2ea4833da"></script></html>
+<div id="wait">正在加载头模和头套…</div></main><script type="module" src="app.js?v=82234b56e54d"></script></html>
 <!--
 AM-056 uses CC0 MakeHuman assets (base.obj, asian-male-young.target, high-poly eyes).
 https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data

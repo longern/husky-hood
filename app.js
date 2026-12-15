@@ -12,11 +12,18 @@ const downloads=[$('#saveMask'),$('#guide')]
 const variants=[...document.querySelectorAll('#versions button')]
 const params = new URLSearchParams(location.search)
 const versionsById = new Map(variants.map(button=>[button.dataset.version,button.textContent]))
-const files = Object.fromEntries(variants.map(button=>{
-  const id = button.dataset.version
-  return [id, downloads.map(link=>id==='J2' ? link.href : link.dataset[id.toLowerCase()])]
-}))
-const initialVersion = versionsById.has(params.get('version')) ? params.get('version') : 'J2'
+const files = Object.fromEntries(variants.map(({dataset})=>
+  [dataset.version, [dataset.model, dataset.guide]]
+))
+const defaultVersion = $('#versions [aria-pressed=true]').dataset.version
+const initialVersion = versionsById.has(params.get('version')) ? params.get('version') : defaultVersion
+// Preload only the requested hood, including when opening a previous version by URL.
+const preload=document.createElement('link')
+preload.rel='preload'
+preload.as='fetch'
+preload.crossOrigin='anonymous'
+preload.href=files[initialVersion][0]
+document.head.append(preload)
 function selectFiles(version){
   for(const button of variants)button.setAttribute('aria-pressed',String(button.dataset.version===version))
   downloads.forEach((el,i)=>{
@@ -171,12 +178,12 @@ function preset(i){
  
  ctl.update();dirty=true
 }
-views.forEach((e,i)=>e.onclick=()=>preset(i));preset(6)
+views.forEach((e,i)=>e.onclick=()=>preset(i));preset(1)
 ctl.addEventListener('change',()=>dirty=true)
 ctl.addEventListener('start',()=>{stop();$('aside').classList.remove('show')})
 canvas.addEventListener('pointermove',e=>{if(e.buttons)views.forEach(el=>el.classList.remove('active'))})
 document.querySelectorAll('.tools button').forEach((e,i)=>e.onclick=()=>{
- if(i===2)return preset(6)
+ if(i===2)return preset(1)
  camera.position.sub(ctl.target).multiplyScalar(i?1/1.15:1.15).add(ctl.target);ctl.update()
 })
 function toggle(id,fn){
