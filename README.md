@@ -2,7 +2,19 @@
 
 基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。两者均不可用时，自动切换至 CPU 3D，直接绘制同一份 GLB 模型。CPU 模式使用简化光照，旋转速度取决于设备性能。
 
-[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[半透明侧视图](https://husky-hood.pupplay.men/?view=side&opacity=35)　·　[下载 K-61.4 头套 GLB](https://husky-hood.pupplay.men/docs/Husky-K-61.4.glb)　·　[下载 K-61.4 Blender 工程](https://husky-hood.pupplay.men/docs/Husky-K-61.4.blend)
+[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[半透明侧视图](https://husky-hood.pupplay.men/?view=side&opacity=35)　·　[下载 O 头套 GLB](https://husky-hood.pupplay.men/docs/Husky-O.glb)　·　[下载 O Blender 工程](https://husky-hood.pupplay.men/docs/Husky-O.blend)
+
+## O 版耳廓
+
+[O 正面](https://husky-hood.pupplay.men/?version=O&view=front)　·　[45°](https://husky-hood.pupplay.men/?version=O&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=O&view=side)　·　[M 版对照](https://husky-hood.pupplay.men/?version=M&view=front)　·　[上色参考 PDF](docs/Paint-Guide-O.pdf)
+
+[![设计图、M、O 的正面、斜侧和侧面对照](review/Husky-O-Views.png)](https://husky-hood.pupplay.men/?version=O&view=front)
+
+O 在 M 的基础上向后延展耳根，调整耳尖高度、倾角和耳窝。两版共用 AM-056 头模、眼孔、鼻尖、颈口和拉链。O 与假人的静态网格检查未发现相交，实际穿戴效果仍需打样。
+
+[侧面耳位](review/Husky-M-O-Ear-Position.png)　·　[正面高度对照](review/Husky-O-Front.png)
+
+在 [O 版 Blender 工程](docs/Husky-O.blend) 中选中 Hood，形态键 28 至 30 分别控制耳根展开、耳尖高度与倾角、耳窝形状。默认值均为 1，全部调到 0 可恢复 M 版几何。顶点色独立于形态键，可在 [M 版工程](docs/Husky-M.blend) 查看原喷色。
 
 ## K-61.4 前颈圆弧
 
@@ -38,7 +50,7 @@ K-61 保留原假人、贯穿眼孔、鼻尖位置和 60% 的太阳穴外扩。�
 
 ## 查看模型
 
-网页默认展示 K-61.4 的 30° 视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
+网页默认展示 O 版的正视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
 
 ### K 系列早期太阳穴对照
 
@@ -103,7 +115,7 @@ bash model/rebuild.sh
 
 ## 静态装配检查
 
-在项目根目录运行 `python model/check_fit.py` 检查 J2，或运行 `python model/check_fit.py docs/Husky-K-61.4.glb` 检查 K-61.4，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
+在项目根目录运行 `python model/check_fit.py` 检查 J2，或运行 `python model/check_fit.py docs/Husky-O.glb` 检查 O 版，使用包围球筛选和分离轴测试检查头套、拉链与原假人之间的三角面相交。此检查仅针对当前静态姿态。[J2 纵切面与间隙采样](review/J2-fit.png) 中的最小采样值是头模顶点到壳体的距离估算，不能代替实物试戴。
 
 ## 素材
 

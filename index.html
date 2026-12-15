@@ -74,15 +74,17 @@ main:has(#translucent.active):has(#mask.active){background:radial-gradient(ellip
 @media(min-width:761px) and (min-height:551px){aside{max-height:calc(93% - 106px);overflow-y:auto}}
 @media(max-height:640px){aside{top:10px}aside.show{top:58px}h3{margin-bottom:6px}#swatches{margin-bottom:5px}}
 </style>
-<header><svg style="width:32px;height:36px;color:#275ef4" viewBox="0 0 32 36"><ellipse cx="16" cy="18" rx="14" ry="16"/><ellipse cx="16" cy="18" rx="8" ry="16"/><path d="M2 18h28M5 8Q16 14 27 8M5 28Q16 22 27 28M16 2v32"/></svg><strong>Headform</strong><span>3D 头模查看器</span><div id="status">初始化</div><a id="saveMask" download="Husky-K-61.4.glb" href="Husky-K-61.4.glb?v=8f96cfaa4110" data-icon="down">下载 GLB</a></header>
+<header><svg style="width:32px;height:36px;color:#275ef4" viewBox="0 0 32 36"><ellipse cx="16" cy="18" rx="14" ry="16"/><ellipse cx="16" cy="18" rx="8" ry="16"/><path d="M2 18h28M5 8Q16 14 27 8M5 28Q16 22 27 28M16 2v32"/></svg><strong>Headform</strong><span>3D 头模查看器</span><div id="status">初始化</div><a id="saveMask" download="Husky-O.glb" href="Husky-O.glb?v=1e7c67f47aab" data-icon="down">下载 GLB</a></header>
 <main><canvas></canvas>
 <article><small>HS-056</small><h1>哈士奇乳胶头套</h1><p>三色涂装　/　镂空眼孔　/　头围 56 cm</p><div id="versions" role="group" aria-label="对比头套">
-<div role="group" aria-label="K-61 系列">
-<button type="button" data-version="K-61.4" data-model="Husky-K-61.4.glb?v=8f96cfaa4110" data-guide="Paint-Guide-K-61.4.pdf?v=ab408a22f7a7" data-blend="Husky-K-61.4.blend?v=aada08c4162e" aria-pressed="true" title="K-61.4 · 前颈圆弧抬高 4 mm，修顺侧颈和后颈下摆" disabled>K-61.4</button>
+<div role="group" aria-label="O、M 和 K-61 修订版">
+<button type="button" data-version="O" data-model="Husky-O.glb?v=1e7c67f47aab" data-guide="Paint-Guide-O.pdf?v=3edae8cf6d18" data-blend="Husky-O.blend?v=80a64d9b609c" aria-pressed="true" title="O · 重新塑造耳根、耳尖与耳窝" disabled>O</button>
+<button type="button" data-version="M" data-model="Husky-M.glb?v=1ece50f76552" data-guide="Paint-Guide-M.pdf?v=dbc123daa0b7" data-blend="Husky-M.blend?v=10c753ff6c66" aria-pressed="false" title="M · 耳廓调整前" disabled>M</button>
+<button type="button" data-version="K-61.4" data-model="Husky-K-61.4.glb?v=8f96cfaa4110" data-guide="Paint-Guide-K-61.4.pdf?v=ab408a22f7a7" data-blend="Husky-K-61.4.blend?v=aada08c4162e" aria-pressed="false" title="K-61.4 · 前颈圆弧抬高 4 mm，修顺侧颈和后颈下摆" disabled>K-61.4</button>
 <button type="button" data-version="K-61.1" data-model="Husky-K-61.1.glb?v=2500494c71db" data-guide="Paint-Guide-K-61.1.pdf?v=6271f223fb1c" data-blend="Husky-K-61.1.blend?v=28f4b68073cb" aria-pressed="false" title="K-61.1 · 头顶中线和眼下曲面微修" disabled>K-61.1</button>
-<button type="button" data-version="K-61" data-model="Husky-K-61.glb?v=6ef1834599fb" data-guide="Paint-Guide-K-61.pdf?v=6bd04c5ea82f" data-blend="Husky-K-61.blend?v=3432c84e10ec" aria-pressed="false" title="K-61 · 收颧、收颈和耳侧喷色调整" disabled>K-61</button>
 </div>
 <div role="group" aria-label="早期版本">
+<button type="button" data-version="K-61" data-model="Husky-K-61.glb?v=6ef1834599fb" data-guide="Paint-Guide-K-61.pdf?v=6bd04c5ea82f" data-blend="Husky-K-61.blend?v=3432c84e10ec" aria-pressed="false" title="K-61 · 收颧、收颈和耳侧喷色调整" disabled>K-61</button>
 <button type="button" data-version="K-60" data-model="Husky-K-60.glb?v=7a4ca15648ed" data-guide="Paint-Guide-K-60.pdf?v=d399e6663504" aria-pressed="false" title="K-60 · 太阳穴外扩 60%" disabled>K-60</button>
 <button type="button" data-version="K" data-model="Husky-K.glb?v=643d1fe3f9ef" data-guide="Paint-Guide-K.pdf?v=78eda42fea41" aria-pressed="false" title="K · 太阳穴外扩 0%" disabled>K</button>
 <button type="button" data-version="K-T" data-model="Husky-K-T.glb?v=b526008a149e" data-guide="Paint-Guide-K-T.pdf?v=98a85f1330a6" aria-pressed="false" title="K-T · 太阳穴外扩 100%" disabled>K-T</button>
@@ -90,8 +92,8 @@ main:has(#translucent.active):has(#mask.active){background:radial-gradient(ellip
 </div>
 </div>
 <div class="downloads">
-<a id="guide" data-icon="down" href="Paint-Guide-K-61.4.pdf?v=ab408a22f7a7" download="Paint-Guide-K-61.4.pdf">上色参考 PDF</a>
-<a id="blend" data-icon="down" href="Husky-K-61.4.blend?v=aada08c4162e" download="Husky-K-61.4.blend" data-default-blend="Husky-K.blend?v=0989a646e51e" title="下载 K-61.4 的 Blender 工程">Blender</a>
+<a id="guide" data-icon="down" href="Paint-Guide-O.pdf?v=3edae8cf6d18" download="Paint-Guide-O.pdf">上色参考 PDF</a>
+<a id="blend" data-icon="down" href="Husky-O.blend?v=80a64d9b609c" download="Husky-O.blend" data-default-blend="Husky-K.blend?v=0989a646e51e" title="下载 O 的 Blender 工程">Blender</a>
 </div></article>
 <div id="tag" hidden>头围<em>56.0</em>cm</div>
 <button id="settings" data-icon="settings" aria-label="显示设置"></button>
