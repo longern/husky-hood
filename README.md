@@ -2,7 +2,17 @@
 
 基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。两者均不可用时，自动切换至 CPU 3D，直接绘制同一份 GLB 模型。CPU 模式使用简化光照，旋转速度取决于设备性能。
 
-[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[半透明侧视图](https://husky-hood.pupplay.men/?view=side&opacity=35)　·　[下载 O 头套 GLB](https://husky-hood.pupplay.men/docs/Husky-O.glb)　·　[下载 O Blender 工程](https://husky-hood.pupplay.men/docs/Husky-O.blend)
+[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[半透明侧视图](https://husky-hood.pupplay.men/?view=side&opacity=35)　·　[下载 R 头套 GLB](https://husky-hood.pupplay.men/docs/Husky-R.glb)　·　[下载 R Blender 工程](https://husky-hood.pupplay.men/docs/Husky-R.blend)
+
+## R 版吻部、嘴角和下颌
+
+[正面](https://husky-hood.pupplay.men/?version=R&view=front)　·　[45°](https://husky-hood.pupplay.men/?version=R&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=R&view=side)　·　[上色参考 PDF](docs/Paint-Guide-R.pdf)
+
+[![设计图、Q 版和 R 版的三视图](review/Husky-R-Views.png)](https://husky-hood.pupplay.men/?version=R&view=45)
+
+R 沿用 56 cm AM-056 头模和贯穿眼孔。相对 Q 版试样，鼻尖前移 7.2 mm、下移约 4.9 mm，嘴角向后延伸，收窄唇线并修圆下颌。参见[同机位局部对比](review/Husky-R-Detail.png)与[图像比例估算](review/Husky-R-Ratios.png)。
+
+[Blender 工程](docs/Husky-R.blend)的形态键 36、37、38 分别调整鼻梁与鼻尖、吻垫与嘴角、下颌。默认均为 1，同时归零可恢复 Q 版几何，喷色保持 R 版。乳胶壳以 3 mm 为目标，测厚中位数约 3.02 mm，鼻部、额顶和拉链等位置有局部加厚。静态检查未发现穿模，实际穿戴和成型需打样确认。
 
 ## O 版耳廓
 
@@ -50,7 +60,7 @@ K-61 保留原假人、贯穿眼孔、鼻尖位置和 60% 的太阳穴外扩。�
 
 ## 查看模型
 
-网页默认展示 O 版的正视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
+网页默认展示 R 版的正视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
 
 ### K 系列早期太阳穴对照
 
