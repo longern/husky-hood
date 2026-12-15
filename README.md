@@ -2,7 +2,19 @@
 
 基于 56 cm 头围 AM-056 头模的哈士奇乳胶头套。使用 Three.js 的 WebGPU 渲染器，在不支持 WebGPU 的环境下尝试 WebGL 2。两者均不可用时，自动切换至 CPU 3D，直接绘制同一份 GLB 模型。CPU 模式使用简化光照，旋转速度取决于设备性能。
 
-[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[半透明侧视图](https://husky-hood.pupplay.men/?view=side&opacity=35)　·　[下载 R 头套 GLB](https://husky-hood.pupplay.men/docs/Husky-R.glb)　·　[下载 R Blender 工程](https://husky-hood.pupplay.men/docs/Husky-R.blend)
+[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[半透明侧视图](https://husky-hood.pupplay.men/?view=side&opacity=35)　·　[下载 S 头套 GLB](https://husky-hood.pupplay.men/docs/Husky-S.glb)　·　[下载 S Blender 工程](https://husky-hood.pupplay.men/docs/Husky-S.blend)
+
+## S 版吻垫、唇线与下颌
+
+[正面](https://husky-hood.pupplay.men/?version=S&view=front)　·　[45°](https://husky-hood.pupplay.men/?version=S&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=S&view=side)　·　[R 版对照](https://husky-hood.pupplay.men/?version=R&view=45)　·　[上色参考 PDF](docs/Paint-Guide-S.pdf)
+
+[![设计图、R 版和 S 版三视图](review/Husky-S-Views.png)](https://husky-hood.pupplay.men/?version=S&view=45)
+
+S 版保留了 R 版的 56 cm 头模、贯穿眼孔、鼻尖位置和三色喷涂。在鼻尖向后 46.4 mm、向下 14.4 mm 处，吻垫外宽由 60.5 mm 增至 68.7 mm。嘴角抬高约 3.5 mm，下颌与脸颊之间的转折更平缓。
+
+[下半脸对照](review/Husky-S-Muzzle.png)　·　[30° 对照](review/Husky-S-30.png)　·　[同机位细节](review/Husky-S-Detail.png)
+
+在 [S 版 Blender 工程](docs/Husky-S.blend)中，形态键 39、40、41 分别控制吻垫饱满度、嘴角弧线、下颌与脸颊的过渡。三项默认均为 1，同时归零可恢复 R 版几何。壳厚目标为 3 mm，测厚中位数约 3.02 mm，局部保留加厚。静态检查未发现穿模，穿戴和翻模效果仍需打样确认。
 
 ## R 版吻部、嘴角和下颌
 
@@ -46,13 +58,13 @@ O 在 M 的基础上向后延展耳根，调整耳尖高度、倾角和耳窝。
 
 K-61.1 修顺两耳之间沿前额延伸的浅脊和外眼角下方的细小折痕，局部位移最大约 0.28 mm。头模、眼孔、鼻尖、颈围、拉链和喷色保持 K-61 的设置。切换到 K-61 可在同一视角查看原版。
 
-[反光条纹检查](review/K61.1-surface.png)　·　[三色上色参考](https://husky-hood.pupplay.men/docs/Paint-Guide-K-61.1.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://husky-hood.pupplay.men/docs/Husky-K-61.1.zip)
+[反光条纹检查](review/K61.1-surface.png)　·　[三色上色参考](https://husky-hood.pupplay.men/docs/Paint-Guide-K-61.1.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://raw.githubusercontent.com/longern/husky-hood/abf6863e9923819c56e819c28fca351158528690/docs/Husky-K-61.1.zip)
 
 ## K-61 颧部和颈围
 
 [![K-61、K-60 喷色试样与原设计图的颧部对照](review/K61-cheek.png)](https://husky-hood.pupplay.men/?version=K-61&view=30)
 
-[正面、45°、侧面与人耳附近喷色](review/K61-views.png)　·　[颈部截面](review/K61-neck.png)　·　[三色上色参考](https://husky-hood.pupplay.men/docs/Paint-Guide-K-61.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://husky-hood.pupplay.men/docs/Husky-K-61.zip)
+[正面、45°、侧面与人耳附近喷色](review/K61-views.png)　·　[颈部截面](review/K61-neck.png)　·　[三色上色参考](https://husky-hood.pupplay.men/docs/Paint-Guide-K-61.pdf)　·　[完整模型包，含 Blender 和毫米 STL](https://raw.githubusercontent.com/longern/husky-hood/abf6863e9923819c56e819c28fca351158528690/docs/Husky-K-61.zip)
 
 K-61 保留原假人、贯穿眼孔、鼻尖位置和 60% 的太阳穴外扩。收窄眼下颧部，沿人耳前方把灰白分界顺接到后颈，颈侧和后颈收紧，拉链随新轮廓移动。沿原来的 14.3° 斜截面测量，拉链闭合时内围由 37.6 cm 减至 36.4 cm，假人同截面为 33.9 cm。
 
@@ -60,7 +72,7 @@ K-61 保留原假人、贯穿眼孔、鼻尖位置和 60% 的太阳穴外扩。�
 
 ## 查看模型
 
-网页默认展示 R 版的正视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
+网页默认展示 S 版的正视图，首次加载的头套与头模共约 39.5 MB。切换版本时会保持机位、灯光和透明度。下载的 GLB 仅含头套与拉链，单位为米。三色上色参考 PDF 随版本切换。
 
 ### K 系列早期太阳穴对照
 

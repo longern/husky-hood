@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>哈士奇头套 · 页面已移动或不存在</title>
+<style>
+body{font:16px/1.7 system-ui,sans-serif;margin:12vh auto;max-width:36rem;padding:1rem;color:#202735}
+a{color:#275ef4}
+</style>
+<h1>页面已移动或不存在</h1>
+<p><a href="/">打开哈士奇头套 3D 查看器</a></p>
+<p>旧版完整模型包已存档。可直接下载
+<a id="k61" href="https://raw.githubusercontent.com/longern/husky-hood/abf6863e9923819c56e819c28fca351158528690/docs/Husky-K-61.zip">K-61</a> 或
+<a id="k611" href="https://raw.githubusercontent.com/longern/husky-hood/abf6863e9923819c56e819c28fca351158528690/docs/Husky-K-61.1.zip">K-61.1</a>。</p>
+<script>
+// Preserve bookmarks to the two packages archived before S.
+const archives = new Map([['/docs/Husky-K-61.zip', 'k61'], ['/docs/Husky-K-61.1.zip', 'k611']])
+const archive = archives.get(location.pathname)
+if (archive) location.replace(document.getElementById(archive).href)
+</script>
+</html>
