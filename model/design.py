@@ -12,6 +12,8 @@ from functools import lru_cache
 import trimesh as tr
 src=Path(__file__).parent
 data={k:np.array(v) for k,v in json.loads((src/'outline.json').read_text()).items()}
+# XYZ of the foremost Latex vertex in the archived I model, in millimetres.
+NOSE_TIP_MM=np.array([0.00012292403539504448, 119.21549588441849, 189.20451402664185])
 X=.533
 Z=.604
 def zmap(s): return (1323-s)*Z

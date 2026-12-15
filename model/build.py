@@ -120,8 +120,7 @@ fixed = ((z <= -68) | (z >= 145) | (abs(x) >= 85) | (y >= 318) |
 assert np.array_equal(before[fixed], m.vertices[fixed])
 # Pin the very front of the nose in all three axes to I after meshing.
 # The local translation damps to zero well before the bridge or mouth.
-ref=tr.load('docs/Husky-I.glb',process=False).geometry['Latex']
-target=ref.vertices[ref.vertices[:,2].argmax()]*1000
+target=NOSE_TIP_MM
 i=m.vertices[:,2].argmax()
 offset=target-m.vertices[i]
 info("Submillimetre registration, xyz (mm)",offset)

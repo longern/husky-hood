@@ -183,7 +183,7 @@ function preset(i){
  
  ctl.update();dirty=true
 }
-const defaultView=['K-61','K-61.1'].includes(initialVersion)?6:1
+const defaultView=['K-61','K-61.1','K-61.4'].includes(initialVersion)?6:1
 views.forEach((e,i)=>e.onclick=()=>preset(i));preset(defaultView)
 ctl.addEventListener('change',()=>dirty=true)
 ctl.addEventListener('start',()=>{stop();$('aside').classList.remove('show')})

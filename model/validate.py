@@ -1,4 +1,4 @@
-import sys
+from design import NOSE_TIP_MM
 import numpy as np,trimesh as tr
 from scipy.spatial import cKDTree
 m=tr.load('build/Husky-AM056.glb',process=False)
@@ -29,11 +29,10 @@ assert np.array_equal(base.vertices, head.vertices)
 assert np.array_equal(base.faces, head.faces)
 points=np.array(json.loads(Path('ring.json').read_text())['points'])
 assert np.isclose(np.linalg.norm(np.diff(points,axis=0,append=points[:1]),axis=1).sum(),.560)
-old=tr.load('docs/Husky-I.glb',process=False).geometry['Latex']
 new=m.geometry['Latex']
 def nose_tip(mesh):
  return mesh.vertices[np.argmax(mesh.vertices[:,2])]
-assert np.allclose(nose_tip(old),nose_tip(new),rtol=0,atol=1e-7)
+assert np.allclose(NOSE_TIP_MM/1000,nose_tip(new),rtol=0,atol=1e-7)
 assert new.is_volume and new.is_watertight and new.body_count==1 and new.euler_number==-2
 
 def dorsal_rise(mesh):
