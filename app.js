@@ -170,7 +170,7 @@ function resize(){
  const zoom=D?D/ctl.getDistance():1
  camera.aspect=W/H;camera.updateProjectionMatrix()
  D=1.97*Math.max(1.04,.90*H/W, W<761 ? 1.42 : 0)
- ctl.minDistance=D/3;ctl.maxDistance=D*2
+ ctl.minDistance=D*.30;ctl.maxDistance=D*2
  camera.far=D*3;camera.updateProjectionMatrix()
  if(ctl.getDistance())camera.position.sub(ctl.target).setLength(D/zoom).add(ctl.target)
  dirty=true
@@ -185,6 +185,17 @@ function preset(i){
  
  ctl.update();dirty=true
 }
+// Keep the brow in frame when switching between versions.
+const browViews=[...document.querySelectorAll('#browViews button')]
+browViews.forEach((button,i)=>button.onclick=()=>{
+ stop()
+ $('aside').classList.remove('show')
+ views.forEach(el=>el.classList.remove('active'))
+ const a=i*Math.PI/4
+ ctl.target.set(i===0 ? 0 : .014,.191,.106)
+ camera.position.set(Math.sin(a),0,Math.cos(a)).setLength(D*[.45,.355,.30][i]).add(ctl.target)
+ ctl.update();dirty=true
+})
 const defaultView=1
 views.forEach((e,i)=>e.onclick=()=>preset(i));preset(defaultView)
 ctl.addEventListener('change',()=>dirty=true)
@@ -300,6 +311,7 @@ function label(){
 }
 const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['top',4],['eyes',5],['30',6]])
 if(angleIndex.has(params.get('view')))preset(angleIndex.get(params.get('view')))
+browViews.find(button=>button.dataset.view===params.get('view'))?.click()
 if(params.get('ears')==='off' || ears.classList.contains('active'))await preview(mask.children[0],true)
 if(params.get('mask')==='off')$('#mask').click()
 if(params.has('opacity')){
