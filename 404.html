@@ -9,7 +9,8 @@ a{color:#275ef4}
 </style>
 <h1>页面已移动或不存在</h1>
 <p><a href="/">打开哈士奇头套 3D 查看器</a></p>
-<p>旧版完整模型包已存档。可直接下载
+<p>可从 <a href="https://github.com/longern/husky-hood/tree/bfa95c298c30c015e594fad4b1267defe0a69728/docs">GitHub 旧版存档</a> 取回早期模型、Blender 工程和上色参考。</p>
+<p>早期完整模型包可直接下载
 <a id="k61" href="https://raw.githubusercontent.com/longern/husky-hood/abf6863e9923819c56e819c28fca351158528690/docs/Husky-K-61.zip">K-61</a> 或
 <a id="k611" href="https://raw.githubusercontent.com/longern/husky-hood/abf6863e9923819c56e819c28fca351158528690/docs/Husky-K-61.1.zip">K-61.1</a>。</p>
 <script>
@@ -17,5 +18,18 @@ a{color:#275ef4}
 const archives = new Map([['/docs/Husky-K-61.zip', 'k61'], ['/docs/Husky-K-61.1.zip', 'k611']])
 const archive = archives.get(location.pathname)
 if (archive) location.replace(document.getElementById(archive).href)
+
+// Old download bookmarks resolve to the last revision that included the files.
+const retired = new Set(['/docs/Husky-K-60.zip', '/docs/Husky-K-61.4.zip'])
+for (const version of ['', '-K', '-K-T', '-K-60', '-K-61', '-K-61.1', '-K-61.4', '-M', '-O', '-R']) {
+  retired.add('/docs/Husky' + version + '.glb')
+  retired.add('/docs/Paint-Guide' + version + '.pdf')
+  if (version && version !== '-K-T' && version !== '-K-60') {
+    retired.add('/docs/Husky' + version + '.blend')
+  }
+}
+if (retired.has(location.pathname)) {
+  location.replace('https://raw.githubusercontent.com/longern/husky-hood/bfa95c298c30c015e594fad4b1267defe0a69728' + location.pathname)
+}
 </script>
 </html>

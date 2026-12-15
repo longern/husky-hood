@@ -28,9 +28,9 @@ function selectFiles(version){
   for(const button of variants)button.setAttribute('aria-pressed',String(button.dataset.version===version))
   const blend=$('#blend')
   const project=variants.find(button=>button.dataset.version===version).dataset.blend
-  blend.href=project || blend.dataset.defaultBlend
+  blend.href=project
   blend.download=blend.href.split('/').pop().split('?')[0]
-  blend.title=project ? '下载 '+version+' 的 Blender 工程' : '下载 K 与 J2 的 Blender 工程'
+  blend.title='下载 '+version+' 的 Blender 工程'
   downloads.forEach((el,i)=>{
     el.href=files[version][i]
     el.download=i===0?'Husky-'+version+'.glb':'Paint-Guide-'+version+'.pdf'
@@ -183,7 +183,7 @@ function preset(i){
  
  ctl.update();dirty=true
 }
-const defaultView=['K-61','K-61.1','K-61.4'].includes(initialVersion)?6:1
+const defaultView=1
 views.forEach((e,i)=>e.onclick=()=>preset(i));preset(defaultView)
 ctl.addEventListener('change',()=>dirty=true)
 ctl.addEventListener('start',()=>{stop();$('aside').classList.remove('show')})
