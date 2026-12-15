@@ -55,3 +55,31 @@ def dorsal_rise(mesh):
 rise=dorsal_rise(new)
 print('AM-056 560 mm, nose tip (mm)',nose_tip(new)*1000,'dorsal rise (mm)',rise)
 assert rise<.05
+
+# Recheck the finished mesh on both sides. Measure 10 mm of arc length
+# on each section, including the area beside the old ridge so a shifted
+# crease can't pass just by missing the original evaluation point.
+from fairing import envelope
+from scipy.ndimage import gaussian_filter1d
+from scipy.integrate import cumulative_trapezoid
+
+def turning(u, h, centres):
+    assert np.isfinite(h).all()
+    slope = np.gradient(gaussian_filter1d(h, 1.25/(u[1]-u[0])), u)
+    s = cumulative_trapezoid(np.hypot(1., slope), u, initial=0)
+    a = np.interp(centres, u, s)
+    tangent = np.arctan(slope)
+    return np.degrees(np.interp(a-5, s, tangent) - np.interp(a+5, s, tangent))
+
+x, y, z = new.vertices.T * 1000
+for side in (-1, 1):
+    depths = np.arange(44, 110, .25)
+    cheek = envelope(z, y, side*x, new.faces, side*x>12, depths, [145])[0]
+    offsets = np.arange(-10, 56, .5)
+    crown = envelope(side*x, z, y, new.faces, y>220, offsets, [-25])[0]
+    cheek_turn = turning(depths, cheek, np.arange(70, 96, .25))
+    crown_turn = turning(offsets, crown, np.arange(20, 41, .5))
+    print('Side', side, 'peak turn over 10 mm (deg), cheek and crown:',
+          round(cheek_turn.max(), 2), round(crown_turn.max(), 2))
+    assert np.max(np.abs(cheek_turn)) < 17
+    assert np.max(np.abs(crown_turn)) < 11

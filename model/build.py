@@ -1,4 +1,5 @@
 from design import *
+from fairing import fair
 from skimage.measure import marching_cubes
 from scipy.ndimage import gaussian_filter
 import time,os
@@ -109,6 +110,14 @@ for budget in (780000,890000,1000000):
 else:m=original
 assert m.is_volume and m.is_watertight and m.euler_number==-2 and m.body_count==1
 tr.smoothing.filter_taubin(m,iterations=5)
+# Fair both walls together after reduction, with the orbital rims,
+# lateral tangencies and zipper outside the deformation.
+before = m.vertices.copy()
+m.vertices = fair(before, m.faces)
+x, y, z = before.T
+fixed = ((z <= -68) | (z >= 145) | (abs(x) >= 85) | (y >= 318) |
+         ((abs(x) <= 55) & (y >= 164) & (y < 245)))
+assert np.array_equal(before[fixed], m.vertices[fixed])
 # Pin the very front of the nose in all three axes to I after meshing.
 # The local translation damps to zero well before the bridge or mouth.
 ref=tr.load('docs/Husky-I.glb',process=False).geometry['Latex']
