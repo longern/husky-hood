@@ -44,6 +44,8 @@ blazon=traced(x*.981,176.5+(y-176.5)*.924,z)
 shade=shade+(blazon-shade)*registered
 shade*=1-.21*blob((x-19.8)/10.3)*blob((y-173)/14.1)*remap(z,70,89)
 shade*=1-.15*blob((x-57.6)/16)*blob((y-183.5)/20.)*remap(z,45,80)
+from arches import brow_sweep
+shade=brow_sweep(x,y,z,shade)
 # Less diffuse at the upper lid. The only black line is the slim lip seam.
 lid=remap(z,79,96)*ink(1.1-d,3.1)
 shade=high(shade,lid*(.015+.60*remap(b,-1.,5.9)))

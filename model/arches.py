@@ -39,3 +39,29 @@ def blaze(x,y,z):
  v=np.clip(407.-(y-176.5)*1.91,290,478)
  interp=RectBivariateSpline(areas[:,0],np.arange(0,161,10),areas[:,1:]*.01)
  return 1.-np.clip(interp.ev(v,u),0,1)
+
+# Paint the brow and the temple with one mirrored edge. The stations are
+# (distance from centre, height above pupil), all in mm.
+# Evaluate the complete outline before feathering it. This keeps the
+# narrow turn above the outer canthus free of seams at oblique angles.
+def brow_sweep(x,y,z,shade):
+ from scipy.interpolate import PchipInterpolator
+ from design import remap
+ stations=np.array([
+   [0,15],[10,21.5],[16,33.3],[21,38.7],[25,39.8],[29,37.4],
+   [34,31.1],[38,26.5],[43,24.2],[48,21.2],[52.5,17.5],
+   [56.0,12.3],[57.5,5.4],[59.3,-.7],[64,-4.6],[73,-8.0],
+   [86,-13.2],[98,-19.8],[109,-27.8],[132,-49.0],[158,-66]])
+ # The temple turns away from the eye. Continue the outer stroke along
+ # the surface as it rolls into the existing cheek paint.
+ u=x+.40*np.maximum(0,74-z)*remap(x,49,70)
+ grid_x=np.arange(-20,161,.25)
+ grid_h=np.arange(-85,97,.25)
+ edge=PchipInterpolator(*stations.T)(grid_x)
+ foundation=(grid_h[:,None]>=edge).astype(float)
+ fog=gaussian_filter(foundation,(4.25/.25,4.30/.25))
+ pigment=map_coordinates(fog,[(y-176.5+85)*4,(u+20)*4],mode='nearest',order=1)
+ graphite=1-np.clip(1-pigment,0,1)**1.12
+ crown=remap(y,198,218)
+ band=remap(x,11-9*crown,21-11*crown)*remap(z,7,43)*remap(y,125,160)*remap(y,245,226)
+ return shade+band*(graphite-shade)
