@@ -18,15 +18,17 @@
 
 S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://commons.wikimedia.org/wiki/File:Bi-eyed_siberian_husky.jpg)（公有领域）。白眉向下连到脸颊，眼下留白，深灰沿眼孔上缘轻扫。S10 只改了头套的顶点色，保留原眼孔、内壁、拉链和 53 个形态键。
 
-[佩戴眼网](https://husky-hood.pupplay.men/?version=S10&eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh.glb)
+[佩戴眼网](https://husky-hood.pupplay.men/?version=S10&eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh.glb)　·　[方案 B 网片纸样 PDF（1∶1）](docs/S10-EyeMesh-B-Pattern.pdf)
 
-「异色瞳眼网」位于显示设置中，默认关闭。开启后，两片带透孔的 PVC 印花网贴在眼孔内侧。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。切换版本时保留眼网，它随头套一起隐藏或半透明。「眼周彩绘」单独控制假人皮肤，两个开关互相独立。
+「异色瞳眼网」位于显示设置中，默认关闭。开启后，方案 B 的两片单向弯曲 PVC 眼网和暖白色软框一起显示。印花采用短杏仁形，印花瞳心距为 65.1 mm。假人位置、头套外壳和眼孔未变。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。切换版本时保留眼网，它随头套一起隐藏或半透明。「眼周彩绘」单独控制假人皮肤，两个开关互相独立。
 
-眼网与头套分别下载。将眼网 GLB 与头套 GLB 按原坐标、相同比例导入即可对齐。眼网颜色保存在 `COLOR_0` 中。修改 `model/eye_print.py` 中的 `LEFT` 和 `RIGHT` 线性 RGB 色表，运行 `python model/eye_print.py` 和 `npm run build` 可只更新印花与页面资源版本。
+眼网与头套分别下载。将眼网 GLB 与头套 GLB 按原坐标、相同比例导入即可对齐。网片 `EyeMesh` 和软框 `WarmWhiteFrame` 是两个独立网格。印花颜色保存在网片的 `COLOR_0` 中，暖白色由软框的独立材质控制。修改 `model/eye_print.py` 中的 `LEFT` 和 `RIGHT` 线性 RGB 色表，运行 `python model/eye_print.py` 和 `npm run build` 可只更新印花与页面资源版本。
 
 眼网参考[东莞盛毅 PVC 冲孔卷材](https://detail.1688.com/offer/639745885543.html)的规格，圆孔直径 0.50 mm，孔中心距 1.00 mm，片厚 0.45 mm。模型采用 60° 错排。按平片计算，打孔区约有 115 孔/cm²，理论开孔率约 22.7%。
 
-每眼 565 个贯穿孔，印花位于正面，背面为深色。孔位沿眼网曲面排布，相邻孔中心距平均约 0.999 mm，局部约 0.92–1.04 mm。模型包含片厚和孔壁，未计入胶层与油墨厚度。实际视野、眨眼净空和佩戴安全仍需打样验证。
+每片沿左右方向弯成内半径 22 mm 的圆柱面，展开轮廓约 30.2 × 16.6 mm。正面印花、深色背面和 371 个贯穿孔均为实体网片的一部分。最外排孔与裁边之间留出未打孔区域，软框沿眼孔壁变宽或变窄，前后两道圆边包住网片。
+
+在 AM-056 上静态检查时，网片和软框到假人表面的最小距离分别约 2.1 mm 和 1.6 mm。模型未计入胶层、油墨厚度和材料变形。软框材质只用于外观预览，固定强度、眨眼净空与实际视野均需打样验证。
 
 ## S8 的曲面复查
 

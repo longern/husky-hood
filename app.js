@@ -278,12 +278,15 @@ eyeMesh.onclick=async()=>{
   insertError.hidden=true
   try{
    const {scene:part}=await loader.loadAsync($('#eyeMeshFile').href)
-   const mesh=part.getObjectByName('EyeMesh')
-   if(!mesh?.isMesh)throw new Error('Missing eye mesh')
-   mesh.receiveShadow=true
-   mesh.material.wireframe=$('#mesh').classList.contains('active')
-   mats.push(mesh.material)
-   insertLayers.push(depthLayer(mesh))
+   if(!part.getObjectByName('EyeMesh')?.isMesh)throw new Error('Missing eye mesh')
+   // Collect both the PVC and its removable frame before adding depth passes.
+   const pieces=part.getObjectsByProperty('isMesh',true)
+   for(const piece of pieces){
+     piece.receiveShadow=true
+     piece.material.wireframe=$('#mesh').classList.contains('active')
+     mats.push(piece.material)
+     insertLayers.push(depthLayer(piece))
+   }
    inserts.add(part)
    updateShell(mask.children[0])
   }catch(error){
