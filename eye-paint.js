@@ -5,9 +5,8 @@ import { MathUtils } from 'three/webgpu'
 const skinCount = 71315
 const {smoothstep, lerp} = MathUtils
 
-function paintEyelids(position, color, style) {
+function paintEyelids(position, color) {
   const painted = color.clone()
-  const ivory = style === 'S10'
   for (let i = 0; i < skinCount; i++) {
     // Mirrored local coordinates in mm. The outer corner sits higher.
     const x = Math.abs(position.getX(i)) * 1000
@@ -24,18 +23,12 @@ function paintEyelids(position, color, style) {
     const rim = Math.max(0, 3.4 - .024 * u * u)
     const distance = Math.abs(v) - rim
     const lower = smoothstep(-v, 0, 3)
-    let light
-    if (ivory) {
-      // The white cheek reaches the lid. Restrict the dark pigment to the
-      // lashes, feathering into ivory sooner below the eye than above it.
-      const fade = smoothstep(distance, -.1, lerp(4.5, 3.3, lower))
-      light = .014 + fade * lerp(.42, .81, lower)
-    } else {
-      light = .012 + smoothstep(distance, .3, lerp(6, 4.7, lower)) * lerp(.095, .66, lower)
-    }
+    // Keep a narrow charcoal line at the lashes and fade to ivory below.
+    const fade = smoothstep(distance, -.1, lerp(4.5, 3.3, lower))
+    const light = .014 + fade * lerp(.42, .81, lower)
     const r = color.getX(i), g = color.getY(i), b = color.getZ(i)
     const tone = light * r / .53
-    const warmth = ivory ? smoothstep(light, .015, .32) : lower
+    const warmth = smoothstep(light, .015, .32)
     painted.setXYZ(i, lerp(r, tone * lerp(.95, 1.08, warmth), coverage),
       lerp(g, tone, coverage), lerp(b, tone * lerp(1.06, .94, warmth), coverage))
   }
@@ -44,16 +37,12 @@ function paintEyelids(position, color, style) {
 
 export function createEyePaint(geometry) {
   const {position, color} = geometry.attributes
-  let original
-  const styles = new Map()
-  return (enabled, version) => {
+  let original, painted
+  return enabled => {
     if (!enabled && !original) return
     original ??= color.clone()
-    const style = version === 'S10' ? version : 'classic'
-    if (enabled && !styles.has(style)) {
-      styles.set(style, paintEyelids(position, original, style))
-    }
-    color.array.set(enabled ? styles.get(style) : original.array)
+    painted ??= paintEyelids(position, original)
+    color.array.set(enabled ? painted : original.array)
     color.needsUpdate = true
   }
 }

@@ -9,37 +9,9 @@ const $=s=>document.querySelector(s)
 const paths={layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',settings:'M3 7h8m4 0h6M3 17h3m4 0h11M11 4v6h4V4zM6 14v6h4v-6z',mesh:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l18 10M21 7 3 17M12 2v20M3 7h18l-9 15z',spin:'M17 5l4 4-4 4m4-4H9C0 9 0 18 10 18h5m4 0h1',mouse:'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0zM12 6v4',cube:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10',minus:'M5 12h14',plus:'M5 12h14M12 5v14',reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7'}
 for(const e of document.querySelectorAll('[data-icon]'))e.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="'+paths[e.dataset.icon]+'"/></svg>')
 $('#settings').onclick=()=>$('aside').classList.toggle('show')
-const downloads=[$('#saveMask'),$('#guide')]
-const variants=[...document.querySelectorAll('#versions button')]
 const params = new URLSearchParams(location.search)
-const versionsById = new Map(variants.map(button=>[button.dataset.version,button.textContent]))
-const files = Object.fromEntries(variants.map(({dataset})=>
-  [dataset.version, [dataset.model, dataset.guide]]
-))
-const defaultVersion = $('#versions [aria-pressed=true]').dataset.version
-const initialVersion = versionsById.has(params.get('version')) ? params.get('version') : defaultVersion
-// Preload only the requested hood, including when opening a previous version by URL.
-const preload=document.createElement('link')
-preload.rel='preload'
-preload.as='fetch'
-preload.crossOrigin='anonymous'
-preload.href=files[initialVersion][0]
-document.head.append(preload)
-function selectFiles(version){
-  for(const button of variants)button.setAttribute('aria-pressed',String(button.dataset.version===version))
-  const blend=$('#blend')
-  const project=variants.find(button=>button.dataset.version===version).dataset.blend
-  blend.href=project
-  blend.download=blend.href.split('/').pop().split('?')[0]
-  blend.title='下载 '+version+' 的 Blender 工程'
-  downloads.forEach((el,i)=>{
-    el.href=files[version][i]
-    el.download=i===0?'Husky-'+version+'.glb':'Paint-Guide-'+version+'.pdf'
-  })
-}
+
 async function start(forceWebGL=false){
-selectFiles(initialVersion)
-variants.forEach(el=>el.disabled=true)
 $('#swatches').replaceChildren();for(const el of document.querySelectorAll('.row'))el.classList.toggle('active',['mask','head'].includes(el.id))
 const scene = new T.Scene()
 let canvas = $('canvas'), renderer
@@ -93,11 +65,15 @@ try {
  }
 renderer.onDeviceLost=()=>{if(forceWebGL)return;console.warn('WebGPU device lost');renderer.setAnimationLoop(null);ctl.dispose();output?.remove();canvas.replaceWith(document.createElement("canvas"));$("#wait").hidden=false;start(true).catch(fail)}
 $('#status').textContent=backend.isCPU?'CPU 3D':backend.isWebGPUBackend?'WebGPU':'WebGL 2'
-const model=(await new GLTFLoader().loadAsync($('#headModel')?.href ?? 'AM-056-tinted.glb')).scene
+const loader=new GLTFLoader()
+const [modelFile,hoodFile]=await Promise.all([
+  loader.loadAsync($('#headModel').href),
+  loader.loadAsync($('#saveMask').href)
+])
+const model=modelFile.scene, hood=hoodFile.scene
 const mask=new T.Group()
 const inserts=new T.Group()
 const insertLayers=[]
-const versions={}
 const opacity=$('#opacity'), fade=$('#translucent'), panel=$('#opacityPanel')
 fade.setAttribute('aria-pressed','false')
 panel.hidden=true
@@ -111,9 +87,9 @@ function depthLayer(mesh){
  mesh.add(pass)
  return {mesh,pass}
 }
-function updateShell(group){
+function updateShell(){
  const alpha=translucent?Number(opacity.value)/100:1
- for(const {mesh,pass} of [...group.userData.layers,...insertLayers]){
+ for(const {mesh,pass} of [...hood.userData.layers,...insertLayers]){
    pass.visible=translucent&&!mesh.material.wireframe
    mesh.castShadow=!translucent
    const m=mesh.material
@@ -125,27 +101,16 @@ function updateShell(group){
    m.opacity=alpha
  }
 }
-const loader=new GLTFLoader()
-async function loadMask(version){
-  if(versions[version])return versions[version]
-  const group=(await loader.loadAsync(files[version][0])).scene
-  const parts=[]
-  group.traverse(o=>{if(o.isMesh){
-    o.castShadow=o.receiveShadow=true
-    o.material.userData.base=o.material.roughness
-    o.material.wireframe=$('#mesh').classList.contains('active')
-    if(mats.length)o.material.roughness=o.material.userData.base*mats[0].roughness/mats[0].userData.base
-    parts.push(o)
-    mats.push(o.material)
-  }})
-  group.userData.layers=parts.map(depthLayer)
-  group.userData.dome=variants.find(el=>el.dataset.version===version).dataset.dome
-  versions[version]=group
-  return group
+const parts=hood.getObjectsByProperty('isMesh',true)
+const mats=parts.map(part=>part.material)
+for(const part of parts){
+  part.castShadow=part.receiveShadow=true
+  part.material.userData.base=part.material.roughness
 }
-const mats=[]
-mask.add(await loadMask(initialVersion),inserts)
-updateShell(mask.children[0])
+hood.userData.layers=parts.map(depthLayer)
+hood.userData.dome=$('#noEars').dataset.dome
+mask.add(hood,inserts)
+updateShell()
 scene.add(mask)
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
@@ -186,13 +151,12 @@ function preset(i){
  
  ctl.update();dirty=true
 }
-// Shared focus points keep a detail aligned while switching hoods.
 // Values are azimuth, elevation, target in metres and distance relative to the main view.
 const details={
  'oblique':[-105.158,-28.012,0,.174,.034,1.09],
  'temple':[-105.158,-28.012,-.069,.200,.045,.24],
  'temple-other':[105.158,-28.012,.069,.200,.045,.24],
- // Retain direct links from earlier S6 and S7 reviews.
+ // Keep bookmarked camera angles available.
  'outer-eye':[36,0,.039,.177,.092,.20],
  'rear-crown':[180,8,-.032,.256,-.048,.31],
  'lip':[56,-12,.022,.091,.125,.275],
@@ -237,7 +201,7 @@ function toggle(id,fn){
 opacity.oninput=()=>{
  panel.querySelector('output').textContent=opacity.value+'%'
  opacity.setAttribute('aria-valuetext',opacity.value+'%')
- updateShell(mask.children[0])
+ updateShell()
  dirty=true
 }
 toggle('#translucent',on=>{
@@ -253,10 +217,9 @@ toggle('#mask',on=>{mask.visible=on;if(!on&&!model.visible)$('#head').click()})
 toggle('#head',on=>{model.visible=on;shadow.visible=on;if(!on&&!mask.visible)$('#mask').click()})
 toggle('#eyePaint',on=>{
  if(on&&!model.visible)$('#head').click()
- setEyePaint(on,$('#versions [aria-pressed=true]').dataset.version)
+ setEyePaint(on)
 })
-// Share the removable inserts across all hoods. They follow the hood's
-// visibility, depth prepass and opacity, independently of skin paint.
+// The removable inserts follow the hood's visibility and opacity independently of skin paint.
 const eyeMesh=$('#eyeMesh'), insertInfo=$('#eyeMeshInfo'), insertError=$('#eyeMeshError')
 function showInserts(on){
  inserts.visible=on
@@ -288,7 +251,7 @@ eyeMesh.onclick=async()=>{
      insertLayers.push(depthLayer(piece))
    }
    inserts.add(part)
-   updateShell(mask.children[0])
+   updateShell()
   }catch(error){
    console.warn('Unable to load eye mesh',error)
    insertError.hidden=false
@@ -300,7 +263,7 @@ eyeMesh.onclick=async()=>{
  }
  showInserts(on)
 }
-toggle('#mesh',on=>{for(const m of [...mats,mat]){m.wireframe=on;m.needsUpdate=true}updateShell(mask.children[0])})
+toggle('#mesh',on=>{for(const m of [...mats,mat]){m.wireframe=on;m.needsUpdate=true}updateShell()})
 toggle('#spin',on=>{ctl.autoRotate=on;views.forEach(e=>e.classList.remove('active'))})
 mat.color.set('#ffffff')
 ;['哑光','缎光','亮光'].forEach((name,i)=>{
@@ -309,13 +272,9 @@ mat.color.set('#ffffff')
  $('#swatches').append(el);if(i===1)el.click()
 })
 const ears=$('#noEars'), notice=$('#earNotice')
-function lockSelection(locked){
- ears.disabled=locked
- variants.forEach(el=>el.disabled=locked)
-}
-async function preview(group,hide){
+async function preview(hide){
  try{
-   await setEarPreview(group,hide)
+   await setEarPreview(hood,hide)
    notice.textContent='头顶为估算补面 · 下载保留双耳'
    notice.hidden=!hide
  }catch(error){
@@ -330,43 +289,17 @@ async function preview(group,hide){
 }
 ears.disabled=false
 ears.onclick=async()=>{
- lockSelection(true)
+ ears.disabled=true
  try{
    if(!mask.visible)$('#mask').click()
-   await preview(mask.children[0],!ears.classList.contains('active'))
- }finally{lockSelection(false)}
-}
-// All versions share camera, wearer, lights, zoom and surface finish.
-for(const button of variants){
- button.disabled=false
- button.onclick=async()=>{
-   const version=button.dataset.version
-   stop()
-   lockSelection(true)
-   if(!versions[version])button.textContent='加载中…'
-   try{
-     const next=await loadMask(version)
-     await preview(next,ears.classList.contains('active'))
-     if(mask.children[0]!==next){mask.clear();mask.add(next,inserts)}
-     if(!mask.visible)$('#mask').click()
-     updateShell(next)
-     selectFiles(version)
-     if($('#eyePaint').classList.contains('active'))setEyePaint(true,version)
-     dirty=true
-   }catch(err){
-     console.error('Unable to load mask',err)
-     button.textContent='重试加载'
-   }finally{
-     if(versions[version])button.textContent=versionsById.get(version)
-     lockSelection(false)
-   }
- }
+   await preview(!ears.classList.contains('active'))
+ }finally{ears.disabled=false}
 }
 const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['top',4],['eyes',5],['30',6]])
 const view=params.get('view')
 if(angleIndex.has(view))preset(angleIndex.get(view))
 else if(view)showDetail(view)
-if(params.get('ears')==='off' || ears.classList.contains('active'))await preview(mask.children[0],true)
+if(params.get('ears')==='off' || ears.classList.contains('active'))await preview(true)
 if(params.get('eyeMesh')==='on')await eyeMesh.onclick()
 if(params.get('mask')==='off')$('#mask').click()
 if(params.get('eyePaint')==='on')$('#eyePaint').click()

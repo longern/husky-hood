@@ -9,6 +9,7 @@ a{color:#275ef4}
 </style>
 <h1>页面已移动或不存在</h1>
 <p><a href="/">打开哈士奇头套 3D 查看器</a></p>
+<p><a href="https://github.com/longern/husky-hood/tree/729ea67079649e458dae01a60ce25014c3a2e8f5/docs">S、S4 至 S8 存档</a>内保留了对应的模型、Blender 工程和上色参考。</p>
 <p>可从 <a href="https://github.com/longern/husky-hood/tree/bfa95c298c30c015e594fad4b1267defe0a69728/docs">GitHub 旧版存档</a> 取回早期模型、Blender 工程和上色参考。</p>
 <p>早期完整模型包可直接下载
 <a id="k61" href="https://raw.githubusercontent.com/longern/husky-hood/abf6863e9923819c56e819c28fca351158528690/docs/Husky-K-61.zip">K-61</a> 或
@@ -30,6 +31,16 @@ for (const version of ['', '-K', '-K-T', '-K-60', '-K-61', '-K-61.1', '-K-61.4',
 }
 if (retired.has(location.pathname)) {
   location.replace('https://raw.githubusercontent.com/longern/husky-hood/bfa95c298c30c015e594fad4b1267defe0a69728' + location.pathname)
+}
+
+const savedS = new Set()
+for (const version of ['S', 'S4', 'S5', 'S6', 'S7', 'S8']) {
+  savedS.add('/docs/Husky-' + version + '.glb')
+  savedS.add('/docs/Husky-' + version + '.blend')
+  savedS.add('/docs/Paint-Guide-' + version + '.pdf')
+}
+if (savedS.has(location.pathname)) {
+  location.replace('https://raw.githubusercontent.com/longern/husky-hood/729ea67079649e458dae01a60ce25014c3a2e8f5' + location.pathname)
 }
 </script>
 </html>
