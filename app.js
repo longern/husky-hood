@@ -1,12 +1,12 @@
 import {setEarPreview} from './dome.js'
+import {createEyePaint} from './eye-paint.js'
 import {CanvasRenderer} from './canvas-renderer.js'
 import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import ring from './ring.json'
 import {lightStudio} from './studio.js'
 const $=s=>document.querySelector(s)
-const paths={layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',settings:'M3 7h8m4 0h6M3 17h3m4 0h11M11 4v6h4V4zM6 14v6h4v-6z',mesh:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l18 10M21 7 3 17M12 2v20M3 7h18l-9 15z',ring:'M2 12a10 5 0 1 0 20 0a10 5 0 1 0-20 0M7 13v3m5-2v3m5-4v3',spin:'M17 5l4 4-4 4m4-4H9C0 9 0 18 10 18h5m4 0h1',mouse:'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0zM12 6v4',cube:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10',minus:'M5 12h14',plus:'M5 12h14M12 5v14',reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7'}
+const paths={layers:'M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',settings:'M3 7h8m4 0h6M3 17h3m4 0h11M11 4v6h4V4zM6 14v6h4v-6z',mesh:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l18 10M21 7 3 17M12 2v20M3 7h18l-9 15z',spin:'M17 5l4 4-4 4m4-4H9C0 9 0 18 10 18h5m4 0h1',mouse:'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0zM12 6v4',cube:'M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10',minus:'M5 12h14',plus:'M5 12h14M12 5v14',reset:'M3 4v6h6M3 10a9 9 0 1 1 1 7'}
 for(const e of document.querySelectorAll('[data-icon]'))e.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="'+paths[e.dataset.icon]+'"/></svg>')
 $('#settings').onclick=()=>$('aside').classList.toggle('show')
 const downloads=[$('#saveMask'),$('#guide')]
@@ -95,6 +95,8 @@ renderer.onDeviceLost=()=>{if(forceWebGL)return;console.warn('WebGPU device lost
 $('#status').textContent=backend.isCPU?'CPU 3D':backend.isWebGPUBackend?'WebGPU':'WebGL 2'
 const model=(await new GLTFLoader().loadAsync($('#headModel')?.href ?? 'AM-056-tinted.glb')).scene
 const mask=new T.Group()
+const inserts=new T.Group()
+const insertLayers=[]
 const versions={}
 const opacity=$('#opacity'), fade=$('#translucent'), panel=$('#opacityPanel')
 fade.setAttribute('aria-pressed','false')
@@ -103,9 +105,15 @@ let translucent=false
 // Draw only the nearest wall. A thin-walled shell has both an inner and
 // an outer surface, which otherwise accumulate opacity over the wearer.
 const depthOnly=new T.MeshBasicMaterial({colorWrite:false,depthWrite:true})
+function depthLayer(mesh){
+ const pass=new T.Mesh(mesh.geometry,depthOnly)
+ pass.renderOrder=10
+ mesh.add(pass)
+ return {mesh,pass}
+}
 function updateShell(group){
  const alpha=translucent?Number(opacity.value)/100:1
- for(const {mesh,pass} of group.userData.layers){
+ for(const {mesh,pass} of [...group.userData.layers,...insertLayers]){
    pass.visible=translucent&&!mesh.material.wireframe
    mesh.castShadow=!translucent
    const m=mesh.material
@@ -130,18 +138,13 @@ async function loadMask(version){
     parts.push(o)
     mats.push(o.material)
   }})
-  group.userData.layers=parts.map(mesh=>{
-    const pass=new T.Mesh(mesh.geometry,depthOnly)
-    pass.renderOrder=10
-    mesh.add(pass)
-    return {mesh,pass}
-  })
+  group.userData.layers=parts.map(depthLayer)
   group.userData.dome=variants.find(el=>el.dataset.version===version).dataset.dome
   versions[version]=group
   return group
 }
 const mats=[]
-mask.add(await loadMask(initialVersion))
+mask.add(await loadMask(initialVersion),inserts)
 updateShell(mask.children[0])
 scene.add(mask)
 renderer.shadowMap.enabled=true
@@ -149,11 +152,9 @@ renderer.shadowMap.type=T.PCFShadowMap
 
 const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.74})
 model.traverse(o=>{if(o.isMesh){o.material=mat;o.receiveShadow=true}})
+const setEyePaint=createEyePaint(model.getObjectByProperty('isMesh',true).geometry)
 scene.add(model)
 lightStudio(scene, renderer)
-const points=ring.points.map(([x,z])=>new T.Vector3(x*1.009,ring.y,z*1.009))
-const line=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points,true),512,.00083,10,true),new T.MeshBasicMaterial({color:0x275ef4}))
-scene.add(line);line.visible=false
 const tex=document.createElement('canvas');tex.width=tex.height=256
 const ctx=tex.getContext('2d'),g=ctx.createRadialGradient(128,128,0,128,128,128)
 g.addColorStop(0,'#00000066');g.addColorStop(.6,'#00000027');g.addColorStop(1,'#00000000')
@@ -162,7 +163,7 @@ const shadow=new T.Mesh(new T.PlaneGeometry(.46,.24),new T.MeshBasicMaterial({ma
 shadow.rotation.x=-Math.PI/2;shadow.position.set(.005,-.002,-.045);scene.add(shadow)
 const camera=new T.PerspectiveCamera(13.35,1,.005,5),ctl=new OrbitControls(camera,canvas)
 ctl.enablePan=false;ctl.autoRotateSpeed=1.2
-const tag=$('#tag'),views=[...document.querySelectorAll('nav button')]
+const views=[...document.querySelectorAll('nav button')]
 let W,H,D,dirty=true
 function resize(){
  W=$('main').clientWidth;H=$('main').clientHeight
@@ -191,6 +192,7 @@ const details={
  'oblique':[-105.158,-28.012,0,.174,.034,1.09],
  'temple':[-105.158,-28.012,-.069,.200,.045,.24],
  'temple-other':[105.158,-28.012,.069,.200,.045,.24],
+ // Retain direct links from earlier S6 and S7 reviews.
  'outer-eye':[36,0,.039,.177,.092,.20],
  'rear-crown':[180,8,-.032,.256,-.048,.31],
  'lip':[56,-12,.022,.091,.125,.275],
@@ -198,18 +200,21 @@ const details={
  'brow-45':[45,0,.014,.191,.106,.355],
  'brow-side':[90,0,.014,.191,.106,.30],
 }
-const closeups=[...document.querySelectorAll('.closeups button')]
-closeups.forEach(button=>button.onclick=()=>{
+function showDetail(view){
+ if(!Object.hasOwn(details,view))return
  stop()
  $('aside').classList.remove('show')
  views.forEach(el=>el.classList.remove('active'))
- if(button.closest('#templeViews'))$('#swatches').children[2].click()
- const [azimuth,elevation,x,y,z,distance]=details[button.dataset.view]
+ if(view==='oblique'||view.startsWith('temple'))$('#swatches').children[2].click()
+ const [azimuth,elevation,x,y,z,distance]=details[view]
  const a=azimuth*Math.PI/180,b=elevation*Math.PI/180
  ctl.target.set(x,y,z)
  camera.position.set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).setLength(D*distance).add(ctl.target)
  ctl.update();dirty=true
-})
+}
+for(const button of document.querySelectorAll('#templeViews button')){
+ button.onclick=()=>showDetail(button.dataset.view)
+}
 const defaultView=1
 views.forEach((e,i)=>e.onclick=()=>preset(i));preset(defaultView)
 ctl.addEventListener('change',()=>dirty=true)
@@ -244,10 +249,54 @@ toggle('#translucent',on=>{
  panel.hidden=!on
  opacity.oninput()
 })
-let restoreMask=false
-toggle('#measure',on=>{line.visible=on;if(on){restoreMask=mask.visible;if(mask.visible)$('#mask').click()}else if(restoreMask&&!mask.visible)$('#mask').click()})
-toggle('#mask',on=>{mask.visible=on;if(on&&line.visible){restoreMask=false;$('#measure').click()}if(!on&&!model.visible)$('#head').click()})
-toggle('#head',on=>{model.visible=on;if(!on&&line.visible)$('#measure').click();shadow.visible=on;if(!on&&!mask.visible)$('#mask').click()})
+toggle('#mask',on=>{mask.visible=on;if(!on&&!model.visible)$('#head').click()})
+toggle('#head',on=>{model.visible=on;shadow.visible=on;if(!on&&!mask.visible)$('#mask').click()})
+toggle('#eyePaint',on=>{
+ if(on&&!model.visible)$('#head').click()
+ setEyePaint(on,$('#versions [aria-pressed=true]').dataset.version)
+})
+// Share the removable inserts across all hoods. They follow the hood's
+// visibility, depth prepass and opacity, independently of skin paint.
+const eyeMesh=$('#eyeMesh'), insertInfo=$('#eyeMeshInfo'), insertError=$('#eyeMeshError')
+function showInserts(on){
+ inserts.visible=on
+ eyeMesh.classList.toggle('active',on)
+ eyeMesh.setAttribute('aria-pressed',String(on))
+ insertInfo.hidden=!on
+ dirty=true
+}
+showInserts(false)
+eyeMesh.disabled=false
+insertError.hidden=true
+eyeMesh.onclick=async()=>{
+ if(eyeMesh.disabled)return
+ const on=!inserts.visible
+ if(on&&!mask.visible)$('#mask').click()
+ if(on&&!insertLayers.length){
+  eyeMesh.disabled=true
+  eyeMesh.setAttribute('aria-busy','true')
+  insertError.hidden=true
+  try{
+   const {scene:part}=await loader.loadAsync($('#eyeMeshFile').href)
+   const mesh=part.getObjectByName('EyeMesh')
+   if(!mesh?.isMesh)throw new Error('Missing eye mesh')
+   mesh.receiveShadow=true
+   mesh.material.wireframe=$('#mesh').classList.contains('active')
+   mats.push(mesh.material)
+   insertLayers.push(depthLayer(mesh))
+   inserts.add(part)
+   updateShell(mask.children[0])
+  }catch(error){
+   console.warn('Unable to load eye mesh',error)
+   insertError.hidden=false
+   return
+  }finally{
+   eyeMesh.disabled=false
+   eyeMesh.removeAttribute('aria-busy')
+  }
+ }
+ showInserts(on)
+}
 toggle('#mesh',on=>{for(const m of [...mats,mat]){m.wireframe=on;m.needsUpdate=true}updateShell(mask.children[0])})
 toggle('#spin',on=>{ctl.autoRotate=on;views.forEach(e=>e.classList.remove('active'))})
 mat.color.set('#ffffff')
@@ -295,10 +344,11 @@ for(const button of variants){
    try{
      const next=await loadMask(version)
      await preview(next,ears.classList.contains('active'))
-     if(mask.children[0]!==next){mask.clear();mask.add(next)}
+     if(mask.children[0]!==next){mask.clear();mask.add(next,inserts)}
      if(!mask.visible)$('#mask').click()
      updateShell(next)
      selectFiles(version)
+     if($('#eyePaint').classList.contains('active'))setEyePaint(true,version)
      dirty=true
    }catch(err){
      console.error('Unable to load mask',err)
@@ -309,25 +359,14 @@ for(const button of variants){
    }
  }
 }
-function label(){
- tag.hidden=!line.visible
- if(!line.visible)return
- let left=Infinity,y
- for(const v of points){
- const q=v.clone().project(camera)
- if(q.x<left){left=q.x;y=q.y}
- }
- const x=(left+1)*W/2,ty=(1-y)*H/2
- let w=Math.min(W<760?34:Math.max(70,W*.095),x-tag.offsetWidth-14)
- tag.classList.toggle("vertical",w<6);if(w<6){tag.hidden=ty<160;tag.style.left=Math.max(tag.offsetWidth/2+10,x+20)+"px";tag.style.top=(ty-110)+"px";tag.style.setProperty("--shift",(x-Math.max(tag.offsetWidth/2+10,x+20))+"px");return}
- tag.hidden=ty<30||ty>H-85
- tag.style.left=x-w+'px';tag.style.top=ty+'px';tag.style.setProperty('--w',w+'px')
-}
 const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['top',4],['eyes',5],['30',6]])
-if(angleIndex.has(params.get('view')))preset(angleIndex.get(params.get('view')))
-closeups.find(button=>button.dataset.view===params.get('view'))?.click()
+const view=params.get('view')
+if(angleIndex.has(view))preset(angleIndex.get(view))
+else if(view)showDetail(view)
 if(params.get('ears')==='off' || ears.classList.contains('active'))await preview(mask.children[0],true)
+if(params.get('eyeMesh')==='on')await eyeMesh.onclick()
 if(params.get('mask')==='off')$('#mask').click()
+if(params.get('eyePaint')==='on')$('#eyePaint').click()
 if(params.has('opacity')){
  const alpha=Number(params.get('opacity'))
  if(Number.isFinite(alpha)&&alpha>=5&&alpha<=95){
@@ -343,7 +382,7 @@ renderer.setAnimationLoop(now=>{
  shadow.visible=model.visible&&camera.position.y>0
  renderer.render(scene,camera);if(software)present().catch(()=>renderer.onDeviceLost());else $('#wait').hidden=true
  $('article').classList.toggle('zoomed',D/ctl.getDistance()>1.8)
- label();$('b').textContent=Math.round(D/ctl.getDistance()*100)+'%'
+ $('b').textContent=Math.round(D/ctl.getDistance()*100)+'%'
 })
 }
 function fail(e){console.error(e);$('#wait').textContent='模型加载失败，请检查网络并刷新，或直接下载 GLB';$('#status').textContent='未连接'}

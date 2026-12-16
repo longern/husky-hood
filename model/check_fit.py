@@ -4,18 +4,19 @@ import numpy as np
 import trimesh as tr
 from scipy.spatial import cKDTree
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('hood',nargs='?',default='docs/Husky-S8.glb',help='Hood-only GLB in metres')
+parser.add_argument('hood',nargs='?',default='docs/Husky-S10.glb',help='Hood-only GLB in metres')
+parser.add_argument('--eye-mesh',action='store_true',help='Also check the removable eye print against both surfaces')
 args=parser.parse_args()
 m=tr.load(args.hood,force='mesh',process=False)
-a=m.triangles*1000
 
 def bound(t):
  c=t.mean(axis=1)
  r=np.linalg.norm(t-c[:,None,:],axis=2).max(1)
  return c,r
-ca,ra=bound(a)
-tree=cKDTree(ca)
-def check(o):
+def check(part,o):
+ a=part.triangles*1000
+ ca,ra=bound(a)
+ tree=cKDTree(ca)
  b=o.triangles*1000
  cb,rb=bound(b)
  count=0
@@ -45,5 +46,12 @@ def check(o):
  print('intersecting pairs:',count,flush=True)
  return count
 print('original head, shoulders')
-if check(tr.load('docs/AM-056-tinted.glb',force='mesh',process=False)):
+head=tr.load('docs/AM-056-tinted.glb',force='mesh',process=False)
+if check(m,head):
  raise ValueError('Static intersection with AM-056')
+if args.eye_mesh:
+ insert=tr.load('docs/Husky-EyeMesh.glb',force='mesh',process=False)
+ for name,other in [('AM-056',head),('hood',m)]:
+  print('eye mesh and',name)
+  if check(insert,other):
+   raise ValueError('Static eye mesh intersection with '+name)

@@ -1,17 +1,32 @@
 # Husky Hood
 
-哈士奇乳胶头套 3D 查看器。默认展示 **S8**，可以在同一机位切换到 S7、S6、S5、S4 或 S。六个版本使用同一个 56 cm 头围 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
+哈士奇乳胶头套 3D 查看器。默认展示 **S10**，可以在同一机位切换到 S8、S7、S6、S5、S4 或 S。七个版本使用同一个 56 cm 头围 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
 
-[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?version=S8&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=S8&view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?version=S8&view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?version=S8&view=back&ears=off)
+[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?version=S10&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=S10&view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?version=S10&view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?version=S10&view=back&ears=off)
 
 | 版本 | 头套模型 | 可编辑工程 | 三色手工上色参考 |
 | --- | --- | --- | --- |
+| [S10 · 浅色眼周](https://husky-hood.pupplay.men/?version=S10) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S10.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S10.blend) | [PDF](docs/Paint-Guide-S10.pdf) |
 | [S8 · 太阳穴修复](https://husky-hood.pupplay.men/?version=S8) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S8.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S8.blend) | [PDF](docs/Paint-Guide-S8.pdf) |
 | [S7 · 曲面精修](https://husky-hood.pupplay.men/?version=S7) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S7.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S7.blend) | [PDF](docs/Paint-Guide-S7.pdf) |
 | [S6 · 眉骨重塑](https://husky-hood.pupplay.men/?version=S6) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S6.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S6.blend) | [PDF](docs/Paint-Guide-S6.pdf) |
 | [S5 · 颧侧与耳上轮廓](https://husky-hood.pupplay.men/?version=S5) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S5.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S5.blend) | [PDF](docs/Paint-Guide-S5.pdf) |
 | [S4 · 方案④](https://husky-hood.pupplay.men/?version=S4) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S4.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S4.blend) | [PDF](docs/Paint-Guide-S4.pdf) |
 | [S · 原版](https://husky-hood.pupplay.men/?version=S) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S.blend) | [PDF](docs/Paint-Guide-S.pdf) |
+
+## S10 的浅色眼周与可选眼网
+
+S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://commons.wikimedia.org/wiki/File:Bi-eyed_siberian_husky.jpg)（公有领域）。白眉向下连到脸颊，眼下留白，深灰沿眼孔上缘轻扫。S10 只改了头套的顶点色，保留原眼孔、内壁、拉链和 53 个形态键。
+
+[佩戴眼网](https://husky-hood.pupplay.men/?version=S10&eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh.glb)
+
+「异色瞳眼网」位于显示设置中，默认关闭。开启后，两片带透孔的 PVC 印花网贴在眼孔内侧。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。切换版本时保留眼网，它随头套一起隐藏或半透明。「眼周彩绘」单独控制假人皮肤，两个开关互相独立。
+
+眼网与头套分别下载。将眼网 GLB 与头套 GLB 按原坐标、相同比例导入即可对齐。眼网颜色保存在 `COLOR_0` 中。修改 `model/eye_print.py` 中的 `LEFT` 和 `RIGHT` 线性 RGB 色表，运行 `python model/eye_print.py` 和 `npm run build` 可只更新印花与页面资源版本。
+
+眼网参考[东莞盛毅 PVC 冲孔卷材](https://detail.1688.com/offer/639745885543.html)的规格，圆孔直径 0.50 mm，孔中心距 1.00 mm，片厚 0.45 mm。模型采用 60° 错排。按平片计算，打孔区约有 115 孔/cm²，理论开孔率约 22.7%。
+
+每眼 565 个贯穿孔，印花位于正面，背面为深色。孔位沿眼网曲面排布，相邻孔中心距平均约 0.999 mm，局部约 0.92–1.04 mm。模型包含片厚和孔壁，未计入胶层与油墨厚度。实际视野、眨眼净空和佩戴安全仍需打样验证。
 
 ## S8 的曲面复查
 
@@ -77,7 +92,7 @@ S5 沿用 S4 的鼻尖位置、眼孔边缘与狗耳高度。眼下到面侧的�
 | 1 | 0 | 试样③ |
 | 0 | 0 | S |
 
-壳厚目标为 3 mm，S8 采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。图中的眼球可见比例描述从外部观察的效果。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
+壳厚目标为 3 mm，S8 与 S10 共用网格，采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。图中的眼球可见比例描述从外部观察的效果。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
 
 ## 旧版存档
 
@@ -85,7 +100,9 @@ S5 沿用 S4 的鼻尖位置、眼孔边缘与狗耳高度。眼下到面侧的�
 
 ## 头模与光照
 
-[查看假人眼部](https://husky-hood.pupplay.men/?view=eyes&mask=off)　·　[查看佩戴效果](https://husky-hood.pupplay.men/?view=eyes)
+[查看假人眼部](https://husky-hood.pupplay.men/?view=eyes&mask=off)　·　[查看佩戴效果](https://husky-hood.pupplay.men/?view=eyes)　·　[预览眼周彩绘](https://husky-hood.pupplay.men/?view=eyes&eyePaint=on)
+
+设置中的「眼周彩绘」默认关闭。开启后，头模的眼睑和眼角会显示炭灰色渐变，保留眼白、虹膜和高光。切换头套版本时会保留开关状态。S10 只在睑缘保留细窄的深色，其他版本采用向眼角渐淡的炭灰色。假人眼妆只用于网页预览。
 
 AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不再把头套投影写入顶点色。运行 `python model/skin.py` 可根据 `model/skin-base.npz` 中保存的原始头模灰度重新上色。脚本会先验证顶点顺序。
 
@@ -95,16 +112,16 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
 
-首次开发运行 `npm ci`。修改 `app.js`、`dome.js`、`studio.js`、`canvas-renderer.js`、`ring.json`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+首次开发运行 `npm ci`。修改 `app.js`、`dome.js`、`eye-paint.js`、`studio.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
 ## 静态装配检查
 
-在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S8，可指定 S7 版进行对照。
+在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S10。加上 `--eye-mesh` 后还会分别检查眼网与头套、头模的静态相交。
 
 ```sh
 python -m pip install -r model/requirements.txt
-python model/check_fit.py
-python model/check_fit.py docs/Husky-S7.glb
+python model/check_fit.py --eye-mesh
+python model/check_fit.py docs/Husky-S8.glb
 ```
 
 脚本以包围球筛选候选三角面，再用分离轴测试检查头套、拉链与原假人之间的相交。修改 Blender 工程后需导出对应版本的 GLB 并重新检查。仓库中的 `model/rebuild.sh` 仅用于重建历史 J2 网格，会在本地生成 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。详见[历史重建说明](https://github.com/longern/husky-hood/blob/bfa95c298c30c015e594fad4b1267defe0a69728/README.md#重建-j2-版)。
