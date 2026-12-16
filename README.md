@@ -1,16 +1,29 @@
 # Husky Hood
 
-哈士奇乳胶头套 3D 查看器。默认展示 **S7**，可以在同一机位切换到 S6、S5、S4 或 S。五个版本使用同一个 56 cm 头围 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
+哈士奇乳胶头套 3D 查看器。默认展示 **S8**，可以在同一机位切换到 S7、S6、S5、S4 或 S。六个版本使用同一个 56 cm 头围 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
 
-[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?version=S7&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=S7&view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?version=S7&view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?version=S7&view=back&ears=off)
+[打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?version=S8&view=45)　·　[侧面](https://husky-hood.pupplay.men/?version=S8&view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?version=S8&view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?version=S8&view=back&ears=off)
 
 | 版本 | 头套模型 | 可编辑工程 | 三色手工上色参考 |
 | --- | --- | --- | --- |
+| [S8 · 太阳穴修复](https://husky-hood.pupplay.men/?version=S8) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S8.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S8.blend) | [PDF](docs/Paint-Guide-S8.pdf) |
 | [S7 · 曲面精修](https://husky-hood.pupplay.men/?version=S7) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S7.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S7.blend) | [PDF](docs/Paint-Guide-S7.pdf) |
 | [S6 · 眉骨重塑](https://husky-hood.pupplay.men/?version=S6) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S6.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S6.blend) | [PDF](docs/Paint-Guide-S6.pdf) |
 | [S5 · 颧侧与耳上轮廓](https://husky-hood.pupplay.men/?version=S5) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S5.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S5.blend) | [PDF](docs/Paint-Guide-S5.pdf) |
 | [S4 · 方案④](https://husky-hood.pupplay.men/?version=S4) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S4.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S4.blend) | [PDF](docs/Paint-Guide-S4.pdf) |
 | [S · 原版](https://husky-hood.pupplay.men/?version=S) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S.blend) | [PDF](docs/Paint-Guide-S.pdf) |
+
+## S8 的曲面复查
+
+S8 修顺了两侧太阳穴到眉弓外侧的过渡，减轻了颧侧、后脑、耳背和下颌的局部起伏。外壳的总宽、高度和前后长度与 S7 相同，眼孔边缘、耳尖、鼻尖、拉链和下摆切口保留原位。
+
+[![S7 和 S8 太阳穴对比](review/Husky-S8-Temple.png)](https://husky-hood.pupplay.men/?version=S8&view=temple)
+
+[斜仰视](https://husky-hood.pupplay.men/?version=S8&view=oblique)　·　[太阳穴特写](https://husky-hood.pupplay.men/?version=S8&view=temple)　·　[另一侧](https://husky-hood.pupplay.men/?version=S8&view=temple-other)　·　[四视图](review/Husky-S8-Views.png)　·　[64 个方向的检查报告](https://husky-hood.pupplay.men/review/Husky-S8-Review.pdf)
+
+在设置里选择「太阳穴对比」下的视角会启用亮光，切换版本可保持相同的光泽和机位。常规首页仍以正面、缎光打开。
+
+在 Blender 中选中 Hood，形态键 50 至 53 分别控制太阳穴、颧侧与下颌、后脑与后颈、头顶及其他过渡区域。其他键保持保存值，四键全设为 0 可回到 S7，全设为 1 恢复 S8。
 
 ## S7 的曲面精修
 
@@ -64,7 +77,7 @@ S5 沿用 S4 的鼻尖位置、眼孔边缘与狗耳高度。眼下到面侧的�
 | 1 | 0 | 试样③ |
 | 0 | 0 | S |
 
-壳厚目标为 3 mm，S7 采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。图中的眼球可见比例描述从外部观察的效果。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
+壳厚目标为 3 mm，S8 采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。图中的眼球可见比例描述从外部观察的效果。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
 
 ## 旧版存档
 
@@ -86,12 +99,12 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 ## 静态装配检查
 
-在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S7，可指定 S6 版进行对照。
+在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S8，可指定 S7 版进行对照。
 
 ```sh
 python -m pip install -r model/requirements.txt
 python model/check_fit.py
-python model/check_fit.py docs/Husky-S6.glb
+python model/check_fit.py docs/Husky-S7.glb
 ```
 
 脚本以包围球筛选候选三角面，再用分离轴测试检查头套、拉链与原假人之间的相交。修改 Blender 工程后需导出对应版本的 GLB 并重新检查。仓库中的 `model/rebuild.sh` 仅用于重建历史 J2 网格，会在本地生成 `docs/Husky.glb` 和 `docs/Paint-Guide.pdf`。详见[历史重建说明](https://github.com/longern/husky-hood/blob/bfa95c298c30c015e594fad4b1267defe0a69728/README.md#重建-j2-版)。

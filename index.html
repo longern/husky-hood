@@ -41,7 +41,7 @@ nav{bottom:14px;left:50%;transform:translateX(-50%);padding:4px}nav button{paddi
 #guide svg{order:3;width:16px;height:16px;color:#59677b}
 #guide:before{content:"";width:14px;height:14px;border-radius:50%;background:#e6e0d7;box-shadow:10px 0 #3d424a,20px 0 #1b1c1f;margin-right:22px}
 @media(max-width:760px),(max-height:550px){#guide{padding:6px 9px;margin-top:10px;font-size:11px}#guide:before{width:12px;height:12px}#guide svg{width:14px;height:14px}}
-#versions{margin-top:20px;display:grid;gap:3px;width:313px;padding:4px;pointer-events:auto;background:#fff;border:1px solid #dde2ea;box-shadow:0 3px 12px #19273b09;border-radius:11px}
+#versions{margin-top:20px;display:grid;gap:3px;width:365px;padding:4px;pointer-events:auto;background:#fff;border:1px solid #dde2ea;box-shadow:0 3px 12px #19273b09;border-radius:11px}
 #versions div{display:flex;gap:3px}
 #versions button{flex:1;border-radius:7px;color:#515f71;font-size:13px;padding:10px 6px;white-space:nowrap}
 #versions button[aria-pressed="true"]{color:#fff;background:#263751;font-weight:600}
@@ -57,7 +57,7 @@ main{background:radial-gradient(ellipse at 49% 54%,#fbf8f5,#e9e6e7 70%,#d8d6d6)}
 main:before{opacity:.28}
 nav button:nth-child(7){order:-1}nav button:nth-child(2){order:-2}
 @media(max-width:760px),(max-height:550px){
- #versions{width:min(286px,calc(100vw - 40px));margin-top:10px;padding:3px;gap:1px}
+ #versions{width:min(337px,calc(100vw - 36px));margin-top:10px;padding:3px;gap:1px}
  #versions button{padding:7px min(1.35vw,7px);font-size:12px}
  .downloads{margin-top:7px}#blend{font-size:11px;padding:6px 9px}aside{top:58px;max-height:calc(100% - 115px);overflow-y:auto}.row{height:38px}
 }
@@ -75,18 +75,24 @@ main:has(#translucent.active):has(#mask.active){background:radial-gradient(ellip
 #earNotice{font-size:12px;color:#435671;margin-top:6px}
 #noEars:disabled{cursor:progress}
 @media(max-width:760px){#versions button{padding-inline:3px;letter-spacing:-.2px}#earNotice{font-size:11px}}
+@media(max-width:360px){#versions div{gap:1px}#versions button{font-size:11px;padding-inline:1px}}
 .closeup-title{margin:10px 0 7px}
 .closeups button{padding-inline:3px;background:#fff;border-radius:7px}
 .closeups button:hover{color:var(--blue);background:#f3f7ff}
+@media(min-width:761px) and (max-height:920px){
+ aside{padding-block:12px}.row{height:clamp(34px,4.25vh,39px)}
+ aside h3,.closeup-title{margin:0 0 6px}#swatches,.closeups{margin-bottom:8px}
+}
 article.zoomed{isolation:isolate}
 article.zoomed:before{content:"";position:absolute;inset:-10px -12px;z-index:-1;background:#f8fafce0;border-radius:14px}
 article.zoomed p{color:#425262}
 </style>
-<header><svg style="width:32px;height:36px;color:#275ef4" viewBox="0 0 32 36"><ellipse cx="16" cy="18" rx="14" ry="16"/><ellipse cx="16" cy="18" rx="8" ry="16"/><path d="M2 18h28M5 8Q16 14 27 8M5 28Q16 22 27 28M16 2v32"/></svg><strong>Headform</strong><span>3D 头模查看器</span><div id="status">初始化</div><a id="saveMask" download="Husky-S7.glb" href="Husky-S7.glb?v=715ae524c0f9" data-icon="down">下载 GLB</a></header>
+<header><svg style="width:32px;height:36px;color:#275ef4" viewBox="0 0 32 36"><ellipse cx="16" cy="18" rx="14" ry="16"/><ellipse cx="16" cy="18" rx="8" ry="16"/><path d="M2 18h28M5 8Q16 14 27 8M5 28Q16 22 27 28M16 2v32"/></svg><strong>Headform</strong><span>3D 头模查看器</span><div id="status">初始化</div><a id="saveMask" download="Husky-S8.glb" href="Husky-S8.glb?v=6ea687c4dbdf" data-icon="down">下载 GLB</a></header>
 <main><canvas></canvas>
 <article><small>HS-056</small><h1>哈士奇乳胶头套</h1><p>三色涂装　/　镂空眼孔　/　头围 56 cm</p><div id="versions" role="group" aria-label="对比头套">
 <div>
-<button type="button" data-version="S7" data-model="Husky-S7.glb?v=715ae524c0f9" data-guide="Paint-Guide-S7.pdf?v=cb29e5e84d4b" data-blend="Husky-S7.blend?v=44e58f688d1b" data-dome="Dome-S7.bin?v=a286be005f60" aria-pressed="true" title="S7 · 精修眼尾、耳根后方和后颈等曲面" disabled>S7 精修</button>
+<button type="button" data-version="S8" data-model="Husky-S8.glb?v=6ea687c4dbdf" data-guide="Paint-Guide-S8.pdf?v=49283a8e8749" data-blend="Husky-S8.blend?v=6018cde014e9" data-dome="Dome-S8.bin?v=042a18e3f7fe" aria-pressed="true" title="S8 · 修顺太阳穴、颧侧与后脑等曲面" disabled>S8 修复</button>
+<button type="button" data-version="S7" data-model="Husky-S7.glb?v=715ae524c0f9" data-guide="Paint-Guide-S7.pdf?v=cb29e5e84d4b" data-blend="Husky-S7.blend?v=44e58f688d1b" data-dome="Dome-S7.bin?v=a286be005f60" aria-pressed="false" title="S7 · 精修眼尾、耳根后方和后颈等曲面" disabled>S7 精修</button>
 <button type="button" data-version="S6" data-model="Husky-S6.glb?v=27353f61d350" data-guide="Paint-Guide-S6.pdf?v=6c0733985448" data-blend="Husky-S6.blend?v=8ba802f33768" data-dome="Dome-S5.bin?v=2dd346f5f8fe" aria-pressed="false" title="S6 · 眉峰后收，平滑鼻根过渡" disabled>S6 眉骨</button>
 <button type="button" data-version="S5" data-model="Husky-S5.glb?v=760ea9880943" data-guide="Paint-Guide-S5.pdf?v=6cce63555745" data-blend="Husky-S5.blend?v=e478b52d1686" data-dome="Dome-S5.bin?v=2dd346f5f8fe" aria-pressed="false" title="S5 · 平滑颧骨与人耳上方的轮廓" disabled>S5 颧侧</button>
 <button type="button" data-version="S4" data-model="Husky-S4.glb?v=ba7b35fc2388" data-guide="Paint-Guide-S4.pdf?v=6113210e1f95" data-blend="Husky-S4.blend?v=db0461d6953c" data-dome="Dome-S4.bin?v=9a50558e866e" aria-pressed="false" title="S4 · 眼眶与鼻梁后收，缩短内眼角孔壁" disabled>S4 鼻梁</button>
@@ -94,13 +100,17 @@ article.zoomed p{color:#425262}
 </div>
 </div>
 <div class="downloads">
-<a id="guide" data-icon="down" href="Paint-Guide-S7.pdf?v=cb29e5e84d4b" download="Paint-Guide-S7.pdf">上色参考 PDF</a>
-<a id="blend" data-icon="down" href="Husky-S7.blend?v=44e58f688d1b" download="Husky-S7.blend" title="下载 S7 的 Blender 工程">Blender</a>
+<a id="guide" data-icon="down" href="Paint-Guide-S8.pdf?v=49283a8e8749" download="Paint-Guide-S8.pdf">上色参考 PDF</a>
+<a id="blend" data-icon="down" href="Husky-S8.blend?v=6018cde014e9" download="Husky-S8.blend" title="下载 S8 的 Blender 工程">Blender</a>
 </div>
 <p id="earNotice" role="status" hidden></p></article>
 <div id="tag" hidden>头围<em>56.0</em>cm</div>
 <button id="settings" data-icon="settings" aria-label="显示设置"></button>
 <aside><h3>乳胶光泽</h3><div id="swatches"></div>
+<h3 class="closeup-title" id="templeTitle">太阳穴对比 · 亮光</h3>
+<div class="closeups" id="templeViews" role="group" aria-labelledby="templeTitle">
+<button type="button" data-view="oblique">斜仰视</button><button type="button" data-view="temple">特写</button><button type="button" data-view="temple-other">另一侧</button>
+</div>
 <h3 class="closeup-title" id="surfaceTitle">曲面特写</h3>
 <div class="closeups" id="surfaceViews" role="group" aria-labelledby="surfaceTitle">
 <button type="button" data-view="outer-eye">外眼角</button><button type="button" data-view="rear-crown">后脑勺</button><button type="button" data-view="lip">下唇</button>
@@ -120,7 +130,7 @@ article.zoomed p{color:#425262}
 <footer data-icon="mouse">拖动旋转　·　滚轮缩放</footer>
 <nav><button>45°</button><button class="active">正面</button><button>侧面</button><button>背面</button><button>顶部</button><button>眼部</button><button data-icon="cube">30°</button><button title="后脑中心拉链">拉链</button></nav>
 <div class="tools"><button data-icon="minus" aria-label="缩小"></button><b>100%</b><button data-icon="plus" aria-label="放大"></button><i></i><button data-icon="reset" aria-label="重置视角"></button></div>
-<div id="wait">正在加载头模和头套…</div></main><script type="module" src="app.js?v=f16a0e77f725"></script></html>
+<div id="wait">正在加载头模和头套…</div></main><script type="module" src="app.js?v=4ab08cd3df7a"></script></html>
 <!--
 AM-056 uses CC0 MakeHuman assets (base.obj, asian-male-young.target, high-poly eyes).
 https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data

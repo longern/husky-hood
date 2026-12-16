@@ -188,6 +188,9 @@ function preset(i){
 // Shared focus points keep a detail aligned while switching hoods.
 // Values are azimuth, elevation, target in metres and distance relative to the main view.
 const details={
+ 'oblique':[-105.158,-28.012,0,.174,.034,1.09],
+ 'temple':[-105.158,-28.012,-.069,.200,.045,.24],
+ 'temple-other':[105.158,-28.012,.069,.200,.045,.24],
  'outer-eye':[36,0,.039,.177,.092,.20],
  'rear-crown':[180,8,-.032,.256,-.048,.31],
  'lip':[56,-12,.022,.091,.125,.275],
@@ -200,6 +203,7 @@ closeups.forEach(button=>button.onclick=()=>{
  stop()
  $('aside').classList.remove('show')
  views.forEach(el=>el.classList.remove('active'))
+ if(button.closest('#templeViews'))$('#swatches').children[2].click()
  const [azimuth,elevation,x,y,z,distance]=details[button.dataset.view]
  const a=azimuth*Math.PI/180,b=elevation*Math.PI/180
  ctl.target.set(x,y,z)
