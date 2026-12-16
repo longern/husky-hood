@@ -170,7 +170,7 @@ function resize(){
  const zoom=D?D/ctl.getDistance():1
  camera.aspect=W/H;camera.updateProjectionMatrix()
  D=1.97*Math.max(1.04,.90*H/W, W<761 ? 1.42 : 0)
- ctl.minDistance=D*.30;ctl.maxDistance=D*2
+ ctl.minDistance=D*.18;ctl.maxDistance=D*2
  camera.far=D*3;camera.updateProjectionMatrix()
  if(ctl.getDistance())camera.position.sub(ctl.target).setLength(D/zoom).add(ctl.target)
  dirty=true
@@ -185,15 +185,25 @@ function preset(i){
  
  ctl.update();dirty=true
 }
-// Keep the brow in frame when switching between versions.
-const browViews=[...document.querySelectorAll('#browViews button')]
-browViews.forEach((button,i)=>button.onclick=()=>{
+// Shared focus points keep a detail aligned while switching hoods.
+// Values are azimuth, elevation, target in metres and distance relative to the main view.
+const details={
+ 'outer-eye':[36,0,.039,.177,.092,.20],
+ 'rear-crown':[180,8,-.032,.256,-.048,.31],
+ 'lip':[56,-12,.022,.091,.125,.275],
+ 'brow-front':[0,0,0,.191,.106,.45],
+ 'brow-45':[45,0,.014,.191,.106,.355],
+ 'brow-side':[90,0,.014,.191,.106,.30],
+}
+const closeups=[...document.querySelectorAll('.closeups button')]
+closeups.forEach(button=>button.onclick=()=>{
  stop()
  $('aside').classList.remove('show')
  views.forEach(el=>el.classList.remove('active'))
- const a=i*Math.PI/4
- ctl.target.set(i===0 ? 0 : .014,.191,.106)
- camera.position.set(Math.sin(a),0,Math.cos(a)).setLength(D*[.45,.355,.30][i]).add(ctl.target)
+ const [azimuth,elevation,x,y,z,distance]=details[button.dataset.view]
+ const a=azimuth*Math.PI/180,b=elevation*Math.PI/180
+ ctl.target.set(x,y,z)
+ camera.position.set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).setLength(D*distance).add(ctl.target)
  ctl.update();dirty=true
 })
 const defaultView=1
@@ -311,7 +321,7 @@ function label(){
 }
 const angleIndex = new Map([['front',1],['45',0],['side',2],['back',3],['top',4],['eyes',5],['30',6]])
 if(angleIndex.has(params.get('view')))preset(angleIndex.get(params.get('view')))
-browViews.find(button=>button.dataset.view===params.get('view'))?.click()
+closeups.find(button=>button.dataset.view===params.get('view'))?.click()
 if(params.get('ears')==='off' || ears.classList.contains('active'))await preview(mask.children[0],true)
 if(params.get('mask')==='off')$('#mask').click()
 if(params.has('opacity')){
@@ -328,6 +338,7 @@ renderer.setAnimationLoop(now=>{
  dirty=false
  shadow.visible=model.visible&&camera.position.y>0
  renderer.render(scene,camera);if(software)present().catch(()=>renderer.onDeviceLost());else $('#wait').hidden=true
+ $('article').classList.toggle('zoomed',D/ctl.getDistance()>1.8)
  label();$('b').textContent=Math.round(D/ctl.getDistance()*100)+'%'
 })
 }
