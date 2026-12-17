@@ -1,18 +1,24 @@
 # Husky Hood
 
-哈士奇乳胶头套 3D 查看器。当前发布 **S16**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
+哈士奇乳胶头套 3D 查看器。当前发布 **S16 圆颊版**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
 
 [打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?view=45)　·　[侧面](https://husky-hood.pupplay.men/?view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?view=back&ears=off)
 
 | 版本 | 头套模型 | 可编辑工程 | 三色手工上色参考 |
 | --- | --- | --- | --- |
-| [S16 · 吻部与鼻翼](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S16.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S16.blend) | [PDF](docs/Paint-Guide-S16.pdf) |
+| [S16 · 圆颊版](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S16.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S16.blend) | [PDF](docs/Paint-Guide-S16.pdf) |
 
-## S16 吻部与鼻翼
+## S16 圆颊版
+
+圆颊版沿眼下到下颌平顺过渡。两侧各向外调整最多约 4 mm，头套最大宽度仍约 179 mm，眼孔、鼻尖和下摆边线保持不变。
 
 S16 保留 S15 的鼻尖位置和眼孔，调整鼻根、鼻翼、吻垫、唇线与下颌。距鼻尖约 42 mm 的横截面上，吻部外宽从 70.6 mm 增至 79.3 mm。头模、眼网和软框保持不变。
 
-在 Blender 里选中头套，形态键 `59  Muzzle balance · S16` 默认为 1。设为 0 可查看 S15，内壁与外形同步变化。对比时请保持形态键 55 至 58 的值为 1。
+Blender 工程以未压缩格式保存，大小约 93.1 MB。默认外形与网页、GLB 中的圆颊版一致。选择头套后，可在「物体数据属性 → 形态键」调整轮廓。
+
+- `60  Cheek arc · 圆颊` 默认为 1。调到 0 可查看 S16 原版，中间值可调节脸颊的饱满度。内外壁会一起变化，导出时使用当前形状。对比时请保持 55、58 和 59 为 1。
+- `59  Muzzle balance · S16` 默认为 1。将 60 和 59 设为 0 可查看 S15。再将 `58  Contour · S15` 设为 0 可查看 S14。
+- 01 至 12 继续控制耳朵、眉眼、颊部、鼻唇和颈围。13 至 54、56 和 57 的修形已合并到基础曲面，其他形态键保留原编号。需要单独修改已合并的步骤时，可下载[含原有 59 个形态键的工程](https://github.com/longern/husky-hood/blob/c11e624c50b2e44c30325a2075080aaeb7e46206/docs/Husky-S16.blend)。
 
 ## S11 直播动捕
 
@@ -33,7 +39,7 @@ S12 保留原头模和瞳距。单侧眼孔的正面投影从约 28.4 × 15.9 mm
 
 S12 沿用 S11 的涂装。S11 按三视设计图抬高了白眉，让鼻梁白纹在两眉之间收尖。深灰色沿眉弓、眼尾和太阳穴连续向后下方过渡。后颈和拉链一直到切口都保持深灰，侧颈保留与暖白的过渡。
 
-下摆沿颈部曲面平切，内外转角略微倒圆。前颈最低点比原来抬高约 0.4 mm，拉链位置不变。Blender 的下摆形态键 `54  Clean cut hem` 默认为 1，调到 0 可以恢复卷边几何。这个形态键会改变打印轮廓，后颈喷色不随它改变。
+下摆沿颈部曲面平切，内外转角略微倒圆。前颈最低点比原来抬高约 0.4 mm，拉链位置不变。平切下摆已并入基础曲面。如需恢复卷边，可在原工程中把形态键 `54  Clean cut hem` 调到 0。
 
 [喷色生成说明](model/spray.md)介绍了如何调节分色线与渐变宽度。生成脚本会检查两侧眼尾的六条深灰等值线和原浅斑位置的颜色变化。
 
