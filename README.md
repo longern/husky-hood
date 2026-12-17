@@ -1,16 +1,20 @@
 # Husky Hood
 
-哈士奇乳胶头套 3D 查看器。当前发布 **S10**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
+哈士奇乳胶头套 3D 查看器。当前发布 **S11**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
 
 [打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?view=45)　·　[侧面](https://husky-hood.pupplay.men/?view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?view=back&ears=off)
 
 | 版本 | 头套模型 | 可编辑工程 | 三色手工上色参考 |
 | --- | --- | --- | --- |
-| [S10 · 浅色眼周](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S10.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S10.blend) | [PDF](docs/Paint-Guide-S10.pdf) |
+| [S11 · 白眉与眼尾](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S11.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S11.blend) | [PDF](docs/Paint-Guide-S11.pdf) |
 
-## S10 的浅色眼周与可选眼网
+## S11 的白眉、眼尾与可选眼网
 
-S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://commons.wikimedia.org/wiki/File:Bi-eyed_siberian_husky.jpg)（公有领域）。白眉向下连到脸颊，眼下留白，深灰沿眼孔上缘轻扫。S10 只改了头套的顶点色，保留原眼孔、内壁、拉链和 53 个形态键。
+S11 按三视设计图抬高了白眉，让鼻梁白纹在两眉之间收尖。深灰色沿眉弓、眼尾和太阳穴连续向后下方过渡。新喷色只更新了头套的顶点颜色，保留 S10 的网格、眼孔、拉链、53 个形态键和配件位置。
+
+[喷色生成说明](model/spray.md)介绍了如何调节分色线与渐变宽度。生成脚本会检查两侧眼尾的六条深灰等值线和原浅斑位置的颜色变化。
+
+S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://commons.wikimedia.org/wiki/File:Bi-eyed_siberian_husky.jpg)（公有领域）。白眉向下连到脸颊，眼下留白，深灰沿眼孔上缘轻扫。
 
 [佩戴眼网](https://husky-hood.pupplay.men/?eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh.glb)　·　[方案 B 网片纸样 PDF（1∶1）](docs/S10-EyeMesh-B-Pattern.pdf)
 
@@ -38,15 +42,17 @@ S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://
 | 配件 | 后中拉链、异色瞳眼网、头模眼周彩绘 |
 | 旋转、重置 | 开始或暂停自动旋转，或回到正面并恢复默认缩放 |
 
-点击右上角的「下载」可选择 S10 头套模型、Blender 工程、上色参考、方案 B 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
+点击右上角的「下载」可选择 S11 头套模型、Blender 工程、上色参考、方案 B 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
 
-「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.10 MB 的增量补面，有无拉链共用同一份 S10 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
+「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.10 MB 的增量补面，有无拉链共用同一份 S11 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
 
 「隐藏狗耳」使用 `Dome-S10.bin` 临时补齐头顶，方便观察轮廓。补面仅供预览，下载的 GLB 和 Blender 工程都保留双耳。
 
 壳厚目标为 3 mm，采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
 
 ## 旧版存档
+
+[S10 模型、Blender 工程和上色参考](https://github.com/longern/husky-hood/tree/002180284e925b6cd578ddc560d203325266cea2/docs)保留在 Git 历史中。S11 沿用 S10 的眼网纸样、去耳和无拉链补面。
 
 S、S4 至 S8 已移出发布目录。可在清理前的提交中下载[旧版模型、Blender 工程和上色参考](https://github.com/longern/husky-hood/tree/729ea67079649e458dae01a60ce25014c3a2e8f5/docs)，或查阅[版本说明与对照图](https://github.com/longern/husky-hood/blob/729ea67079649e458dae01a60ce25014c3a2e8f5/README.md)。
 
@@ -68,11 +74,11 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`studio.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
-`python model/zipper_preview.py` 可从原版 S10 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S10 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
+`python model/zipper_preview.py` 可从 S11 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S11 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 
 ## 静态装配检查
 
-在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S10。加上 `--eye-mesh` 后还会分别检查眼网与头套、头模的静态相交。
+在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S11。加上 `--eye-mesh` 后还会分别检查眼网与头套、头模的静态相交。
 
 ```sh
 python -m pip install -r model/requirements.txt

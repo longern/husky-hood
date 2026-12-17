@@ -57,7 +57,7 @@ function backPatch(original, buffer) {
   const [vertices, removed, border, count, faces] = new Uint32Array(buffer, 0, 5)
   if (vertices !== original.attributes.position.count || border + count > 65535 ||
       buffer.byteLength !== 20 + (removed+border)*4 + count*28 + faces*6) {
-    throw new Error('Rear preview does not match the S10 shell')
+    throw new Error('Rear preview does not match the hood mesh')
   }
   const cut = new Uint8Array(vertices)
   for (const id of new Uint32Array(buffer, 20, removed)) cut[id] = 1
