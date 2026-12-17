@@ -4,7 +4,8 @@ import {CanvasRenderer} from './canvas-renderer.js'
 import * as T from 'three/webgpu'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
-import {lightStudio} from './studio.js'
+import {lightStudio, contactShadow, shadeHead} from './studio.js'
+import {shadeLatex} from './latex.js'
 import {setupToolbar, closePanel, setPressed} from './toolbar.js'
 const $=s=>document.querySelector(s)
 setupToolbar()
@@ -15,7 +16,7 @@ const params = new URLSearchParams(location.search)
 async function start(forceWebGL=false){
 closePanel()
 for(const control of controls)control.inert=true
-for(const el of document.querySelectorAll('.row'))setPressed(el,['mask','head','zipper'].includes(el.id))
+for(const el of document.querySelectorAll('.row'))setPressed(el,['mask','head','zipper','grain'].includes(el.id))
 const scene = new T.Scene()
 let canvas = $('canvas'), renderer
 try {
@@ -69,9 +70,13 @@ try {
 renderer.onDeviceLost=()=>{if(forceWebGL)return;console.warn('WebGPU device lost');renderer.setAnimationLoop(null);ctl.dispose();output?.remove();canvas.replaceWith(document.createElement("canvas"));$("#wait").hidden=false;start(true).catch(fail)}
 $('#status').textContent=backend.isCPU?'CPU 3D':backend.isWebGPUBackend?'WebGPU':'WebGL 2'
 const loader=new GLTFLoader()
-const [modelFile,hoodFile]=await Promise.all([
+const [modelFile,hoodFile,grainMap,occlusion]=await Promise.all([
   loader.loadAsync($('#headModel').href),
-  loader.loadAsync($('#saveMask').href)
+  loader.loadAsync($('#saveMask').href),
+  backend.isCPU ? null : new T.TextureLoader().loadAsync($('#grain').dataset.normal)
+    .catch(error=>{console.warn('Latex normal map unavailable',error);return null}),
+  backend.isCPU ? null : new T.FileLoader().setResponseType('arraybuffer').loadAsync($('#head').dataset.shadow)
+    .catch(error=>{console.warn('Hood occlusion unavailable',error);return null})
 ])
 const model=modelFile.scene, hood=hoodFile.scene
 const mask=new T.Group()
@@ -104,6 +109,10 @@ function updateShell(){
    m.opacity=alpha
  }
 }
+const shell=hood.getObjectByName('Latex')
+$('#grain').hidden=!grainMap
+if(grainMap)toggle('#grain',shadeLatex(shell,grainMap))
+else shell.material.roughness=.40
 const parts=hood.getObjectsByProperty('isMesh',true)
 const mats=parts.map(part=>part.material)
 for(const part of parts){
@@ -120,17 +129,14 @@ scene.add(mask)
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
 
-const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.74})
+const headGeometry=model.getObjectByProperty('isMesh',true).geometry
+const mat=shadeHead(headGeometry,occlusion,mask,shell)
 model.traverse(o=>{if(o.isMesh){o.material=mat;o.receiveShadow=true}})
-const setEyePaint=createEyePaint(model.getObjectByProperty('isMesh',true).geometry)
+const setEyePaint=createEyePaint(headGeometry)
 scene.add(model)
 lightStudio(scene, renderer)
-const tex=document.createElement('canvas');tex.width=tex.height=256
-const ctx=tex.getContext('2d'),g=ctx.createRadialGradient(128,128,0,128,128,128)
-g.addColorStop(0,'#00000066');g.addColorStop(.6,'#00000027');g.addColorStop(1,'#00000000')
-ctx.fillStyle=g;ctx.fillRect(0,0,256,256)
-const shadow=new T.Mesh(new T.PlaneGeometry(.46,.24),new T.MeshBasicMaterial({map:new T.CanvasTexture(tex),transparent:true,depthWrite:false}))
-shadow.rotation.x=-Math.PI/2;shadow.position.set(.005,-.002,-.045);scene.add(shadow)
+const shadow=contactShadow(headGeometry)
+scene.add(shadow)
 const camera=new T.PerspectiveCamera(13.35,1,.005,5),ctl=new OrbitControls(camera,canvas)
 ctl.enablePan=false;ctl.autoRotateSpeed=1.2
 const views=[...document.querySelectorAll('#presets button')]
@@ -289,7 +295,7 @@ const swatches=document.querySelectorAll('#swatches button')
 swatches.forEach((el,i)=>{
  el.onclick=()=>{
    swatches.forEach(button=>setPressed(button,button===el))
-   for(const m of mats)if(!m.name.startsWith('Eye'))m.roughness=m.userData.base*[2,1,.64][i]
+   for(const m of mats)if(!m.name.startsWith('Eye'))m.roughness=Math.min(1,m.userData.base*[2,1,.64][i])
    dirty=true
  }
 })

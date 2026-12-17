@@ -38,7 +38,7 @@ S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西�
 | --- | --- |
 | 视角 | 正面、30°、45°、侧面、背面、顶部、眼部、拉链。窄屏上的缩放按钮也在这里 |
 | 显示 | 显示头套、显示头模、隐藏狗耳、网格线框 |
-| 材质 | 选择乳胶光泽，开启头套半透明并调整不透明度 |
+| 材质 | 选择乳胶光泽，切换乳胶微纹理，开启头套半透明并调整不透明度 |
 | 配件 | 后中拉链、异色瞳眼网、头模眼周彩绘 |
 | 旋转、重置 | 开始或暂停自动旋转，或回到正面并恢复默认缩放 |
 
@@ -66,13 +66,33 @@ S、S4 至 S8 已移出发布目录。可在清理前的提交中下载[旧版�
 
 AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不再把头套投影写入顶点色。运行 `python model/skin.py` 可根据 `model/skin-base.npz` 中保存的原始头模灰度重新上色。脚本会先验证顶点顺序。
 
-固定灯组由左前柔光、右前补光、后上方轮廓光和环境光组成。WebGPU 和 WebGL 2 使用基于物理的材质、矩形面光源和方向光阴影。CPU 模式以采样光源近似柔光，不计算实时投影。灯组在网页中生效，单独导入 GLB 时使用目标软件的灯光。
+固定灯组使用左前柔光、右前补光、两侧条形灯和环境光。WebGPU 和 WebGL 2 使用矩形面光源和实时方向光阴影，并按头套的不透明度叠加头模的近距离遮蔽。CPU 模式近似柔光，省略微法线和实时投影。单独导入 GLB 时使用目标软件的灯光。
+
+### 棚拍预览与打印
+
+网页「材质 → 乳胶微纹理」默认开启，放大太阳穴和鼻头可以观察反光变化。网页与 Blender 共用一张边长 48 mm 的平铺法线贴图，沿模型的三个轴投射并按曲面方向混合。纹理来自程序生成的细微起伏，实际乳胶表面取决于模具和涂装。
+
+Blender 工程已内嵌贴图。选中 S11 头套，打开「对象属性 → 自定义属性 → 乳胶微纹理」。用材质预览或渲染模式看效果。右上角场景菜单切到 `S11   |   Studio`，按 F12 可用 Cycles 渲染灰色背景棚拍。摄影棚与默认编辑场景共用头套、头模和配件。背景纸只在摄影棚场景中。
+
+微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模与拉链。原版 GLB 保留原始模型和喷色。
+
+维护贴图、灯组和工程时，在仓库根目录运行以下命令。最后两条 Blender 命令分别写入发布工程和对比原始 S11 的打印网格。校验需要一份更新前的工程。
+
+```sh
+python model/bake_latex.py
+blender -b --factory-startup --python-exit-code 1 -P model/bake_occlusion.py
+blender -b docs/Husky-S11.blend --python-exit-code 1 -P model/studio_blend.py
+blender -b --python-exit-code 1 -P model/check_studio.py -- /path/to/original-S11.blend
+npm run build
+```
+
+`docs/Hood-shadow.bin` 按 AM-056 的顶点顺序保存头套遮光比例。头模或头套几何改变后需重新生成。只改网页布光或材质参数时运行 `npm run build` 即可。
 
 ## 本地运行
 
 已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
 
-首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`studio.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
 `python model/zipper_preview.py` 可从 S11 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S11 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 

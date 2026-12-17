@@ -37,8 +37,8 @@
       <a id="saveMask" data-icon="cube" href="Husky-S11.glb?v=e5f45089e780" download="Husky-S11.glb">
         <span>头套模型<small>GLB · <span data-size="Husky-S11.glb">32.4 MB</span></small></span>
       </a>
-      <a id="blend" data-icon="mesh" href="Husky-S11.blend?v=ae8668b9d485" download="Husky-S11.blend">
-        <span>Blender 工程<small>BLEND · <span data-size="Husky-S11.blend">90.8 MB</span></small></span>
+      <a id="blend" data-icon="mesh" href="Husky-S11.blend?v=7a78ee7df026" download="Husky-S11.blend">
+        <span>Blender 工程<small>BLEND · <span data-size="Husky-S11.blend">90.9 MB</span></small></span>
       </a>
       <a id="guide" data-icon="paint" href="Paint-Guide-S11.pdf?v=2f95c2cfe032" download="Paint-Guide-S11.pdf">
         <span>上色参考<small>PDF · <span data-size="Paint-Guide-S11.pdf">1.0 MB</span></small></span>
@@ -84,7 +84,7 @@
       <section class="glass panel" id="display" aria-label="显示" hidden>
         <h2>显示</h2>
         <button class="row active" id="mask" data-icon="hood">显示头套</button>
-        <button class="row active" id="head" data-icon="head">显示头模</button>
+        <button class="row active" id="head" data-icon="head" data-shadow="Hood-shadow.bin?v=909ab37feb3c">显示头模</button>
         <button class="row" id="noEars" data-icon="ears" data-dome="Dome-S10.bin?v=042a18e3f7fe" aria-pressed="false" aria-describedby="earNotice" disabled>隐藏狗耳</button>
         <p id="earNotice" role="status" hidden></p>
         <button class="row" id="mesh" data-icon="mesh">网格线框</button>
@@ -97,6 +97,7 @@
         <div id="swatches" role="group" aria-label="乳胶光泽">
           <button>哑光</button><button>缎光</button><button>亮光</button>
         </div>
+        <button class="row active" id="grain" data-icon="grain" data-normal="Latex-grain.png?v=e13b7aabaa98" aria-pressed="true">乳胶微纹理</button>
         <button class="row" id="translucent" data-icon="opacity" aria-pressed="false" aria-controls="opacityPanel">头套半透明</button>
         <div id="opacityPanel" hidden>
           <label for="opacity">不透明度</label><output for="opacity">35%</output>
@@ -122,7 +123,7 @@
   </nav>
   <div class="zoom glass" role="group" aria-label="视图缩放" inert></div>
 </footer>
-<script type="module" src="app.js?v=9b030ca2cd53"></script>
+<script type="module" src="app.js?v=d2d64f884062"></script>
 </body>
 </html>
 <!--
