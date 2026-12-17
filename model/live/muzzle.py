@@ -3,8 +3,8 @@ from avatar import *
 a=np.load('hood.npz');v=a['v'];f=a['f'];uv=a['uv']
 x,y,z=v.T
 # Keep the paint independent of the speech amplitudes in the animated rig.
-h,_=lip_fields(v)
-mask=(z>122)&(abs(x)<37)&(y>65)&(y<99)
+angle,h=oral.lip_coords(v)
+mask=(z>85)&(abs(x)<45)&(abs(h)<29)
 fs=f[mask[f].any(1)]
 tex=np.asarray(Image.open('Hood.png')).copy().astype(float)/255
 st=uv*len(tex)-.5
@@ -20,17 +20,26 @@ def finish():
   test=bary.min(1)>=-.002
   bary=bary[test];iy=jj.ravel()[test];ix=ii.ravel()[test]
   uu,yy,zz=(bary@v[fi]).T
-  t=smooth(zz,125,142)*smooth(abs(uu),35,25)
-  q=(bary@h[fi])/np.maximum(.05,bary@smooth(z[fi],87,142))
-  dark=smooth(q,.015,.19)*smooth(q,.985,.82)*t
-  shade=lerp(np.array([.074,.041,.044]),np.array([.31,.123,.144]),(smooth(q,.45,.9)*np.exp(-(uu/19)**2))[:,None])
+  # The lips reveal a charcoal rolled edge at the new split.
+  q=bary@h[fi]
+  dark=smooth(abs(q),1.2,.33)*smooth(zz,99,118)*smooth(abs(uu),40,29)
+  shade=np.array([.064,.042,.046])
   tex[iy,ix]=lerp(tex[iy,ix],shade,dark[:,None])
+  # Darken the cavity side of the two shell walls only.
+  nn=bary@a['n'][fi]
+  dot=nn[:,0]*uu+nn[:,2]*(zz-92)+nn[:,1]*(yy-87)
+  interior=smooth(dot,0,-14)*smooth(zz,85,108)*smooth(abs(yy-81),24,12)*smooth(abs(uu),45,33)
+  tex[iy,ix]=lerp(tex[iy,ix],np.array([.066,.026,.032]),interior[:,None])
   texMask[iy,ix]=dark
  from scipy.ndimage import gaussian_filter
  ids=np.where(texMask>.02)
  for col in range(3):
   blurred=gaussian_filter(tex[:,:,col],.7)
   tex[:,:,col][ids]=lerp(tex[:,:,col][ids],blurred[ids],.55)
+ # Bring the black rubber up to the charcoal of the suit, leaving the
+ # nostrils, mouth and mask shadows deep.
+ floor=np.array([.082,.081,.078])
+ tex[:]+=floor*smooth(tex,.018,.19)*smooth(tex,.5,.2)
  Path('Hood-Live.png').write_bytes(png(tex))
  # Restore the high-density mask normals around the edge of the latex and eyeholes.
  P,G,N,C=source()

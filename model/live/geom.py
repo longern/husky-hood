@@ -7,9 +7,9 @@ from scipy.ndimage import distance_transform_edt
 from PIL import Image
 from skimage.measure import marching_cubes
 
-def source(file='Husky-S11',k=0):
+def source(file='Husky-S16',k=0):
  root=Path(__file__).resolve().parents[2]
- folder=root/'build'/'live' if file=='Husky-S11' else root/'docs'
+ folder=root/'docs'
  b=(folder/(file+'.glb')).read_bytes()
  l=struct.unpack_from('<I',b,12)[0]
  d=json.loads(b[20:20+l]); m=d['meshes'][k]['primitives'][0]

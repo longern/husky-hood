@@ -1,5 +1,7 @@
 import * as T from 'three'
 
+import {poseArm} from './elbow.js'
+
 export function bindMotion(root, view, readTracking, signal) {
 const {renderer,scene,camera,controls,ground,vrm,bone,expr,setview}=view
 const $=id=>root.querySelector('#'+id)
@@ -14,16 +16,16 @@ function framing(i=shot){
  shot=i
  root.querySelectorAll('[data-shot]').forEach(el=>el.classList.toggle('selected',+el.dataset.shot===i))
  const aspect=innerWidth/innerHeight
- let [cy,height,width]=[[1.405,1.12,.625],[.932,2.54,.94],[1.64,.525,.31]][i]
+ let [cy,height,width]=[[1.42,1.21,.68],[.932,2.54,.94],[1.662,.605,.37]][i]
  if(i===1){
   const top=innerWidth<700?82:42,bottom=innerHeight<531?108:154
   const span=Math.max(210,innerHeight-top-bottom)
-  const h=Math.max(1.88*innerHeight/span,1.49/aspect)
-  setview(0,.912+(top-bottom)*.5*h/innerHeight,h)
+  const h=Math.max(1.965*innerHeight/span,1.49/aspect)
+  setview(0,.946+(top-bottom)*.5*h/innerHeight,h)
   return
  }
  const h=Math.max(height,width/aspect)
- if(i===0 && aspect<.57)cy=1.864-h*.43
+ if(i===0 && aspect<.57)cy=1.933-h*.43
  setview(0,cy+.035*h,h)
 }
 function setClean(enabled){
@@ -145,7 +147,13 @@ if(vrm.lookAt.applier)vrm.lookAt.applier.applyYawPitch=()=>{}
 function draw(){
  const delta=clock.getDelta(),dt=Math.min(.09,delta),now=performance.now()
  if(delta>0 && delta<2.5)average=average*.89+delta*.11
- if(average>.068 && !lowered && elapsed>.48){
+ // Restore the fine surface detail for paused inspection, even if a
+ // slow frame during the demo reduced the live rendering resolution.
+ if(!demo&&!cam&&lowered){
+   renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(innerWidth*innerHeight))))
+   lowered=false
+ }
+ if((demo||cam)&&average>.068 && !lowered && elapsed>.48){
    lowered=true
    renderer.setPixelRatio(Math.max(.52,Math.min(1,Math.sqrt(445000/(innerWidth*innerHeight)))))
  }
@@ -170,15 +178,14 @@ function draw(){
  const wave=demo&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
  for(const [side,s] of [['left',1],['right',-1]]){
   const a=b&&$('arms').checked?b[side]:null,go=s===1?wave:0
-  const down=mix('down'+side,a?sat(a.swing,-1.3,1.36):1.30-go*.46,sm)
+  const down=mix('down'+side,a?sat(a.swing,-1.3,1.36):1.242-go*.61,sm)
   const forward=mix('fwd'+side,a?a.lift:.04+go*.25,sm)
-  const bend=mix('bend'+side,a?a.flex:.1+go*2.12,sm)
+  const bend=mix('bend'+side,a?a.flex:.141+go*1.769,sm)
   const up=mix('up'+side,a?a.up:go,sm)
-  bone(side+'Shoulder').rotation.z=-s*.045
-  bone(side+'UpperArm').rotation.set(0,-s*forward,-s*down,'ZYX')
-  bone(side+'LowerArm').rotation.set(0,-s*bend*(1-up*.86),s*up*bend,'ZYX')
-  bone(side+'Hand').rotation.set(-(.93+up*.36),0,s*(go*.28*Math.sin(6*t)-.055))
-  for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.15-.115*up)
+  const plane=mix('plane'+side,a?a.up:.55+.45*go,sm)
+  bone(side+'Shoulder').rotation.z=-s*.075
+  poseArm(bone,side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t))
+  for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
  }
  const beat=demo?Math.pow(Math.max(0,Math.cos((t-1.7)*1.96)),110):0
  const wink=(k)=>sat((value(k,.105)-.05)*1.74)

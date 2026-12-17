@@ -25,7 +25,7 @@ export function setupMotionPanel() {
     const {signal} = session
     notice.hidden = false
     retry.hidden = true
-    message.textContent = '正在加载 S11 动捕角色…'
+    message.textContent = '正在加载 S16 动捕角色…'
     try {
       const {module, avatar, tracking} = dialog.dataset
       const entry = new URL(module, document.baseURI)

@@ -29,7 +29,6 @@ def spot(x,y,w,h):
     return np.exp(-((x/w)**2+(y/h)**2))
 
 def print_eye(positions, side, *, height_scale=1.0, iris_radius=7.13):
-    # Default proportions are still used by the S11 live avatar.
     # +X is the wearer's left. Keep both reflections on the same side of the iris.
     x,y,_=positions.T
     u=x-32.55

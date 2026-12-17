@@ -1,10 +1,10 @@
 from avatar import *
-import hashlib
+import grain
 matmap=makeall()
 def build(ver):
  rotate=np.array([-1,1,-1]) if ver==0 else np.ones(3)
  buf=bytearray()
- D={'asset':{'version':'2.0','generator':'S11 Live • custom fit 1.0'},'scene':0,'scenes':[{'nodes':[0]}],
+ D={'asset':{'version':'2.0','generator':'S16 Live • custom fit 1.0'},'scene':0,'scenes':[{'nodes':[0]}],
     'nodes':[],'meshes':[],'skins':[],'bufferViews':[],'accessors':[],'images':[],'materials':[],'textures':[],
     'samplers':[{'wrapS':33071,'wrapT':33071,'magFilter':9729,'minFilter':9987}]}
  def push(array,target=None):
@@ -16,21 +16,29 @@ def build(ver):
  def acc(a,typ='VEC3',dtype='f',bounds=False,target=34962):
   ar=np.ascontiguousarray(a,dtype={'f':'<f4','u':'<u2','b':'u1'}[dtype])
   assert np.isfinite(ar).all()
+  if dtype=='u':assert np.max(a)<65535
   d={'bufferView':push(ar.tobytes(),target),'type':typ,'componentType':{'f':5126,'u':5123,'b':5121}[dtype],'count':len(ar)}
   if bounds:
    d.update(min=ar.min(0).tolist(),max=ar.max(0).tolist())
   D['accessors'].append(d)
   return len(D['accessors'])-1
  ib=[];humanoid={}
+ rest=dict(zip(names,align_landmarks(np.array([p for _,p in bones.values()]))))
  for i,(name,(p,pos)) in enumerate(bones.items()):
-  d={'name':name,'translation':((pos-(bones[p][1] if p else 0))*rotate*.001).tolist()}
+  pos=rest[name]
+  d={'name':name,'translation':((pos-(rest[p] if p else 0))*rotate*.001).tolist()}
   if p:D['nodes'][names.index(p)].setdefault('children',[]).append(i)
   D['nodes'].append(d)
   m=np.eye(4);m[3,:3]=-pos*.001*rotate;ib.append(m)
   if not name.startswith('Tail'):
    if ver==1:name=name.replace('ThumbProximal','ThumbMetacarpal').replace('ThumbIntermediate','ThumbProximal')
    humanoid[name]={'node':i}
- D['skins'].append({'name':'S11 Rig','inverseBindMatrices':acc(ib,'MAT4',target=None),'joints':list(range(len(names))),'skeleton':0})
+ D['skins'].append({'name':'S16 Rig','inverseBindMatrices':acc(ib,'MAT4',target=None),'joints':list(range(len(names))),'skeleton':0})
+ # The small normal texture is shared by all rubber parts. Use a
+ # repeating sampler, leaving paint and iris artwork clamp-to-edge.
+ D['samplers'].append(dict(D['samplers'][0],wrapS=10497,wrapT=10497))
+ D['images'].append({'name':'Satin grain','bufferView':push(grain.texture()),'mimeType':'image/png'})
+ D['textures'].append({'sampler':1,'source':0})
  props=[]
  for name,(image,rough,col) in matmap.items():
   p={'baseColorFactor':col+[1.],'roughnessFactor':rough,'metallicFactor':0}
@@ -41,14 +49,28 @@ def build(ver):
    D['textures'].append({'sampler':0,'source':tex})
    p['baseColorTexture']={'index':tex};tp['_MainTex']=tex
   D['materials'].append({'name':name,'pbrMetallicRoughness':p,'doubleSided':False})
+  if name in ('Bicolor','Hood'):
+   D['materials'][-1]['normalTexture']={'index':0,'texCoord':1,'scale':.135 if name=='Bicolor' else .094}
   props.append({'name':name,'shader':'VRM_USE_GLTFSHADER','renderQueue':-1,'floatProperties':{},'vectorProperties':{},'textureProperties':{},'keywordMap':{},'tagMap':{}})
  targets={};anno=[];anno1=[]
  for mi,(name,v,f,n,mat,uv,j,w,keys) in enumerate(parts):
   node=len(D['nodes']);D['nodes'].append({'name':name,'mesh':mi,'skin':0});D['scenes'][0]['nodes'].append(node)
-  ann='thirdPersonOnly' if name in ['Eyes','Hood','Mouth','ZipTop'] else 'both'
+  ann='thirdPersonOnly' if name in ['Eyes','Hood','Mouth','ZipTop'] or mat in ('Enamel','Oral') else 'both'
   anno1.append({'node':node,'type':ann})
   anno.append({'mesh':mi,'firstPersonFlag':ann[0].upper()+ann[1:]})
+  if name=='Suit':
+   idx,f,grainUV=grain.unwrap(v,f)
+   v,n,uv,j,w=[a[idx] for a in (v,n,uv,j,w)]
+  elif name=='Tail':
+   grainUV=np.c_[np.tile(np.arange(24)/24,60)*6,np.repeat(np.arange(60)/59,24)*14]
+  elif name=='Hood':
+   grainUV=uv*17
+  if name in ('Suit','Paw pads'):
+   v,n=align_landmarks(v,n)
   attrs={'POSITION':acc(v*.001*rotate,bounds=True),'NORMAL':acc(n*rotate),'TEXCOORD_0':acc(uv,'VEC2'),'JOINTS_0':acc(j,'VEC4','b'),'WEIGHTS_0':acc(w,'VEC4')}
+  if mat in ('Bicolor','Hood'):
+   attrs['TEXCOORD_1']=acc(grainUV,'VEC2')
+   attrs['TANGENT']=acc(grain.tangents(v*rotate,f,n*rotate,grainUV),'VEC4')
   tri={'attributes':attrs,'indices':acc(f.ravel(),'SCALAR','u',target=34963),'material':list(matmap).index(mat)}
   mesh={'name':name,'primitives':[tri]}
   if keys:
@@ -76,13 +98,13 @@ def build(ver):
   kind=mp.get(k,k)
   groups.append({'presetName':kind,'name':('surprised' if kind=='unknown' else kind),'binds':old,'materialValues':[],'isBinary':False})
   preset[k]={'morphTargetBinds':new,'isBinary':False}
- metaTitle='S11 Husky • Live'
+ metaTitle='S16 Husky • Live'
  if ver==0:
   meta={'title':metaTitle,'version':'1.0','author':'longern','allowedUserName':'OnlyAuthor','violentUssageName':'Disallow','sexualUssageName':'Disallow','commercialUssageName':'Allow','licenseName':'Other'}
   fp={'firstPersonBone':names.index('head'),'firstPersonBoneOffset':{'x':0,'y':.085,'z':.095},'meshAnnotations':anno,'lookAtTypeName':'BlendShape'}
   for key in ['HorizontalInner','HorizontalOuter','VerticalDown','VerticalUp']:
    fp['lookAt'+key]={'curve':[0,0,0,1,1,1,1,0],'xRange':40,'yRange':1}
-  vr={'specVersion':'0.0','exporterVersion':'S11.1','meta':meta,
+  vr={'specVersion':'0.0','exporterVersion':'S16.1','meta':meta,
       'humanoid':{'humanBones':[dict(bone=k,**n,useDefaultValues=True) for k,n in humanoid.items()],'armStretch':.05,'legStretch':.05,'upperArmTwist':.5,'lowerArmTwist':.5,'upperLegTwist':.5,'lowerLegTwist':.5,'feetSpacing':0.,'hasTranslationDoF':False},
       'firstPerson':fp,'blendShapeMaster':{'blendShapeGroups':groups},'materialProperties':props,
       'secondaryAnimation':{'boneGroups':[{'comment':'Tail','stiffiness':1.65,'gravityPower':.025,'gravityDir':{'x':0,'y':-1,'z':0},'dragForce':.49,'center':-1,'hitRadius':.015,'bones':[names.index('Tail00')],'colliderGroups':[]}],'colliderGroups':[]}}
@@ -99,8 +121,8 @@ def build(ver):
  js=json.dumps(D,separators=(',',':'),ensure_ascii=False).encode()
  js+=b' '*(-len(js)%4)
  raw=struct.pack('<4sIII4s',b'glTF',2,28+len(js)+len(buf),len(js),b'JSON')+js+struct.pack('<I4s',len(buf),b'BIN\0')+buf
- file=['S11-Live.vrm','S11-Live-1.0.vrm','S11-Live.glb'][ver]
+ file=['S16-Live.base','S16-Live-1.0.base','S16-Live.glb'][ver]
  Path(file).write_bytes(raw)
- print(file,'MB',len(raw)/1e6,'verts',sum(len(i[1]) for i in parts),'triangles',sum(len(i[2]) for i in parts))
+ print(file,'MB',len(raw)/1e6,'verts',sum(D['accessors'][m['primitives'][0]['attributes']['POSITION']]['count'] for m in D['meshes']),'triangles',sum(len(i[2]) for i in parts))
 if __name__=='__main__':
  for ver in (0,1,2):build(ver)

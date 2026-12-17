@@ -20,16 +20,16 @@ Blender 工程以未压缩格式保存，大小约 93.1 MB。默认外形与网�
 - `59  Muzzle balance · S16` 默认为 1。将 60 和 59 设为 0 可查看 S15。再将 `58  Contour · S15` 设为 0 可查看 S14。
 - 01 至 12 继续控制耳朵、眉眼、颊部、鼻唇和颈围。13 至 54、56 和 57 的修形已合并到基础曲面，其他形态键保留原编号。需要单独修改已合并的步骤时，可下载[含原有 59 个形态键的工程](https://github.com/longern/husky-hood/blob/c11e624c50b2e44c30325a2075080aaeb7e46206/docs/Husky-S16.blend)。
 
-## S11 直播动捕
+## S16 直播动捕
 
-[首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S11-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S11-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S11-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S11-Live.blend)
+[首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S16-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S16-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S16-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S16-Live.blend)
 
 1. 用新版 Chrome 或 Edge 打开首页，点右上角「动捕」进入角色演示。点击「开启摄像头」后才会请求视频权限，授权后再加载人脸与姿态识别模型。页面在本机识别动作，不申请麦克风权限，不录制或上传画面。
 2. 面向镜头，露出双肩，放松嘴巴后点「校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。可在设置中调整口型幅度和动作平滑程度。
 3. 直播时可在设置中选择绿幕和「纯净画面」，再用直播软件采集窗口。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
 4. 点「返回头套」退出动捕。网页会关闭摄像头、停止识别，并保留刚才的头套视角、缩放和眼网印花。
 
-页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播版沿用 S11，实体头套已更新至 S16。
+页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播角色沿用 S16 圆颊版头套，连体服基于 MakeHuman HM08 在 Blender 中重建。打开直播版工程的 `Suit` 可以直接编辑四边面、手套和四趾足爪。肩、肘、髋和膝采用 MPFB 的 Rigify 人体权重。建议使用支持节点约束的 VRM 1.0 播放器。VRM 0.x 兼容版将辅助骨权重合并到相邻骨骼，大幅屈肘时轮廓会有差异。双眼使用可动的异色瞳贴图，嘴唇沿原唇线分开，下排牙齿、牙龈和舌头跟随下颌运动。动捕网格仅用于实时显示，制作实物请下载上方的头套模型。
 
 [离线网页源文件](live/index.html)内嵌角色及识别模型，下载原始 HTML 后可直接用浏览器打开。页面开发和模型重建见[动捕说明](model/live/README.md)。
 
@@ -92,6 +92,8 @@ S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西�
 [S15 头套、工程与上色参考](https://github.com/longern/husky-hood/tree/073c086ed58205e313c34f36ca1e87c2d41b8b98/docs)保存在 Git 历史中。
 
 [S12 头套、工程与上色参考](https://github.com/longern/husky-hood/tree/e72b77c4e62335f18bcfe7ec65a93ef830854c68/docs)可从 Git 历史恢复。S16 继续使用 S12 的眼网、印花和纸样。
+
+[S11 全身动捕角色、VRM 和工程](https://github.com/longern/husky-hood/tree/1b17d445cd30507079457d59a4b2ba8f66d27545/live)保留在 Git 历史中。
 
 [S11 头套、Blender 工程、上色参考和旧眼网](https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9/docs)可从 Git 历史恢复。首次克隆时可使用 `git clone --filter=blob:none https://github.com/longern/husky-hood.git`，按需下载历史文件。
 
