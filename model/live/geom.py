@@ -5,7 +5,6 @@ from scipy.interpolate import CubicSpline, PchipInterpolator
 from scipy.spatial import cKDTree
 from scipy.ndimage import distance_transform_edt
 from PIL import Image
-from skimage.measure import marching_cubes
 
 def source(file='Husky-S16',k=0):
  root=Path(__file__).resolve().parents[2]

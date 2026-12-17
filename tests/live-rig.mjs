@@ -37,7 +37,7 @@ function load(file){
   const inverse=new T.Vector3().fromArray(inv,16*i+12)
   assert.ok(inverse.add(world(n)).length()<1e-6,n.name)
  }
- return {doc,parent,joints,influence,world}
+ return {doc,parent,joints,influence,world,read}
 }
 
 test('S16 exports share pivots and use ten driven supports in VRM 1.0',()=>{
@@ -79,5 +79,45 @@ test('both forearms use a hinge and wrist orientation is continuous across the s
    if(last)assert.ok(wrist.angleTo(last)<.025)
    last=wrist
   }
+ }
+})
+
+test('S16 jaw and inserts follow the skull, with independent overlapping lids',()=>{
+ for(const file of ['S16-Live-1.0.vrm','S16-Live.vrm']){
+  const {doc,joints,read}=load(file)
+  const head=joints.findIndex(n=>n.name==='head')
+  const mesh=name=>doc.meshes.find(m=>m.name===name)
+  for(const name of ['Hood','Mouth','Lower teeth','Upper teeth','Lower gums','Upper gums','Tongue','Eyelids','Eyes']){
+   const a=mesh(name).primitives[0].attributes
+   const p=read(a.POSITION), ids=read(a.JOINTS_0), weights=read(a.WEIGHTS_0)
+   let count=0
+   for(let i=0;i<p.length/3;i++){
+    if(name==='Hood' && (Math.abs(p[3*i+2])<.12 || p[3*i+1]>1.63))continue
+    assert.equal(ids[4*i],head,name)
+    assert.equal(weights[4*i],1,name)
+    count++
+   }
+   assert.ok(count>50,name)
+  }
+  const lids=mesh('Eyelids'), primitive=lids.primitives[0]
+  const p=read(primitive.attributes.POSITION)
+  for(const [i,k] of ['blinkLeft','blinkRight'].entries()){
+   const move=read(primitive.targets[lids.extras.targetNames.indexOf(k)].POSITION)
+   const panel=p.length/4
+   // Midpoint of the free edge on each of the two lids.
+   const upper=2*i*panel+34*3+1,lower=upper+panel
+   const ratio=-move[upper]/(move[lower]-move[upper])
+   assert.ok(ratio>.8 && ratio<.86)
+   assert.ok(p[upper]+move[upper]<p[lower]+move[lower])
+   assert.equal(Math.abs(move[(upper+2*panel)%p.length]),0)
+  }
+  const ext=doc.extensions
+  const binds=key=>ext.VRM
+   ? ext.VRM.blendShapeMaster.blendShapeGroups.find(g=>g.name===key).binds
+   : (ext.VRMC_vrm.expressions.preset[key]??ext.VRMC_vrm.expressions.custom[key]).morphTargetBinds
+  const shapes=key=>binds(key).map(b=>doc.meshes[b.mesh??doc.nodes[b.node].mesh].extras.targetNames[b.index])
+  assert.deepEqual(shapes('surprised'),['browsUp'])
+  assert.deepEqual(shapes('pucker'),['round','round','round'])
+  assert.ok(shapes('blink').length===6)
  }
 })

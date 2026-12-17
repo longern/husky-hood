@@ -1,11 +1,13 @@
 import * as T from 'three'
 
+import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
 import {poseArm} from './elbow.js'
 
 export function bindMotion(root, view, readTracking, signal) {
 const {renderer,scene,camera,controls,ground,vrm,bone,expr,setview}=view
 const $=id=>root.querySelector('#'+id)
 let shot=0,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
+let arms={}
 let delay=150,prevResult=0,average=.02,lowered=false
 const video=$('input'),clock=new T.Clock()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
@@ -54,9 +56,16 @@ root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
 })
 $('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'}
 window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();framing()},{signal})
+// Distinguish a slow, successful inference from an explicit miss.
+// The pose worker deliberately skips some input frames.
+let lastPose=0
+const faceAge=()=>sat(delay*2.5,155,ft===prevResult?1650:430)
+const bodyAge=()=>sat(delay*3,260,bt===lastPose?1650:560)
 function calibrate(){
- if(!face||performance.now()-ft>Math.max(650,delay*3.8)){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
- base={...face,sy:body?.yaw||0,sl:body?.lean||0,sp:body?.pitch||0}
+ if(!face||performance.now()-ft>faceAge()){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
+ if(Math.max(face.l,face.r)>.55){msg('请睁开双眼后再校准',1900);return}
+ const b=performance.now()-bt<bodyAge()?body:null
+ base={...face,sy:b?.yaw??0,sl:b?.lean??0,sp:b?.pitch??0}
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)
 }
 $('zero').onclick=()=>{framing();if(cam)msg('已重置镜头',1250)}
@@ -70,7 +79,7 @@ function stop(text){
  session?.abort()
  session=null
  cam=false;hot=false;busy=false;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;worker?.terminate();worker=null
- face=body=null;base={};lastCapture=-1;ft=bt=0;count=0;prevResult=0;delay=150;demo=true
+ face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;count=0;prevResult=0;delay=150;demo=true
  $('readout').hidden=true;$('cam').classList.remove('on');$('cam').disabled=false;$('cam').querySelector('span').textContent='开启摄像头'
  $('motion').textContent='暂停演示';$('zero').textContent='回正';$('mode').querySelector('i').classList.remove('active')
  msg(text||'自动演示 · 摄像头未开启',2600)
@@ -120,7 +129,13 @@ async function start(){
    if(prevResult)delay=delay*.64+.36*Math.min(2200,time-prevResult)
    prevResult=time
    if(f){face=f;ft=time}
-   if(b){body=b;bt=time}
+   if(b!==undefined)lastPose=time
+   if(b){
+    body=b;bt=time
+    for(const side of ['left','right']){
+     if(b[side])arms[side]={pose:b[side],time}
+    }
+   }
    count++;if(time-frameStart>=1000){$('fps').textContent=Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
   }
   worker.postMessage({init},[init.face,init.pose])
@@ -131,8 +146,26 @@ async function start(){
 }
 $('cam').disabled=false;$('cam').onclick=start
 window.addEventListener('pagehide',()=>stop(),{signal})
-let frameId
-signal.addEventListener('abort',()=>{cancelAnimationFrame(frameId);stop()},{once:true})
+let frameId, pendingDraw
+const gl=renderer.getContext()
+function releaseDraw(){
+ if(pendingDraw)gl.deleteSync(pendingDraw)
+ pendingDraw=null
+}
+signal.addEventListener('abort',()=>{cancelAnimationFrame(frameId);releaseDraw();stop()},{once:true})
+function present(){
+ // Leave the GPU free for the tracker while loading its models.
+ if(cam&&!hot)return
+ // Keep just one draw in flight while tracking. On a saturated GPU,
+ // continue consuming camera samples and present the newest pose
+ // instead of queuing obsolete frames behind the current one.
+ if(pendingDraw){
+  if(cam && gl.clientWaitSync(pendingDraw,0,0)===gl.TIMEOUT_EXPIRED)return
+  releaseDraw()
+ }
+ renderer.render(scene,camera)
+ if(cam)pendingDraw=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+}
 async function consume(now){
  if(busy||!hot||now-stamp<30||lastCapture===video.currentTime||video.readyState<2)return
  lastCapture=video.currentTime;stamp=now;busy=true
@@ -141,7 +174,8 @@ async function consume(now){
  if(source===worker&&cam)worker.postMessage({frame,time:Math.round(now)},[frame]);else frame.close()
  }catch(e){if(source===worker)fail(e)}
 }
-let elapsed=0
+const drive=createFaceDriver()
+let elapsed=0,lastDraw=0
 vrm.lookAt.autoUpdate=false
 if(vrm.lookAt.applier)vrm.lookAt.applier.applyYawPitch=()=>{}
 function draw(){
@@ -159,25 +193,29 @@ function draw(){
  }
  if(cam)consume(now)
  elapsed+=dt
- const t=elapsed,sm=1-Math.exp(-dt/(.028+.19*Number($('ease').value)))
- const f=cam&&face&&now-ft<Math.max(510,delay*3.35)?face:null,b=cam&&body&&now-bt<Math.max(580,delay*3.65)?body:null
+ const t=elapsed,ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
+ // A long GPU frame can span the entire dropout grace period.
+ // Present each new result at least once, then expire stale samples.
+ const fresh=(time,age)=>time>lastDraw || now-time<age
+ const f=cam&&face&&fresh(ft,faceAge())?face:null
+ const b=cam&&body&&fresh(bt,bodyAge())?body:null
  if(cam&&hot){
   active($('fd'),!!f);active($('bd'),!!b)
-  msg(f?(b?'跟踪中 · 面部与躯干':'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
+  const waiting=busy&&prevResult&&now-prevResult>faceAge()
+  msg(waiting?'等待下一帧识别结果…':f?(b?'跟踪中 · 面部与躯干':'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
  }
  vrm.humanoid.resetNormalizedPose();vrm.expressionManager.resetValues()
- const value=(k,home=0)=>f?f[k]-(base[k]??home):0
- const lean=mix('lean',b?b.lean-(base.sl||0):f?-value('x',.5)*.68:demo?.038*Math.sin(t*.78):0,sm)
- const sy=mix('sy',b?b.yaw-(base.sy||0):demo?.13*Math.sin(t*.8):0,sm)
- const sp=mix('sp',b?b.pitch-(base.sp??.11):0,sm)
- const yaw=mix('yaw',f?sat(-value('yaw'),-.96,.96):demo?.32*Math.sin(t*1.15):0,sm)
- const pitch=mix('pitch',f?sat(value('pitch',.04),-.49,.54):demo?.063*Math.sin(t*1.61):0,sm)
- const roll=mix('roll',f?sat(-value('roll'),-.6,.6):demo?.075*Math.sin(t*.82):0,sm)
- for(const [n,w] of [['spine',.32],['chest',.38],['upperChest',.3]])bone(n).rotation.set(sp*w,sy*w,lean*w,'YXZ')
- for(const [n,w] of [['neck',.25],['head',.75]])bone(n).rotation.set((pitch-sp*.73)*w,(yaw-sy*.75)*w,(roll-lean*.86)*w,'YXZ')
+ const head=drive(f,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
+ const lean=mix('lean',b?b.lean-(base.sl??0):f?-(f.x-(base.x??.5))*.48:demo?.03*Math.sin(t*Math.PI/3):0,sm)
+ const sy=mix('sy',b?b.yaw-(base.sy??0):demo?.32*head.yaw:0,sm)
+ const sp=mix('sp',b?b.pitch-(base.sp??0):0,sm)
+ const follow=mix('follow',(!f&&b) ? .9 : 0,sm)
+ poseHead(bone,head,lean,sy,sp,follow)
  const wave=demo&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
  for(const [side,s] of [['left',1],['right',-1]]){
-  const a=b&&$('arms').checked?b[side]:null,go=s===1?wave:0
+  // Ignore one or two dropped arm detections before relaxing the hand.
+  const last=arms[side]
+  const a=b&&$('arms').checked&&last&&fresh(last.time,bodyAge())?last.pose:null,go=s===1?wave:0
   const down=mix('down'+side,a?sat(a.swing,-1.3,1.36):1.242-go*.61,sm)
   const forward=mix('fwd'+side,a?a.lift:.04+go*.25,sm)
   const bend=mix('bend'+side,a?a.flex:.141+go*1.769,sm)
@@ -187,24 +225,12 @@ function draw(){
   poseArm(bone,side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t))
   for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
  }
- const beat=demo?Math.pow(Math.max(0,Math.cos((t-1.7)*1.96)),110):0
- const wink=(k)=>sat((value(k,.105)-.05)*1.74)
- const le=mix('leftEye',f?wink('r'):beat,Math.min(1,sm*2.7)),ri=mix('rightEye',f?wink('l'):beat,Math.min(1,sm*2.7))
- expr('blinkLeft',le);expr('blinkRight',ri)
- const gx=mix('gx',f?value('gx'):demo?.4*Math.sin(t*1.81):0,sm),gy=mix('gy',f?value('gy'):demo?.17*Math.sin(t*1.9):0,sm)
- for(const [d,amt] of [['Left',gx],['Right',-gx],['Up',gy],['Down',-gy]])expr('look'+d,sat(amt)*(1-Math.max(le,ri)))
- const jaw=mix('mouth',f?sat((f.jaw-Math.min(.17,base.jaw||.019))*Number($('gain').value)):demo?.54*sat(Math.sin(t*6.8)+.3*Math.sin(t*13))*sat(1.4*Math.cos(t*1.2)):0,Math.min(1,sm*1.84))
- const round=mix('round',f?sat(f.round*1.4):0,sm)
- const smile=mix('smile',f?sat((f.wide-(base.wide||0))*.9):demo?.32+.3*wave:0,sm)
- const wide=mix('wide',f?sat(f.stretch+f.wide*.45):0,sm)*(1-round)
- expr('aa',jaw*(1-round-wide));expr('oh',jaw*round);expr('ou',round*(1-jaw)*.68)
- expr('ee',wide*jaw);expr('ih',wide*(1-jaw)*.42);expr('happy',smile*.78)
- expr('angry',mix('angry',f?sat(value('angry',.15))*.6:0,sm))
- expr('surprised',mix('brow',f?sat(value('brow'))*.5*jaw:0,sm))
- if(cam){$('mm').value=jaw;$('mb').value=Math.max(le,ri);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
+ for(const [name,value] of Object.entries(head.expressions))expr(name,value)
+ if(cam){$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
+ lastDraw=now
  vrm.update(dt)
  controls.update()
- renderer.render(scene,camera)
+ present()
  frameId=requestAnimationFrame(draw)
 }
 framing()

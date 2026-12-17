@@ -126,6 +126,15 @@ def add_supports(rig):
             c.name = 'Joint support'
 
 
+def suit_indices(body):
+    faces = body['f'][~body['sole']]
+    ids, order = np.unique(faces, return_inverse=True)
+    uv = body['uv'][~body['sole']].reshape(-1,2)
+    # Mirror grain.unwrap's UV seam split, including copies at islands.
+    keys = np.unique(np.c_[order.ravel(), uv.round(7)],axis=0)
+    return ids[keys[:,0].astype(int)]
+
+
 def write_vrm(path, joints, weights):
     raw = path.with_suffix('.base').read_bytes()
     size = struct.unpack_from('<I', raw, 12)[0]
@@ -144,12 +153,7 @@ def write_vrm(path, joints, weights):
     skin_j = array(attrs['JOINTS_0'], 'u1', 4)
     skin_w = array(attrs['WEIGHTS_0'], '<f4', 4)
     body = np.load('body.npz')
-    faces = body['f'][~body['sole']]
-    ids, order = np.unique(faces, return_inverse=True)
-    uv = body['uv'][~body['sole']].reshape(-1,2)
-    # Mirror grain.unwrap's UV seam split, including copies at islands.
-    keys = np.unique(np.c_[order.ravel(), uv.round(7)],axis=0)
-    vid = ids[keys[:,0].astype(int)]
+    vid = suit_indices(body)
     assert len(vid)==len(skin_j)
     mask = weights[vid].sum(1) > 0
     modern = 'VRMC_vrm' in d['extensions']

@@ -55,7 +55,7 @@ def build(ver):
  targets={};anno=[];anno1=[]
  for mi,(name,v,f,n,mat,uv,j,w,keys) in enumerate(parts):
   node=len(D['nodes']);D['nodes'].append({'name':name,'mesh':mi,'skin':0});D['scenes'][0]['nodes'].append(node)
-  ann='thirdPersonOnly' if name in ['Eyes','Hood','Mouth','ZipTop'] or mat in ('Enamel','Oral') else 'both'
+  ann='thirdPersonOnly' if name in ['Eyes','Eyelids','Hood','Mouth','ZipTop'] or mat in ('Enamel','Oral') else 'both'
   anno1.append({'node':node,'type':ann})
   anno.append({'mesh':mi,'firstPersonFlag':ann[0].upper()+ann[1:]})
   if name=='Suit':
@@ -85,9 +85,10 @@ def build(ver):
   'aa':{'open':1},'ih':{'open':.26,'wide':1},'ou':{'open':.46,'round':1},
   'ee':{'open':.53,'wide':.85},'oh':{'open':.86,'round':.78},
   'blink':{'blinkLeft':1,'blinkRight':1},'blinkLeft':{'blinkLeft':1},'blinkRight':{'blinkRight':1},
-  'happy':{'joy':1,'browsUp':.32,'wide':.4},'angry':{'frown':1},'sad':{'frown':.5,'browsUp':.64},
-  'relaxed':{'joy':.55,'blinkLeft':.29,'blinkRight':.29},'surprised':{'open':.77,'browsUp':1}}
- mp={'lookLeft':'lookleft','lookRight':'lookright','lookUp':'lookup','lookDown':'lookdown','aa':'a','ih':'i','ou':'u','ee':'e','oh':'o','happy':'joy','relaxed':'fun','sad':'sorrow','blinkLeft':'blink_l','blinkRight':'blink_r','surprised':'unknown'}
+  'happy':{'joy':1,'browsUp':.24,'wide':.24},'angry':{'frown':1},'sad':{'frown':.5,'browsUp':.64},
+  'relaxed':{'joy':.55,'blinkLeft':.29,'blinkRight':.29},'surprised':{'browsUp':1},
+  'pucker':{'round':1}}
+ mp={'lookLeft':'lookleft','lookRight':'lookright','lookUp':'lookup','lookDown':'lookdown','aa':'a','ih':'i','ou':'u','ee':'e','oh':'o','happy':'joy','relaxed':'fun','sad':'sorrow','blinkLeft':'blink_l','blinkRight':'blink_r','surprised':'unknown','pucker':'unknown'}
  groups=[];preset={}
  for k,values in expressions.items():
   old=[];new=[]
@@ -96,7 +97,7 @@ def build(ver):
     old.append({'mesh':m,'index':ii,'weight':a*100})
     new.append({'node':node,'index':ii,'weight':a})
   kind=mp.get(k,k)
-  groups.append({'presetName':kind,'name':('surprised' if kind=='unknown' else kind),'binds':old,'materialValues':[],'isBinary':False})
+  groups.append({'presetName':kind,'name':(k if kind=='unknown' else kind),'binds':old,'materialValues':[],'isBinary':False})
   preset[k]={'morphTargetBinds':new,'isBinary':False}
  metaTitle='S16 Husky • Live'
  if ver==0:
@@ -111,7 +112,8 @@ def build(ver):
   D['extensions']={'VRM':vr}
  if ver==1:
   meta={'name':metaTitle,'version':'1.0','authors':['longern'],'licenseUrl':'https://vrm.dev/licenses/1.0/','avatarPermission':'onlyAuthor','commercialUsage':'personalProfit','allowRedistribution':False,'modification':'allowModification'}
-  vr={'specVersion':'1.0','meta':meta,'humanoid':{'humanBones':humanoid},'firstPerson':{'meshAnnotations':anno1},'expressions':{'preset':preset}}
+  custom={'pucker':preset.pop('pucker')}
+  vr={'specVersion':'1.0','meta':meta,'humanoid':{'humanBones':humanoid},'firstPerson':{'meshAnnotations':anno1},'expressions':{'preset':preset,'custom':custom}}
   vr['lookAt']={'type':'expression','offsetFromHeadBone':[0,.085,.095],**{'rangeMap'+z:{'inputMaxValue':40,'outputScale':1} for z in ('HorizontalInner','HorizontalOuter','VerticalDown','VerticalUp')}}
   joints=[{'node':names.index('Tail%02d'%i),'hitRadius':.015,'stiffness':1.65,'gravityPower':.025,'gravityDir':[0,-1,0],'dragForce':.49} for i in range(7)]
   D['extensions']={'VRMC_vrm':vr,'VRMC_springBone':{'specVersion':'1.0','springs':[{'name':'Sickle','joints':joints}]}}

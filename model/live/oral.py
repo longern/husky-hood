@@ -159,7 +159,9 @@ def lining(mesh,v,outer,keys):
  xyz=np.vstack(lines)
  faces=surface(n,m)
  uv=np.c_[np.concatenate(strength),np.full(n*m,.1)]
- mesh('Mouth',xyz,faces,'Oral',uv,keys={k:np.vstack(w) for k,w in offsets.items()})
+ # Discard zero-displacement eye and brow keys after sampling the rim.
+ deformations={k:np.vstack(w) for k,w in offsets.items()}
+ mesh('Mouth',xyz,faces,'Oral',uv,keys={k:d for k,d in deformations.items() if d.any()})
 
 def mouth_parts(mesh):
  # A tiny colour ramp gives the palate, gingiva, tongue and enamel
@@ -169,11 +171,11 @@ def mouth_parts(mesh):
  shades=np.linspace(.06,1,128)
  tex=pal[:,None,:]*shades[None,:,None]
  Path('Oral.png').write_bytes(png(linear(np.repeat(tex,16,axis=0))))
- def emit(name,v,f,tone,band,lower=False,extra=None):
+ def emit(name,v,f,tone,band,lower=False,extra=None,shapes=None):
   uv=np.c_[np.clip(tone,0,1),np.full(len(v),band)]
   delta=rotate_jaw(v) if lower else 0*v
   if extra is not None:delta+=extra
-  mesh(name,v,f,'Enamel' if band==.7 else 'Oral',uv,keys={'open':delta} if lower else None)
+  mesh(name,v,f,'Enamel' if band==.7 else 'Oral',uv,keys={'open':delta,**(shapes or {})} if lower else None)
  # Each tooth is a distinct rounded crown. The canines taper toward a
  # swept tip and overlap the shorter lower teeth in depth when shut.
  for lower in (False,True):
@@ -226,4 +228,9 @@ def mouth_parts(mesh):
  lift=smooth(z,99,137)
  extra=np.c_[0*x,1.95*lift,3.2*lift]
  tone=(.23+.65*smooth(z,105,137))*(.55+.45*smooth(h,-.37,.59))*(1-.17*groove)
- emit('Tongue',v,tongue.faces,tone,.5,True,extra)
+ # Tongue body raises for a front vowel and draws back for a rounded
+ # one. Keep the mobile tip behind the mandibular incisors.
+ arch=np.exp(-((z-118)/11)**2)*smooth(h,-.95,.48)
+ shapes={'wide':np.c_[0*x,2.45*arch,-.55*lift],
+         'round':np.c_[-.07*x*lift,1.35*arch,-2.1*lift]}
+ emit('Tongue',v,tongue.faces,tone,.5,True,extra,shapes)

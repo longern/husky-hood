@@ -1,6 +1,6 @@
 from geom import *
 from hm_fit import fingers,thumb
-import oral, collar
+import oral, collar, eyelids
 from collections import OrderedDict
 from scipy.spatial.transform import Rotation
 from scipy.ndimage import gaussian_filter1d
@@ -81,8 +81,16 @@ def weight(v,part):
  if part=='Tail':
   t=np.linspace(0,6,len(v)//24).repeat(24)
   for i in range(7):add('Tail%02d'%i,np.maximum(0,1-abs(t-i)))
- elif part in ['Hood','ZipTop','Eyes','Mouth']:
-  chain(['neck','head'],y,1,[(H+48,H+118)])
+ elif part in ['Eyes','Mouth']:
+  add('head',1.)
+ elif part in ['Hood','ZipTop']:
+  # The collar and zipper share the same neck ramp as the suit. Shift
+  # the transition down in front of the throat, well behind the jaw.
+  skull=smooth(y,H+18,H+138)
+  jaw=smooth(z,42,98)*smooth(y,H+22,H+60)
+  follow=lerp(skull,1.,jaw)
+  add('head',follow)
+  add('neck',1-follow)
  else:
   arm=smooth(u,125,245)*smooth(y,1245,1350)
   leg=smooth(y+80*smooth(u,78,0),971,761)
@@ -127,7 +135,7 @@ def weight(v,part):
      k=smooth(u[ii],xx[i+1]-9,xx[i+1]+9) if i<2 else 0.
      W[ii,names.index(key)]=alpha*(1-k)
      alpha=alpha*k
-  chain(['hips','spine','chest','upperChest','neck','head'],y,(1-arm-leg).clip(0,1),[(953,1115),(1084,1245),(1210,1350),(1420,1518),(H+48,H+118)])
+  chain(['hips','spine','chest','upperChest','neck','head'],y,(1-arm-leg).clip(0,1),[(953,1115),(1084,1245),(1210,1350),(1420,1502),(H+18,H+138)])
  J=np.argsort(-W,axis=1)[:,:4];A=np.take_along_axis(W,J,axis=1)
  assert A.sum(1).min()>.9
  A[A<1e-6]=0
@@ -280,6 +288,10 @@ def zipper():
    z=LinearNDInterpolator(sub[:,:2],sub[:,2])(np.zeros(len(y)),y)
    z=np.interp(y,y[np.isfinite(z)],z[np.isfinite(z)])
   z=gaussian_filter1d(z.astype(float),1.)-.8
+  if not top:
+   # The suit dives inside the hood at the nape. Continue its zipper
+   # along the outside radius up to the start of the hood zipper.
+   z=lerp(z,-88.15-.07*(y-1538),smooth(y,1512,1538))
   def put(p,g):F.append(g+sum(len(o) for o in V));V.append(p)
   for dx,r in [(-6.2,1.9),(6.2,1.9),(0,3.25)]:
    put(*tube(np.c_[np.full(len(y),dx),y,z],r,6))
@@ -309,19 +321,22 @@ def expression(v,eye=False):
   return np.column_stack(np.broadcast_arrays(a,b,c))
  d={}
  for s,side in sides:
-  a=smooth(abs(dy),32,11)*smooth(abs(u-32),30,15)*smooth(z,73,88)*(s*x>0)
-  if eye:a=np.where(s*x>0,1.,0.)
-  # Let the lids meet just below the horizontal midline. Leave a fine
-  # crease, with the iris tucked behind it even during a sideways glance.
-  arc=2.35*smooth(abs(u-32),16,1)
-  d['blink'+side.title()]=sl(0,-((.04 if eye else .945)*dy+arc)*a,(-3.6 if eye else .16)*a)
+  if eye:
+   d['blink'+side.title()]=sl(0,0,-1.35*(s*x>0))
+  else:
+   # Draw the socket down around the insert as the upper lid rolls over it.
+   # The separate panels carry the actual closure and anchor the corners.
+   top,low,seam=eyelids.closure(u)
+   a=smooth(abs(dy),35,10)*smooth(z,69,88)*(s*x>0)
+   travel=lerp((seam-low)*.68,(seam-top)*.88,smooth(dy,-3,3))*a
+   d['blink'+side.title()]=sl(0,travel,.31*travel)
  if eye:
-  # Move the painted iris behind the stationary eye aperture.
-  center=smooth(abs(u-32.55),16.9,7.1)*smooth(abs(dy),13,5.2)
-  for label,dx,dy0 in [('Left',3.4,0),('Right',-3.4,0),('Up',0,2.15),('Down',0,-2.15)]:
-   d['look'+label]=sl(dx*center,dy0*center,eye_surface(abs(x+dx*center),y+dy0*center)-eye_surface(u,y))
+  center=smooth(abs(u-32.55),17.95,7.45)*smooth(abs(dy),13.5,6.25)
+  for label,dx,dy0 in [('Left',4.75,0),('Right',-4.75,0),('Up',0,3.15),('Down',0,-3.15)]:
+   tx,ty=dx*center,dy0*center
+   d['look'+label]=sl(tx,ty,eye_surface(abs(x+tx),y+ty)-eye_surface(u,y))
   return d
- brow=np.exp(-((y-194)/15)**2-((u-33)/19)**2)*smooth(z,60,90)
+ brow=np.exp(-((y-194)/15)**2-((u-33)/19)**2)*smooth(z,60,90)*smooth(dy,7,17)
  corner=np.exp(-((y-90)/12)**2-((z-100)/17)**2)*smooth(u,18,34)
  d['joy']=sl(x*.035*corner,6.3*corner+1.6*brow,1.3*corner)
  d['browsUp']=sl(0,6*brow,1.8*brow)
@@ -355,13 +370,14 @@ def face():
   u=col.ravel()/(n-1);t=row.ravel()/(m-1)
   x=32.55+36*(u-.5)
   y=176+.14*(x-32)+27*(.5-t)
-  z=eye_surface(x,y)
+  z=eye_surface(x,y)-.48
   return np.c_[x*s,y,z],np.c_[u*.5+(s>0)*.5,t]
  eye=[patch(41,25,s) for s in [-1,1]]
  a=np.arange(41*24);a=a[(a%41)!=40]
  f=np.r_[np.c_[a,a+41,a+1],np.c_[a+1,a+41,a+42]]
  v=np.vstack([p for p,t in eye])
  mesh('Eyes',v+[0,H,0],np.r_[f[:,::-1],f+1025],'Eyes',np.vstack([t for p,t in eye]),keys=expression(v,True))
+ eyelids.build(mesh,eye_surface,H,sides)
  colors=[]
  for s in [-1,1]:
   pts=patch(384,240,1)[0]
@@ -373,7 +389,7 @@ def materials():
  u=np.arange(257)/64
  pal=np.array([np.interp(np.where(u<2,u,2+smooth(u,2.29,2.71)),np.arange(5),c) for c in gradient.T]).T
  Path('Paint.png').write_bytes(png(linear(np.tile(pal,(64,1,1))*np.linspace(.085,1.,64)[:,None,None])))
- return {'Hood':('Hood-Live.png',.43,[1]*3),'Eyes':('Iris.png',.31,[1]*3),'Oral':('Oral.png',.62,[1,1,1]),'Enamel':('Oral.png',.43,[1,1,1]),'Bicolor':('Paint.png',.398,[1]*3),'Ink':(None,.46,[.028,.024,.022]),'Metal':(None,.51,[.052,.050,.055])}
+ return {'Lids':('Lids.png',.48,[1]*3),'Hood':('Hood-Live.png',.43,[1]*3),'Eyes':('Iris.png',.31,[1]*3),'Oral':('Oral.png',.62,[1,1,1]),'Enamel':('Oral.png',.43,[1,1,1]),'Bicolor':('Paint.png',.398,[1]*3),'Ink':(None,.46,[.028,.024,.022]),'Metal':(None,.51,[.052,.050,.055])}
 def makeall():
  parts.clear();body();pads();tail();zipper();face()
  return materials()

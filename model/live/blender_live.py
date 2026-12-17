@@ -2,6 +2,7 @@ import bpy
 import numpy as np
 from pathlib import Path
 import sys
+import os
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import rig_fit
 p=Path.cwd()
@@ -50,6 +51,9 @@ arm=suit.modifiers.new('Live • 69 bones','ARMATURE')
 arm.object=rig
 # Match linear blend skinning in the VRM viewer.
 arm.use_deform_preserve_volume=False
+if os.environ.get("S16_FIT"):
+    import fit_layer
+    fit_layer.apply(os.environ["S16_FIT"])
 suit['edit']='Edit / Sculpt the cage. FIT groups select local regions. Rig weights are separate.'
 for mat in bpy.data.materials:
     if not mat.use_nodes:continue

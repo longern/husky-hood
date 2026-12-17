@@ -9,7 +9,7 @@
 | 操作 | 新加载的资源 |
 | --- | --- |
 | 浏览 S16 头套 | 无动捕资源 |
-| 点「动捕」 | `docs/mocap.js` 及 `live/S16-Live-1.0.vrm`，约 12.0 MB |
+| 点「动捕」 | `docs/mocap.js` 及 `live/S16-Live-1.0.vrm`，约 13.4 MB |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 11.3 MB，含识别代码、WebAssembly、人脸和姿态模型 |
 
 `motion-panel.js` 负责切换模式和取消加载。`inline.js` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放 WebGL 资源。
@@ -26,6 +26,14 @@ npm start
 访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，可在另一终端运行 `node --test tests/motion.mjs` 验证延迟加载、失败重试和摄像头关闭。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
 `pack.py` 生成可离线打开的 `live/index.html` 和首页按需加载的 `docs/Live-Tracking.bin`。离线页内嵌完整资源，首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 文件。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+
+## 动作和表情
+
+`track.js` 按图像宽高比换算特征点，在眼角连线和它的垂线上测量视线。镜头位置改变后，应重新正视镜头，睁眼、轻闭嘴、放松双肩，再点「校准」。丢失面部时表情逐渐回到中性，头部随仍可见的肩膀转动。
+
+`face-motion.mjs` 分开处理视线、眼睑、眉毛、下颌和口型。五个元音按导出模型的实际开口幅度混合，`pucker` 允许闭口收唇。头部先扣除躯干旋转，再由颈部和头骨共同完成剩余转角。时间滤波、丢帧处理和校准由网页执行，外部 VRM 播放器使用自己的驱动逻辑。
+
+在仓库根目录执行 `node tests/live-face.mjs` 测试眨眼时序、口型混合、相机宽高比和姿态合成。用 `node tests/live-rig.mjs` 检查两份 VRM 的眼睑行程、头骨权重、表情绑定和四肢辅助骨。
 
 ## 角色重建
 
@@ -50,7 +58,9 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 `collar.py` 使头套切口和连体服衣领共用一组截面。`grain.py` 生成独立的纹理坐标和微纹理法线贴图，衣服的第二套 UV 来自 Blender 的分岛展开。头套的适配比例、颈部修形与开口只在动捕导出中生效。
 
-`oral.py` 沿嘴缝分割内外层。下颌绕铰点旋转，唇缘以边长约束在构建时计算拉伸，再导出为形态键。下牙和舌头随开口一起运动。该方法是实时动画近似，不用于预测实际乳胶受力或检测佩戴间隙。
+`eyelids.py` 按眼孔截面生成上下眼睑。眼睛中央约 83% 的闭合行程来自上眼睑。Blender 中要同时调整 `Hood`、`Eyelids` 和 `Eyes` 上对应的 `blinkLeft` 或 `blinkRight` 形态键，VRM 预设已将三处绑定在一起。
+
+`oral.py` 沿嘴缝分割内外层。下颌绕铰点旋转，唇缘以边长约束在构建时计算拉伸，再导出为形态键。下牙和舌头随开口一起运动，舌面另有 `wide` 和 `round` 两个形态键。该方法是实时动画近似，不用于预测实际乳胶受力或检测佩戴间隙。
 
 ## 直接修改身体
 
@@ -68,3 +78,30 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 - [three.js](https://github.com/mrdoob/three) 使用 [MIT 许可](../../THREE-LICENSE.txt)。
 - [@pixiv/three-vrm 3.6.1](https://github.com/pixiv/three-vrm) 的模块保存在 `vendor/`，使用 [MIT 许可](vendor/THREE-VRM-LICENSE.txt)。
 - [MediaPipe Tasks Vision 0.10.20](https://github.com/google-ai-edge/mediapipe) 使用 [Apache 2.0 许可](vendor/APACHE-2.0.txt)。[Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) 和 [Pose Landmarker Lite](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) 使用 Google 发布的 float16 模型。下载地址和校验值记录在 `pack.py` 中。
+
+## 可选的局部微调层
+
+适合小幅修圆脸颊、耳尖和手臂外轮廓。用 Blender 的相对形态键 `S16 Fit` 记录偏移。它与眨眼、开口等形态键叠加，保留原先的骨骼和权重。无需发布另一套模型。
+
+在仓库根目录用以下命令从直播角色生成工作副本，文件名应当尚未使用。复制工作副本到其他电脑也能编辑。
+
+```sh
+blender -b live/S16-Live.blend --python-exit-code 1 -P model/live/fit_layer.py -- prepare S16-Fit.blend
+```
+
+打开 `S16-Fit.blend`，在 `Hood` 或 `Suit` 的物体数据属性中选中 `S16 Fit`，数值设为 1。在编辑模式用比例编辑移动顶点，或用雕刻模式微调，关闭动态拓扑。把数值在 0 和 1 之间切换就能比较修改前后。保存文件前回到物体模式。增量文件记录形态键的完整偏移，不记录滑块数值、其他形态键、物体变换或权重修改。
+
+```sh
+blender -b S16-Fit.blend --python-exit-code 1 -P model/live/fit_layer.py -- save S16-Fit.npz
+```
+
+将 `S16-Fit.npz` 和模型的源版本号一并保管。按上面的角色重建流程生成原版 GLB 和两份 `.base` 后，在同一构建目录里执行最后一步。需要保留原版时请用另一个构建目录。
+
+```sh
+cd build/live
+S16_FIT=../../S16-Fit.npz blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_live.py
+```
+
+两份 VRM 会把微调合入静止形状，Blender 工程保留可继续编辑的 `S16 Fit`。不设置 `S16_FIT` 即按原造型重建。网格连接、顶点顺序或基础坐标不匹配时，脚本拒绝套用增量。制作实物的头套和中间 GLB 保持原样。
+
+眼球、眼睑、口腔、牙齿、掌垫和拉链是独立网格。移动它们周围的轮廓时，需要单独核对贴合和穿插。修改眼孔、嘴缝、关节位置、肢体长度或拓扑时，应在源模型里同步调整相关部件及绑定。交付前至少检查闭眼、转头低头、大幅张嘴和屈肘。

@@ -43,9 +43,13 @@ def validate_vrm(path, version):
         raise ValueError(f"Unexpected humanoid rig in {path}")
     faces = (vrm["blendShapeMaster"]["blendShapeGroups"] if version == 0
              else vrm["expressions"]["preset"])
-    if len(faces) != 17:
+    custom = ([x['name'] for x in faces] if version == 0 else vrm["expressions"]["custom"])
+    if len(faces) != (18 if version == 0 else 17) or 'pucker' not in custom:
         raise ValueError(f"Unexpected expressions in {path}")
     meshes = {m["name"]: m for m in doc["meshes"]}
+    for name in ("Hood", "Eyes", "Eyelids"):
+        if not {"blinkLeft", "blinkRight"}.issubset(meshes[name]["extras"]["targetNames"]):
+            raise ValueError(f"Missing eyelid movement on {name} in {path}")
     for name in ("Hood", "Mouth", "Lower teeth", "Lower gums", "Tongue"):
         if "open" not in meshes[name]["extras"]["targetNames"]:
             raise ValueError(f"Missing jaw movement on {name} in {path}")
