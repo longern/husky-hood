@@ -95,7 +95,6 @@ export async function loadEyes(loader, preferred, redraw) {
     }
   }
   document.querySelector('#printError').hidden = !!apply
-  const chosen = apply ? preferred : 'original'
-  select(buttons.find(b => b.dataset.gaze === chosen) || buttons.find(b => b.dataset.gaze === 'balanced'))
+  select(buttons.find(b => !b.disabled && b.dataset.gaze === preferred) || buttons.find(b => b.dataset.gaze === 'original'))
   return part
 }
