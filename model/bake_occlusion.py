@@ -33,7 +33,7 @@ def mesh(file):
 
 
 def bake():
-    hood, _, faces = mesh("Husky-S11.glb")
+    hood, _, faces = mesh("Husky-S12.glb")
     tree = BVHTree.FromPolygons(hood.tolist(), faces.tolist(), all_triangles=True)
     head, normals, triangles = mesh("AM-056-tinted.glb")
     blocked, total = np.zeros((2, len(head)))

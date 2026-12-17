@@ -7,13 +7,13 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>Headform · S11 哈士奇乳胶头套</title>
+<title>Headform · S12 哈士奇乳胶头套</title>
 <link rel="stylesheet" href="viewer.css?v=0fab40bf76c2">
 <link id="headModel" rel="preload" as="fetch" href="AM-056-tinted.glb?v=c37a7e7530e1" crossorigin>
-<link rel="preload" as="fetch" href="Husky-S11.glb?v=9f9c4caa56ed" crossorigin>
+<link rel="preload" as="fetch" href="Husky-S12.glb?v=53d3f6c8f311" crossorigin>
 </head>
 <body>
-<main aria-label="S11 三维预览">
+<main aria-label="S12 三维预览">
   <canvas></canvas>
   <div id="frame"></div>
   <div id="wait" role="status">正在加载头模和头套…</div>
@@ -33,29 +33,29 @@
       下载<span data-icon="chevron"></span>
     </button>
     <section class="panel glass" id="downloads" aria-label="下载资源" hidden>
-      <h2>S11 头套</h2>
-      <a id="saveMask" data-icon="cube" href="Husky-S11.glb?v=9f9c4caa56ed" download="Husky-S11.glb">
-        <span>头套模型<small>GLB · <span data-size="Husky-S11.glb">32.4 MB</span></small></span>
+      <h2>S12 头套</h2>
+      <a id="saveMask" data-icon="cube" href="Husky-S12.glb?v=53d3f6c8f311" download="Husky-S12.glb">
+        <span>头套模型<small>GLB · <span data-size="Husky-S12.glb">32.4 MB</span></small></span>
       </a>
-      <a id="blend" data-icon="mesh" href="Husky-S11.blend?v=28947f186066" download="Husky-S11.blend">
-        <span>Blender 工程<small>BLEND · <span data-size="Husky-S11.blend">91.3 MB</span></small></span>
+      <a id="blend" data-icon="mesh" href="Husky-S12.blend?v=cee2ea08a18d" download="Husky-S12.blend">
+        <span>Blender 工程<small>BLEND · <span data-size="Husky-S12.blend">101.7 MB</span></small></span>
       </a>
-      <a id="guide" data-icon="paint" href="Paint-Guide-S11.pdf?v=7de38fb3e91b" download="Paint-Guide-S11.pdf">
-        <span>上色参考<small>PDF · <span data-size="Paint-Guide-S11.pdf">1.0 MB</span></small></span>
+      <a id="guide" data-icon="paint" href="Paint-Guide-S12.pdf?v=c5eed23ff2e4" download="Paint-Guide-S12.pdf">
+        <span>上色参考<small>PDF · <span data-size="Paint-Guide-S12.pdf">1.0 MB</span></small></span>
       </a>
-      <h2>眼网与软框 · 方案 B</h2>
-      <a id="eyeMeshFile" data-icon="eye" href="Husky-EyeMesh.glb?v=fb619597fce6" download="Husky-EyeMesh.glb">
-        <span>眼网与软框模型<small>GLB · <span data-size="Husky-EyeMesh.glb">6.6 MB</span></small></span>
+      <h2>S12 眼网与软框</h2>
+      <a id="eyeMeshFile" data-icon="eye" href="Husky-EyeMesh-S12.glb?v=db5301f47e35" download="Husky-EyeMesh-S12.glb">
+        <span>眼网与软框模型<small>GLB · <span data-size="Husky-EyeMesh-S12.glb">8.7 MB</span></small></span>
       </a>
-      <a id="pattern" data-icon="paper" href="S10-EyeMesh-B-Pattern.pdf?v=b6aed2eaf7a7" download="S10-EyeMesh-B-Pattern.pdf">
-        <span>眼网纸样（1∶1）<small>PDF · <span data-size="S10-EyeMesh-B-Pattern.pdf">3.1 MB</span></small></span>
+      <a id="pattern" data-icon="paper" href="S12-EyeMesh-Pattern.pdf?v=64c2241aa8f8" download="S12-EyeMesh-Pattern.pdf">
+        <span>眼网纸样（1∶1）<small>PDF · <span data-size="S12-EyeMesh-Pattern.pdf">3.5 MB</span></small></span>
       </a>
     </section>
   </div>
 </header>
 
 <article>
-  <h1>哈士奇乳胶头套 <span>S11</span></h1>
+  <h1>哈士奇乳胶头套 <span>S12</span></h1>
   <p><i class="palette" aria-hidden="true"></i>三色涂装<span>·</span>镂空眼孔<span>·</span>头围 56 cm</p>
 </article>
 
@@ -84,7 +84,7 @@
       <section class="glass panel" id="display" aria-label="显示" hidden>
         <h2>显示</h2>
         <button class="row active" id="mask" data-icon="hood">显示头套</button>
-        <button class="row active" id="head" data-icon="head" data-shadow="Hood-shadow.bin?v=fb0ae94bcc05">显示头模</button>
+        <button class="row active" id="head" data-icon="head" data-shadow="Hood-shadow.bin?v=e8215639ddf1">显示头模</button>
         <button class="row" id="noEars" data-icon="ears" data-dome="Dome-S10.bin?v=042a18e3f7fe" aria-pressed="false" aria-describedby="earNotice" disabled>隐藏狗耳</button>
         <p id="earNotice" role="status" hidden></p>
         <button class="row" id="mesh" data-icon="mesh">网格线框</button>
@@ -112,7 +112,7 @@
         <button class="row active" id="zipper" data-icon="zipper" data-back="Back-S10.bin?v=5437c0520a07" aria-pressed="true" aria-describedby="zipNotice" disabled>后中拉链</button>
         <p id="zipNotice" role="status" hidden></p>
         <button class="row" id="eyeMesh" data-icon="insert" aria-pressed="false" aria-controls="eyeMeshInfo" disabled>异色瞳眼网</button>
-        <p id="eyeMeshInfo" hidden>暖白软框 · 佩戴者左蓝、右橙棕</p>
+        <p id="eyeMeshInfo" hidden>加高眼形 · 暖白软框 · 佩戴者左蓝、右橙棕</p>
         <p id="eyeMeshError" role="status" hidden>眼网加载失败，请重试</p>
         <button class="row" id="eyePaint" data-icon="paint" aria-pressed="false">头模眼周彩绘</button>
       </section>
@@ -123,7 +123,7 @@
   </nav>
   <div class="zoom glass" role="group" aria-label="视图缩放" inert></div>
 </footer>
-<script type="module" src="app.js?v=d2d64f884062"></script>
+<script type="module" src="app.js?v=7ba0f25be06b"></script>
 </body>
 </html>
 <!--

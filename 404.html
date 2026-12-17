@@ -9,6 +9,7 @@ a{color:#275ef4}
 </style>
 <h1>页面已移动或不存在</h1>
 <p><a href="/">打开哈士奇头套 3D 查看器</a></p>
+<p><a href="https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9/docs">S11 存档</a>保留了头套、眼网、纸样和上色参考。</p>
 <p><a href="https://github.com/longern/husky-hood/tree/002180284e925b6cd578ddc560d203325266cea2/docs">S10 存档</a>保留了原版头套、Blender 工程和上色参考。</p>
 <p><a href="https://github.com/longern/husky-hood/tree/729ea67079649e458dae01a60ce25014c3a2e8f5/docs">S、S4 至 S8 存档</a>内保留了对应的模型、Blender 工程和上色参考。</p>
 <p>可从 <a href="https://github.com/longern/husky-hood/tree/bfa95c298c30c015e594fad4b1267defe0a69728/docs">GitHub 旧版存档</a> 取回早期模型、Blender 工程和上色参考。</p>
@@ -32,6 +33,11 @@ for (const version of ['', '-K', '-K-T', '-K-60', '-K-61', '-K-61.1', '-K-61.4',
 }
 if (retired.has(location.pathname)) {
   location.replace('https://raw.githubusercontent.com/longern/husky-hood/bfa95c298c30c015e594fad4b1267defe0a69728' + location.pathname)
+}
+
+const s11 = ['Husky-S11.glb', 'Husky-S11.blend', 'Paint-Guide-S11.pdf', 'Husky-EyeMesh.glb', 'S10-EyeMesh-B-Pattern.pdf']
+if (s11.some(name => location.pathname === '/docs/' + name)) {
+  location.replace('https://raw.githubusercontent.com/longern/husky-hood/93754638d477c809f2f2cc627e62e222cc2cfcc9' + location.pathname)
 }
 
 if (['/docs/Husky-S10.glb', '/docs/Husky-S10.blend', '/docs/Paint-Guide-S10.pdf'].includes(location.pathname)) {

@@ -8,7 +8,9 @@ from PIL import Image
 from skimage.measure import marching_cubes
 
 def source(file='Husky-S11',k=0):
- b=(Path(__file__).resolve().parents[2] / 'docs'/(file+'.glb')).read_bytes()
+ root=Path(__file__).resolve().parents[2]
+ folder=root/'build'/'live' if file=='Husky-S11' else root/'docs'
+ b=(folder/(file+'.glb')).read_bytes()
  l=struct.unpack_from('<I',b,12)[0]
  d=json.loads(b[20:20+l]); m=d['meshes'][k]['primitives'][0]
  def get(i):

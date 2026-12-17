@@ -1,6 +1,6 @@
 # S11 直播角色
 
-仓库根目录的 `live/` 是静态发布目录。网页使用带异色瞳和连体服的 VRM 1.0 角色，另附 VRM 0.x、可编辑 Blender 工程和三视图。原始 S11 头套保存在 `docs/`。
+仓库根目录的 `live/` 是静态发布目录。网页使用带异色瞳和连体服的 VRM 1.0 角色，另附 VRM 0.x、可编辑 Blender 工程和三视图。角色仍使用[存档中的 S11 头套](https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9/docs)。
 
 ## 网页
 
@@ -18,11 +18,12 @@ python -m http.server 3000
 
 ## 角色重建
 
-需要 Python 3.12、Blender 4.3 和仓库中的 S11 头套。下列命令在独立构建目录内生成模型。先检查姿势、眨眼、嘴部形变和颈部接缝，确认后再将两份 VRM 和 Blender 工程放进 `live/`，重新打包页面。
+需要 Python 3.12、Blender 4.3 和存档中的 S11 头套。下列命令在独立构建目录内生成模型。先检查姿势、眨眼、嘴部形变和颈部接缝，确认后再将两份 VRM 和 Blender 工程放进 `live/`，重新打包页面。
 
 ```sh
 python -m pip install -r model/requirements.txt xatlas==0.0.11
 mkdir -p build/live
+git show 93754638d477c809f2f2cc627e62e222cc2cfcc9:docs/Husky-S11.glb > build/live/Husky-S11.glb
 cd build/live
 python ../../model/live/body.py
 python ../../model/live/bake.py

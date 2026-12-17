@@ -28,7 +28,8 @@ def blend(a,b,t):
 def spot(x,y,w,h):
     return np.exp(-((x/w)**2+(y/h)**2))
 
-def print_eye(positions, side):
+def print_eye(positions, side, *, height_scale=1.0, iris_radius=7.13):
+    # Default proportions are still used by the S11 live avatar.
     # +X is the wearer's left. Keep both reflections on the same side of the iris.
     x,y,_=positions.T
     u=x-32.55
@@ -39,7 +40,7 @@ def print_eye(positions, side):
     t=np.arctan2(v,xx)
     # Tilted almond with a pointed medial canthus and a charcoal waterline.
     a=(u+.30)/9.1
-    b=v-.185*u+.58
+    b=(v-.185*u+.58)/height_scale
     height=np.where(b>=0,5.88,5.94)
     margin=5.62*(np.abs(a)**1.79+(np.abs(b)/height)**1.74-1)
     taper=soft(a,-.25,-1.08)
@@ -54,7 +55,7 @@ def print_eye(positions, side):
     edge=blend(edge,[.006,.004,.006],soft(contour,.5,-.8))
     # A broad iris with a narrow limbal ring and a round pupil. Vary the
     # radial pattern between the two eyes while preserving a common gaze.
-    rn=r/7.13
+    rn=r/iris_radius
     phase=t+.014*np.sin(26*t+4*rn)+.024*np.sin(9*t-6*rn)
     spokes=.11*np.sin(56*phase+3*rn)+.11*np.cos(93*phase-3*rn)+.09*np.sin(172*phase+6*rn)+.058*np.cos(34*phase+5*rn)+.052*rng.standard_normal(len(r))
     fringe=.072*np.sin(53*phase)+.048*np.cos(90*phase)+.05*np.cos(17*phase)
@@ -66,7 +67,7 @@ def print_eye(positions, side):
     iris*=tone[:,None]
     iris=blend(iris,ring,soft(rn+.11*fringe,.821,.98))
     iris=blend(iris,[.009,.006,.007],soft(rn,.965,1.053))
-    iris=blend(iris,[.002,.002,.004],soft(r,.458*7.13,.396*7.13))
+    iris=blend(iris,[.002,.002,.004],soft(r,.458*iris_radius,.396*iris_radius))
     # Printed softbox highlights and soft reflected light over the cornea.
     iris+=spot(xx+1.3,v-2.35,5.9,2.6)[:,None]*[.055,.065,.088]
     iris+=spot(xx-2.8,v+3.35,1.65,.55)[:,None]*[.043,.048,.061]
@@ -89,8 +90,8 @@ def recolour(path):
         return np.ndarray((acc['count'],channels),typecode,buffer=data,offset=start)
     pos = array('POSITION','<f4',3)
     colours = array('COLOR_0','u1',4)
-    if hashlib.sha256(pos.tobytes()).hexdigest() != "018587118c6b9706531cdabcb5da683c7071f66f4b4d98f95664d45ed686d6d2":
-        raise ValueError("Expected Husky-EyeMesh in its original vertex order")
+    if hashlib.sha256(pos.tobytes()).hexdigest() != "3a16884e177edde4af5021281be5cc399948bf3ef6950128ad10e369f3e9e8eb":
+        raise ValueError("Expected Husky-EyeMesh-S12 in its original vertex order")
     # Both halves share the same vertex order, mirrored across X.
     n = len(pos)//2
     # Each solid consists of the printed face, black backing and hole walls.
@@ -98,11 +99,11 @@ def recolour(path):
     count = mesh['extras']['frontVerticesPerEye']
     half = pos[:count].astype(float) * 1000
     for side, start in [(1, 0), (-1, n)]:
-        rgb = print_eye(half, side)
+        rgb = print_eye(half, side, height_scale=mesh['extras']['eyeHeightScale'], iris_radius=7.92)
         colours[start+count:start+2*count,:3] = [3, 3, 4]
         colours[start+2*count:start+n,:3] = [13, 13, 14]
         colours[start:start+count,:3] = np.rint(255*rgb).clip(0,255).astype('u1')
     path.write_bytes(data)
 
 if __name__ == '__main__':
-    recolour(Path('docs/Husky-EyeMesh.glb'))
+    recolour(Path('docs/Husky-EyeMesh-S12.glb'))

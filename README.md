@@ -1,12 +1,12 @@
 # Husky Hood
 
-哈士奇乳胶头套 3D 查看器。当前发布 **S11**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
+哈士奇乳胶头套 3D 查看器。当前发布 **S12**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
 
 [打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?view=45)　·　[侧面](https://husky-hood.pupplay.men/?view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?view=back&ears=off)
 
 | 版本 | 头套模型 | 可编辑工程 | 三色手工上色参考 |
 | --- | --- | --- | --- |
-| [S11 · 白眉与眼尾](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S11.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S11.blend) | [PDF](docs/Paint-Guide-S11.pdf) |
+| [S12 · 加高眼孔](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S12.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S12.blend) | [PDF](docs/Paint-Guide-S12.pdf) |
 
 ## S11 直播动捕
 
@@ -16,31 +16,33 @@
 2. 面向镜头，露出双肩，放松嘴巴后点「校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。可在设置中调整口型幅度和动作平滑程度。
 3. 直播时可在设置中选择绿幕和「纯净画面」，再用直播软件采集窗口。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
 
-页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播版独立于上方的 S11 打印头套。
+页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播版沿用 S11，实体头套已更新至 S12。
 
 [离线网页源文件](live/index.html)内嵌角色及识别模型，下载原始 HTML 后可直接用浏览器打开。页面开发和模型重建见[动捕说明](model/live/README.md)。
 
-## S11 的白眉、眼尾与可选眼网
+## S12 眼孔与可拆卸眼网
 
-S11 按三视设计图抬高了白眉，让鼻梁白纹在两眉之间收尖。深灰色沿眉弓、眼尾和太阳穴连续向后下方过渡。后颈和拉链一直到切口都保持深灰，侧颈保留与暖白的过渡。
+S12 保留原头模和瞳距。单侧眼孔的正面投影从约 28.4 × 15.9 mm 增至 29.0 × 20.5 mm，眼网深色轮廓的高度从约 14.1 mm 增至 16.7 mm。Blender 的 `55  Eye opening · S12` 默认为 1，调至 0 可还原 S11 眼孔。调整前请隐藏 `S12   |   Removable PVC eyes` 中的眼网和软框。
 
-下摆沿颈部曲面平切，内外转角略微倒圆。前颈最低点比原来抬高约 0.4 mm，拉链位置不变。Blender 保留原有 53 个形态键，新增的 `54  Clean cut hem` 默认为 1，调到 0 可以恢复卷边几何。这个形态键会改变打印轮廓，后颈喷色不随它改变。
+S12 沿用 S11 的涂装。S11 按三视设计图抬高了白眉，让鼻梁白纹在两眉之间收尖。深灰色沿眉弓、眼尾和太阳穴连续向后下方过渡。后颈和拉链一直到切口都保持深灰，侧颈保留与暖白的过渡。
+
+下摆沿颈部曲面平切，内外转角略微倒圆。前颈最低点比原来抬高约 0.4 mm，拉链位置不变。Blender 的下摆形态键 `54  Clean cut hem` 默认为 1，调到 0 可以恢复卷边几何。这个形态键会改变打印轮廓，后颈喷色不随它改变。
 
 [喷色生成说明](model/spray.md)介绍了如何调节分色线与渐变宽度。生成脚本会检查两侧眼尾的六条深灰等值线和原浅斑位置的颜色变化。
 
 S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://commons.wikimedia.org/wiki/File:Bi-eyed_siberian_husky.jpg)（公有领域）。白眉向下连到脸颊，眼下留白，深灰沿眼孔上缘轻扫。
 
-[佩戴眼网](https://husky-hood.pupplay.men/?eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh.glb)　·　[方案 B 网片纸样 PDF（1∶1）](docs/S10-EyeMesh-B-Pattern.pdf)
+[佩戴眼网](https://husky-hood.pupplay.men/?eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh-S12.glb)　·　[S12 网片纸样 PDF（1∶1）](docs/S12-EyeMesh-Pattern.pdf)
 
-「异色瞳眼网」位于底部工具栏的「配件」中，默认关闭。开启后，方案 B 的两片单向弯曲 PVC 眼网和暖白色软框一起显示。印花采用短杏仁形，印花瞳心距为 65.1 mm。假人位置、头套外壳和眼孔未变。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。眼网随头套一起隐藏或半透明。「头模眼周彩绘」单独控制假人皮肤，两个开关互相独立。
+「异色瞳眼网」位于底部工具栏的「配件」中，默认开启。[关闭眼网](https://husky-hood.pupplay.men/?eyeMesh=off)后可直接查看假人眼睛。两片单向弯曲 PVC 眼网和暖白色软框一起显示。印花采用短杏仁形，印花瞳心距为 65.1 mm。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。眼网随头套一起隐藏或半透明。「头模眼周彩绘」单独控制假人皮肤，两个开关互相独立。
 
 眼网与头套分别下载。将眼网 GLB 与头套 GLB 按原坐标、相同比例导入即可对齐。网片 `EyeMesh` 和软框 `WarmWhiteFrame` 是两个独立网格。印花颜色保存在网片的 `COLOR_0` 中，暖白色由软框的独立材质控制。修改 `model/eye_print.py` 中的 `LEFT` 和 `RIGHT` 线性 RGB 色表，运行 `python model/eye_print.py` 和 `npm run build` 可只更新印花与页面资源版本。
 
 眼网参考[东莞盛毅 PVC 冲孔卷材](https://detail.1688.com/offer/639745885543.html)的规格，圆孔直径 0.50 mm，孔中心距 1.00 mm，片厚 0.45 mm。模型采用 60° 错排。按平片计算，打孔区约有 115 孔/cm²，理论开孔率约 22.7%。
 
-每片沿左右方向弯成内半径 22 mm 的圆柱面，展开轮廓约 30.2 × 16.6 mm。正面印花、深色背面和 371 个贯穿孔均为实体网片的一部分。最外排孔与裁边之间留出未打孔区域，软框沿眼孔壁变宽或变窄，前后两道圆边包住网片。
+每片沿左右方向弯成内半径 22 mm 的圆柱面，展开轮廓约 31.1 × 21.0 mm。正面印花、深色背面和 504 个贯穿孔均为实体网片的一部分。最外排孔与裁边之间留出未打孔区域，软框沿眼孔壁变宽或变窄，前后两道圆边包住网片。
 
-在 AM-056 上静态检查时，网片和软框到假人表面的最小距离分别约 2.1 mm 和 1.6 mm。模型未计入胶层、油墨厚度和材料变形。软框材质只用于外观预览，固定强度、眨眼净空与实际视野均需打样验证。
+在 AM-056 上静态检查时，网片和软框到假人表面的采样最小距离分别约为 1.58 mm 和 1.12 mm。模型未计入胶层、油墨厚度和材料变形。软框材质只用于外观预览，固定强度、眨眼净空与实际视野均需打样验证。
 
 ## 查看与编辑
 
@@ -56,15 +58,17 @@ S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西�
 | 配件 | 后中拉链、异色瞳眼网、头模眼周彩绘 |
 | 旋转、重置 | 开始或暂停自动旋转，或回到正面并恢复默认缩放 |
 
-点击右上角的「下载」可选择 S11 头套模型、Blender 工程、上色参考、方案 B 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
+点击右上角的「下载」可选择 S12 头套模型、Blender 工程、上色参考、S12 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
 
-「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.10 MB 的增量补面，有无拉链共用同一份 S11 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
+「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.10 MB 的增量补面，有无拉链共用同一份 S12 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
 
 「隐藏狗耳」使用 `Dome-S10.bin` 临时补齐头顶，方便观察轮廓。补面仅供预览，下载的 GLB 和 Blender 工程都保留双耳。
 
-壳厚目标为 3 mm，采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
+壳厚目标为 3 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
 
 ## 旧版存档
+
+[S11 头套、Blender 工程、上色参考和旧眼网](https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9/docs)可从 Git 历史恢复。首次克隆时可使用 `git clone --filter=blob:none https://github.com/longern/husky-hood.git`，按需下载历史文件。
 
 [S10 模型、Blender 工程和上色参考](https://github.com/longern/husky-hood/tree/002180284e925b6cd578ddc560d203325266cea2/docs)保留在 Git 历史中。S11 沿用 S10 的眼网纸样和去耳补面，无拉链补面已按平切下摆重新生成。
 
@@ -74,7 +78,7 @@ S、S4 至 S8 已移出发布目录。可在清理前的提交中下载[旧版�
 
 ## 头模与光照
 
-[查看假人眼部](https://husky-hood.pupplay.men/?view=eyes&mask=off)　·　[查看佩戴效果](https://husky-hood.pupplay.men/?view=eyes)　·　[预览眼周彩绘](https://husky-hood.pupplay.men/?view=eyes&eyePaint=on)
+[查看假人眼部](https://husky-hood.pupplay.men/?view=eyes&mask=off)　·　[查看佩戴效果](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=off)　·　[预览眼周彩绘](https://husky-hood.pupplay.men/?view=eyes&eyePaint=on)
 
 「配件」中的「头模眼周彩绘」默认关闭。开启后，头模的睑缘会出现细窄的炭灰色渐变，保留眼白、虹膜和高光。假人眼妆只用于网页预览。
 
@@ -86,25 +90,16 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 网页「材质 → 乳胶微纹理」默认开启，放大太阳穴和鼻头可以观察反光变化。网页与 Blender 共用一张边长 48 mm 的平铺法线贴图，沿模型的三个轴投射并按曲面方向混合。纹理来自程序生成的细微起伏，实际乳胶表面取决于模具和涂装。
 
-Blender 工程已内嵌贴图。选中 S11 头套，打开「对象属性 → 自定义属性 → 乳胶微纹理」。用材质预览或渲染模式看效果。右上角场景菜单切到 `S11   |   Studio`，按 F12 可用 Cycles 渲染灰色背景棚拍。摄影棚与默认编辑场景共用头套、头模和配件。背景纸只在摄影棚场景中。
+Blender 工程已内嵌贴图。选中 S12 头套，打开「对象属性 → 自定义属性 → 乳胶微纹理」。用材质预览或渲染模式看效果。右上角场景菜单切到 `S12   |   Studio`，按 F12 可用 Cycles 渲染灰色背景棚拍。摄影棚与默认编辑场景共用头套、头模和配件。背景纸只在摄影棚场景中。
 
-微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模与拉链。下载的 GLB 使用平切下摆和更新后的喷色。
+微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模、眼网、软框与拉链。下载的 GLB 使用平切下摆和更新后的喷色。
 
-重建下摆时，从原版 S11 读取网格和工程。以下命令会覆盖发布模型，请先保存自己的修改。校验脚本会检查形态键归零后能否还原卷边，以及微纹理开关是否影响平切版的 STL。
+重建 S11 下摆和棚拍场景的脚本及步骤见 [S11 存档](https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9#棚拍预览与打印)。S12 可用以下命令更新头模遮光与网页。
 
 ```sh
-mkdir -p build
-git show d42bc7a:docs/Husky-S11.glb > build/rolled.glb
-git show d42bc7a:docs/Husky-S11.blend > build/rolled.blend
-python model/trim_hem.py build/rolled.glb
-blender -b build/rolled.blend --python-exit-code 1 -P model/trim_blend.py
-python model/zipper_preview.py
 blender -b --factory-startup --python-exit-code 1 -P model/bake_occlusion.py
-blender -b --python-exit-code 1 -P model/check_studio.py -- build/rolled.blend
 npm run build
 ```
-
-单独更新贴图与灯组时，先运行 `python model/bake_latex.py`，再运行 `blender -b docs/Husky-S11.blend --python-exit-code 1 -P model/studio_blend.py` 并重新构建网页。
 
 `docs/Hood-shadow.bin` 按 AM-056 的顶点顺序保存头套遮光比例。头模或头套几何改变后需重新生成。只改网页布光或材质参数时运行 `npm run build` 即可。
 
@@ -114,11 +109,11 @@ npm run build
 
 首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
-`python model/zipper_preview.py` 可从 S11 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S11 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
+`python model/zipper_preview.py` 可从 S12 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S12 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 
 ## 静态装配检查
 
-在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S11。加上 `--eye-mesh` 后还会分别检查眼网与头套、头模的静态相交。
+在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S12。加上 `--eye-mesh` 后还会分别检查眼网与头套、头模的静态相交。
 
 ```sh
 python -m pip install -r model/requirements.txt
