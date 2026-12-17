@@ -14,7 +14,7 @@ S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://
 
 [佩戴眼网](https://husky-hood.pupplay.men/?eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh.glb)　·　[方案 B 网片纸样 PDF（1∶1）](docs/S10-EyeMesh-B-Pattern.pdf)
 
-「异色瞳眼网」位于显示设置中，默认关闭。开启后，方案 B 的两片单向弯曲 PVC 眼网和暖白色软框一起显示。印花采用短杏仁形，印花瞳心距为 65.1 mm。假人位置、头套外壳和眼孔未变。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。眼网随头套一起隐藏或半透明。「眼周彩绘」单独控制假人皮肤，两个开关互相独立。
+「异色瞳眼网」位于底部工具栏的「配件」中，默认关闭。开启后，方案 B 的两片单向弯曲 PVC 眼网和暖白色软框一起显示。印花采用短杏仁形，印花瞳心距为 65.1 mm。假人位置、头套外壳和眼孔未变。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。眼网随头套一起隐藏或半透明。「头模眼周彩绘」单独控制假人皮肤，两个开关互相独立。
 
 眼网与头套分别下载。将眼网 GLB 与头套 GLB 按原坐标、相同比例导入即可对齐。网片 `EyeMesh` 和软框 `WarmWhiteFrame` 是两个独立网格。印花颜色保存在网片的 `COLOR_0` 中，暖白色由软框的独立材质控制。修改 `model/eye_print.py` 中的 `LEFT` 和 `RIGHT` 线性 RGB 色表，运行 `python model/eye_print.py` 和 `npm run build` 可只更新印花与页面资源版本。
 
@@ -26,9 +26,23 @@ S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://
 
 ## 查看与编辑
 
-拖动旋转，滚轮缩放。手机上点右上角的设置按钮，开启「头套半透明」查看眼孔和脸部的相对位置。查看器优先使用 WebGPU，依次回退到 WebGL 2 和 CPU 渲染。
+拖动旋转，滚轮缩放。触屏上用双指缩放。查看器优先使用 WebGPU，依次回退到 WebGL 2 和 CPU 渲染。
 
-「隐藏狗耳」使用 `Dome-S10.bin` 临时补齐头顶，方便观察轮廓。补面仅供预览，下载的 GLB 和 Blender 工程都保留双耳。选择「太阳穴视角」会自动启用亮光，方便检查曲面过渡。
+底部工具栏按用途分组。点击面板外部或按 Esc 可以收起面板。
+
+| 工具 | 功能 |
+| --- | --- |
+| 视角 | 正面、30°、45°、侧面、背面、顶部、眼部、拉链。窄屏上的缩放按钮也在这里 |
+| 显示 | 显示头套、显示头模、隐藏狗耳、网格线框 |
+| 材质 | 选择乳胶光泽，开启头套半透明并调整不透明度 |
+| 配件 | 后中拉链、异色瞳眼网、头模眼周彩绘 |
+| 旋转、重置 | 开始或暂停自动旋转，或回到正面并恢复默认缩放 |
+
+点击右上角的「下载」可选择 S10 头套模型、Blender 工程、上色参考、方案 B 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
+
+「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.10 MB 的增量补面，有无拉链共用同一份 S10 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
+
+「隐藏狗耳」使用 `Dome-S10.bin` 临时补齐头顶，方便观察轮廓。补面仅供预览，下载的 GLB 和 Blender 工程都保留双耳。
 
 壳厚目标为 3 mm，采样中位数约 3.02 mm。眼孔圆边局部较薄，鼻部和拉链附近有加厚。默认姿态下未发现网格自相交或与头模穿插。实际视野、眨眼空间、通风和乳胶成型仍需打样确认。
 
@@ -42,7 +56,7 @@ S、S4 至 S8 已移出发布目录。可在清理前的提交中下载[旧版�
 
 [查看假人眼部](https://husky-hood.pupplay.men/?view=eyes&mask=off)　·　[查看佩戴效果](https://husky-hood.pupplay.men/?view=eyes)　·　[预览眼周彩绘](https://husky-hood.pupplay.men/?view=eyes&eyePaint=on)
 
-设置中的「眼周彩绘」默认关闭。开启后，头模的睑缘会出现细窄的炭灰色渐变，保留眼白、虹膜和高光。假人眼妆只用于网页预览。
+「配件」中的「头模眼周彩绘」默认关闭。开启后，头模的睑缘会出现细窄的炭灰色渐变，保留眼白、虹膜和高光。假人眼妆只用于网页预览。
 
 AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不再把头套投影写入顶点色。运行 `python model/skin.py` 可根据 `model/skin-base.npz` 中保存的原始头模灰度重新上色。脚本会先验证顶点顺序。
 
@@ -52,7 +66,9 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
 
-首次开发运行 `npm ci`。修改 `app.js`、`dome.js`、`eye-paint.js`、`studio.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`studio.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+
+`python model/zipper_preview.py` 可从原版 S10 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S10 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 
 ## 静态装配检查
 

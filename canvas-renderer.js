@@ -65,7 +65,9 @@ export class CanvasRenderer {
       const count = o.geometry.attributes.position.count
       if (this.vertices.length < count*6) this.vertices = new Float32Array(count*6)
       project(this.vertices,o,mvp.elements,w,h,lights,camera.position,hemi)
-      rasterize(this.vertices,o.geometry.index.array,w,h,buffer,depth,o.material.wireframe)
+      const {start, count: length} = o.geometry.drawRange
+      const indices = o.geometry.index.array.subarray(start, start + length)
+      rasterize(this.vertices,indices,w,h,buffer,depth,o.material.wireframe)
     }
     for (const o of solid) draw(o,pixels,z)
     if (clear.length) {

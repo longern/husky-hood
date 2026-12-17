@@ -1,66 +1,123 @@
 import * as T from 'three/webgpu'
 
-// Estimated crown for inspection only. The original GLB and download are untouched.
-// Each file starts with two little-endian uint32 grid dimensions, then nine float32
-// values per point (position in metres, linear RGB and normal). The edge of the
-// fitted patch extends under the existing sidewall to avoid a gap at the join.
-function previewDome(g, buffer) {
+// Optional surfaces are small meshes. Keep the original position, normal and
+// paint buffers intact. Partition the shell index once per option, into
+// [ear triangles | shared body | zipper opening], then switch draw ranges.
+function partition(g, start, end, belongs) {
+  const src = g.index.array
+  let split = start
+  for (let i=start; i<end; i+=3) {
+    if (!belongs(src[i], src[i+1], src[i+2])) continue
+    if (split !== i) {
+      for (let k=0; k<3; k++) {
+        const old = src[split+k]
+        src[split+k] = src[i+k]
+        src[i+k] = old
+      }
+    }
+    split += 3
+  }
+  g.index.needsUpdate = true
+  return split
+}
+
+// Estimated crown for inspection only. Rows and columns are followed by
+// position (metres), linear RGB and normal, all three-component float32s.
+function crownPatch(buffer) {
   const [rows, cols] = new Uint32Array(buffer, 0, 2)
   const patch = new Float32Array(buffer, 8)
   if (rows < 2 || cols < 2 || rows * cols * 9 !== patch.length) {
     throw new Error('Invalid crown grid')
   }
-  const {position, normal, color} = g.attributes
-  const start = position.count
-  const size = start + rows * cols
-  const pos = new T.BufferAttribute(new Float32Array(size * 3), 3)
-  const nor = new T.BufferAttribute(new Float32Array(size * 3), 3)
-  const col = new T.BufferAttribute(new Uint8Array(size * 4), 4, true)
-  const keep = new Uint8Array(start)
-  const src = g.index.array
-  const indices = new Uint32Array(src.length + 6 * (rows - 1) * (cols - 1))
-  // Cut both walls around the ear roots in AM-056 coordinates.
-  for (let i = 0; i < start; i++) {
-    const x = position.getX(i), y = position.getY(i), z = position.getZ(i)
-    keep[i] = Math.abs(z) > .062 || Math.abs(Math.atan2(x, y - .186)) > 75.5 * Math.PI / 180
-    pos.setXYZ(i, x, y, z)
-    nor.setXYZ(i, normal.getX(i), normal.getY(i), normal.getZ(i))
-    col.setXYZW(i, color.getX(i), color.getY(i), color.getZ(i), 1)
-  }
+  const position = new T.BufferAttribute(new Float32Array(rows*cols*3), 3)
+  const normal = new T.BufferAttribute(new Float32Array(rows*cols*3), 3)
+  const color = new T.BufferAttribute(new Uint8Array(rows*cols*4), 4, true)
+  const indices = new Uint32Array(6 * (rows-1) * (cols-1))
   let count = 0
-  for (let i = 0; i < src.length; i += 3) {
-    const a = src[i], b = src[i+1], c = src[i+2]
-    if (!keep[a] && !keep[b] && !keep[c]) continue
-    indices[count++] = a
-    indices[count++] = b
-    indices[count++] = c
-  }
-  for (let i = 0; i < rows * cols; i++) {
-    const j = start + i, k = 9 * i
-    pos.setXYZ(j, patch[k], patch[k+1], patch[k+2])
-    col.setXYZW(j, patch[k+3], patch[k+4], patch[k+5], 1)
-    nor.setXYZ(j, patch[k+6], patch[k+7], patch[k+8])
-    if (i % cols === cols - 1 || i >= (rows - 1) * cols) continue
-    indices.set([j, j+cols, j+1, j+1, j+cols, j+cols+1], count)
+  for (let i=0; i<rows*cols; i++) {
+    const k = 9*i
+    position.setXYZ(i, patch[k], patch[k+1], patch[k+2])
+    color.setXYZW(i, patch[k+3], patch[k+4], patch[k+5], 1)
+    normal.setXYZ(i, patch[k+6], patch[k+7], patch[k+8])
+    if (i%cols === cols-1 || i >= (rows-1)*cols) continue
+    indices.set([i, i+cols, i+1, i+1, i+cols, i+cols+1], count)
     count += 6
   }
-  const geometry = new T.BufferGeometry()
-  geometry.setIndex(new T.BufferAttribute(indices.subarray(0, count), 1))
-  geometry.setAttribute('position', pos)
-  geometry.setAttribute('normal', nor)
-  geometry.setAttribute('color', col)
-  return geometry
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', position)
+  g.setAttribute('normal', normal)
+  g.setAttribute('color', color)
+  g.setIndex(new T.BufferAttribute(indices, 1))
+  return g
 }
 
-export async function setEarPreview(group, hidden) {
-  const layer = group.userData.layers.find(({mesh}) => mesh.name === 'Latex')
-  if (!layer) throw new Error('Missing latex shell')
-  if (!layer.original) layer.original = layer.mesh.geometry
-  if (hidden && !layer.preview) {
-    const response = await fetch(group.userData.dome)
-    if (!response.ok) throw new Error('Crown file unavailable')
-    layer.preview = previewDome(layer.original, await response.arrayBuffer())
+// Back-S10.bin contains only the changed region. Read its perimeter's exact
+// positions, normals and paint from the live GLB to avoid a crack or colour step.
+function backPatch(original, buffer) {
+  const [vertices, removed, border, count, faces] = new Uint32Array(buffer, 0, 5)
+  if (vertices !== original.attributes.position.count || border + count > 65535 ||
+      buffer.byteLength !== 20 + (removed+border)*4 + count*28 + faces*6) {
+    throw new Error('Rear preview does not match the S10 shell')
   }
-  // The translucent depth prepass must have the same silhouette as the color pass.
-  layer.mesh.geometry = layer.pass.geometry = hidden ? layer.preview : layer.original
+  const cut = new Uint8Array(vertices)
+  for (const id of new Uint32Array(buffer, 20, removed)) cut[id] = 1
+  const rim = new Uint32Array(buffer, 20+removed*4, border)
+  let offset = 20 + (removed+border)*4
+  const g = new T.BufferGeometry()
+  for (const name of ['position','normal','color']) {
+    const src = original.attributes[name]
+    const stride = src.itemSize, ArrayType = src.array.constructor
+    const arr = new ArrayType((border + count)*stride)
+    const attr = new T.BufferAttribute(arr, stride, src.normalized)
+    for (let i=0; i<border; i++) attr.copyAt(i, src, rim[i])
+    const data = new ArrayType(buffer, offset, count*stride)
+    arr.set(data, border*stride)
+    offset += data.byteLength
+    g.setAttribute(name, attr)
+  }
+  g.setIndex(new T.BufferAttribute(new Uint16Array(buffer, offset, faces*3).slice(), 1))
+  return {geometry:g, cut}
+}
+
+async function readPatch(url) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error('Preview file unavailable')
+  return response.arrayBuffer()
+}
+
+export function createShellPreview(group, addDepthLayer) {
+  const shell = group.getObjectByName('Latex')
+  const gear = group.children.filter(part => part.name.startsWith('Zipper'))
+  const g = shell.geometry
+  let crown, back, start = 0, end = g.index.count
+  function attach(geometry) {
+    const mesh = new T.Mesh(geometry, shell.material)
+    mesh.visible = false
+    mesh.receiveShadow = true
+    group.userData.layers.push(addDepthLayer(mesh))
+    shell.add(mesh)
+    return mesh
+  }
+  return async (hideEars, zipped) => {
+    if (hideEars && !crown) {
+      crown = attach(crownPatch(await readPatch(group.userData.dome)))
+      const p = g.attributes.position
+      const ear = new Uint8Array(p.count)
+      for (let i=0; i<p.count; i++) {
+        ear[i] = Math.abs(p.getZ(i)) <= .062 &&
+          Math.abs(Math.atan2(p.getX(i), p.getY(i) - .186)) <= 75.5*Math.PI/180
+      }
+      start = partition(g, 0, end, (a,b,c) => ear[a] && ear[b] && ear[c])
+    }
+    if (!zipped && !back) {
+      const {geometry, cut} = backPatch(g, await readPatch(group.userData.back))
+      back = attach(geometry)
+      end = partition(g, start, end, (a,b,c) => !cut[a] && !cut[b] && !cut[c])
+    }
+    const first = hideEars ? start : 0
+    g.setDrawRange(first, (zipped ? g.index.count : end) - first)
+    if (crown) crown.visible = hideEars
+    if (back) back.visible = !zipped
+    for (const part of gear) part.visible = zipped
+  }
 }
