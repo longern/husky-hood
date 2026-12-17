@@ -8,6 +8,18 @@
 | --- | --- | --- | --- |
 | [S11 · 白眉与眼尾](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S11.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S11.blend) | [PDF](docs/Paint-Guide-S11.pdf) |
 
+## S11 直播动捕
+
+[打开摄像头体验页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S11-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S11-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S11-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S11-Live.blend)
+
+1. 用新版 Chrome 或 Edge 打开页面。启动时播放演示，点击「开启摄像头」后才会请求视频权限。页面在本机识别动作，不申请麦克风权限，不录制或上传画面。
+2. 面向镜头，露出双肩，放松嘴巴后点「校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。可在设置中调整口型幅度和动作平滑程度。
+3. 直播时可在设置中选择绿幕和「纯净画面」，再用直播软件采集窗口。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
+
+页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播版独立于上方的 S11 打印头套。
+
+[离线网页源文件](live/index.html)内嵌角色及识别模型，下载原始 HTML 后可直接用浏览器打开。页面开发和模型重建见[动捕说明](model/live/README.md)。
+
 ## S11 的白眉、眼尾与可选眼网
 
 S11 按三视设计图抬高了白眉，让鼻梁白纹在两眉之间收尖。深灰色沿眉弓、眼尾和太阳穴连续向后下方过渡。后颈和拉链一直到切口都保持深灰，侧颈保留与暖白的过渡。
