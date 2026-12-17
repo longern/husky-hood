@@ -4,17 +4,28 @@
 
 ## 网页
 
-在仓库根目录执行 `npm ci` 安装构建依赖。修改 `shell.html`、`view.mjs`、`motion.js` 或 `track.js` 后运行以下命令。
+首页点「动捕」后，在同一文档内打开全屏对话框。进入前只加载启动按钮和对话框逻辑。角色演示和摄像头跟踪分开加载。
+
+| 操作 | 新加载的资源 |
+| --- | --- |
+| 浏览 S12 头套 | 无动捕资源 |
+| 点「动捕」 | `docs/mocap.js` 及 `live/S11-Live-1.0.vrm`，约 8.2 MB |
+| 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 11.3 MB，含识别代码、WebAssembly、人脸和姿态模型 |
+
+`motion-panel.js` 负责切换模式和取消加载。`inline.js` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放 WebGL 资源。
+
+在仓库根目录执行 `npm ci` 安装依赖。修改共用界面、渲染、跟踪逻辑或 VRM 后按以下顺序重建独立版和首页。
 
 ```sh
 python model/live/pack.py
 python model/live/pack.py --check
-python -m http.server 3000
+npm run build
+npm start
 ```
 
-访问 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。网页默认播放演示，开启摄像头后才在 Worker 内创建 MediaPipe 人脸与姿态识别器。关闭时停止视频流并终止 Worker。
+访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，可在另一终端运行 `node --test tests/motion.mjs` 验证延迟加载、失败重试和摄像头关闭。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
-`pack.py` 将 `live/S11-Live-1.0.vrm` 和浏览器代码压入同一个 HTML。重建时优先复用已发布 HTML 中经 SHA-256 校验的 MediaPipe 文件。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+`pack.py` 生成可离线打开的 `live/index.html` 和首页按需加载的 `docs/Live-Tracking.bin`。离线页内嵌完整资源，首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 文件。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
 
 ## 角色重建
 

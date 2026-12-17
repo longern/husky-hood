@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>Headform · S12 哈士奇乳胶头套</title>
-<link rel="stylesheet" href="viewer.css?v=765f25416f13">
+<link rel="stylesheet" href="viewer.css?v=11018f0037d7">
 <link id="headModel" rel="preload" as="fetch" href="AM-056-tinted.glb?v=c37a7e7530e1" crossorigin>
 <link rel="preload" as="fetch" href="Husky-S12.glb?v=53d3f6c8f311" crossorigin>
 </head>
@@ -25,6 +25,7 @@
     Headform
   </div>
   <span id="status">初始化</span>
+  <button id="liveOpen" class="glass" data-icon="motion" aria-haspopup="dialog" aria-controls="liveDialog">动捕</button>
   <div class="tool">
     <button id="download" class="trigger" data-icon="download" aria-expanded="false" aria-controls="downloads">
       下载<span data-icon="chevron"></span>
@@ -128,7 +129,17 @@
   </nav>
   <div class="zoom glass" role="group" aria-label="视图缩放" inert></div>
 </footer>
-<script type="module" src="app.js?v=6d2e668059c6"></script>
+<dialog id="liveDialog" aria-label="S11 直播动捕" data-module="mocap.js?v=02d5d91b3694" data-avatar="../live/S11-Live-1.0.vrm?v=52d8fcae27de" data-tracking="Live-Tracking.bin?v=6f447b921115">
+  <div id="liveHost" hidden></div>
+  <button id="liveHome" class="glass" autofocus>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg>返回头套
+  </button>
+  <div id="liveNotice" role="status">
+    <span id="liveMessage"></span>
+    <button id="liveRetry" hidden>重新加载</button>
+  </div>
+</dialog>
+<script type="module" src="app.js?v=b8cc0d976dcb"></script>
 </body>
 </html>
 <!--

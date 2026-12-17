@@ -1,3 +1,4 @@
+import {setupMotionPanel} from './motion-panel.js'
 import {createShellPreview} from './dome.js'
 import {loadEyes} from './eye-prints.js'
 import {createEyePaint} from './eye-paint.js'
@@ -10,6 +11,7 @@ import {shadeLatex} from './latex.js'
 import {setupToolbar, closePanel, setPressed} from './toolbar.js'
 const $=s=>document.querySelector(s)
 setupToolbar()
+const motionPanel=setupMotionPanel()
 const zoomLabels=document.querySelectorAll('.zoom output')
 const controls=document.querySelectorAll('#dock, footer > .zoom')
 const params = new URLSearchParams(location.search)
@@ -350,6 +352,7 @@ if(params.has('opacity')){
 for(const control of controls)control.inert=false
 let prev=performance.now()
 renderer.setAnimationLoop(now=>{
+ if(motionPanel.open){prev=now;return}
  ctl.update(Math.min(.05,(now-prev)/1000));prev=now
  if(!dirty||busy)return
  dirty=false

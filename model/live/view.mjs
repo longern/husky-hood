@@ -2,9 +2,13 @@ import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {VRMLoaderPlugin,VRMUtils} from './vendor/three-vrm.module.min.js'
+import {bindMotion} from './motion.js'
+
+// The standalone player and the homepage both mount this scene.
+export async function mountLive(root, avatar, readTracking, signal) {
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:false})
 renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(innerWidth*innerHeight))))
-document.body.prepend(renderer.domElement)
+root.prepend(renderer.domElement)
 renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.03
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(20,innerWidth/innerHeight,.01,100)
 const controls=new OrbitControls(camera,renderer.domElement);controls.enablePan=true
@@ -16,15 +20,26 @@ for(const [x,y,z,w,h,i] of [[-2,1,2,.7,3,3.6],[2,1,1.5,1.2,2,3.8],[0,3,-.5,3,1,2
  const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(i,i,i)}))
  panel.position.set(x,y,z);panel.lookAt(0,0,0);studio.add(panel)
 }
-const pm=new T.PMREMGenerator(renderer);scene.environment=pm.fromScene(studio,.04).texture;scene.environmentIntensity=.60
+const pm=new T.PMREMGenerator(renderer)
+const environment=pm.fromScene(studio,.04)
+scene.environment=environment.texture;scene.environmentIntensity=.60
+pm.dispose()
+VRMUtils.deepDispose(studio)
+signal.addEventListener('abort',()=>{
+ controls.dispose()
+ VRMUtils.deepDispose(scene)
+ environment.dispose()
+ renderer.dispose()
+ renderer.forceContextLoss()
+ renderer.domElement.remove()
+},{once:true})
 const tex=document.createElement('canvas');tex.width=tex.height=256;const ctx=tex.getContext('2d'),grad=ctx.createRadialGradient(128,128,0,128,128,128);grad.addColorStop(0,'#15142768');grad.addColorStop(.5,'#191b2a24');grad.addColorStop(1,'#191b2a00');ctx.fillStyle=grad;ctx.fillRect(0,0,256,256)
 const ground=new T.Mesh(new T.PlaneGeometry(.93,.59),new T.MeshBasicMaterial({map:new T.CanvasTexture(tex),transparent:true,depthWrite:false}));ground.rotation.x=-Math.PI/2;ground.position.y=.002;scene.add(ground)
 const loader=new GLTFLoader();loader.register(parser=>new VRMLoaderPlugin(parser))
-const query=new URLSearchParams(location.search)
-const file=query.get('v')==='1'?'S11-Live-1.0.vrm':'S11-Live.vrm'
-const url=window.file||file
-const obj=await loader.loadAsync(url)
-const vrm=obj.userData.vrm;window.vrm=vrm;VRMUtils.rotateVRM0(vrm)
+const obj=await loader.parseAsync(avatar,'')
+if(signal.aborted){VRMUtils.deepDispose(obj.scene);return}
+const vrm=obj.userData.vrm
+VRMUtils.rotateVRM0(vrm)
 scene.add(vrm.scene)
 const bone=name=>vrm.humanoid.getNormalizedBoneNode(name)
 const expr=(name,val)=>vrm.expressionManager.setValue(name,val)
@@ -59,9 +74,8 @@ function setview(yaw=0,cy=.93,height=2.02,mode='stand',pitch=0){
  camera.position.set(d*Math.sin(y)*Math.cos(pitch),cy+d*Math.sin(pitch),cz+d*Math.cos(y)*Math.cos(pitch));controls.update()
  renderer.render(scene,camera)
 }
-window.setview=setview
-window.renderOnce=()=>renderer.render(scene,camera)
-console.log('ready',vrm.meta.metaVersion,vrm.expressionManager.expressions.map(e=>e.expressionName).join(','),renderer.info.render.triangles)
-setview()
-document.querySelector('#loading').hidden=true
-window.ready=true
+const view={renderer,scene,camera,controls,ground,vrm,bone,expr,setview}
+bindMotion(root, view, readTracking, signal)
+root.querySelector('#loading').hidden=true
+return view
+}

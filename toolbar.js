@@ -1,5 +1,6 @@
 // Icons share a 24-unit grid and use the current control colour.
 const paths = {
+  motion: 'M8 3H5Q3 3 3 5V8 M16 3H19Q21 3 21 5V8 M21 16V19Q21 21 19 21H16 M8 21H5Q3 21 3 19V16 M15 9A3 3 0 1 1 9 9A3 3 0 1 1 15 9Z M7 17C7 13 17 13 17 17',
   grain: 'M3 4h.4 M11.8 4h.4 M20.6 4h.4 M7.4 8h.4 M16.2 8h.4 M3 12h.4 M11.8 12h.4 M20.6 12h.4 M7.4 16h.4 M16.2 16h.4 M3 20h.4 M11.8 20h.4 M20.6 20h.4',
   cube: 'M12 2 21 7v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10',
   layers: 'M2 7 12 2l10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',

@@ -13,6 +13,7 @@ from urllib.request import urlopen
 HERE = Path(__file__).resolve().parent
 LIVE = HERE.parents[1] / "live"
 PAGE = LIVE / "index.html"
+TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
 MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/"
 MODELS = "https://storage.googleapis.com/mediapipe-models/"
 ASSETS = {
@@ -51,7 +52,7 @@ def build(check):
               re.findall(r'id="pkg-([a-z]+)">([^<]+)</script>', old)}
     validate_vrm(LIVE / "S11-Live.vrm", 0)
     avatar = validate_vrm(LIVE / "S11-Live-1.0.vrm", 1)
-    source = (HERE / "view.mjs").read_bytes() + (HERE / "motion.js").read_bytes()
+    source = (HERE / "view.mjs").read_bytes()
     js = subprocess.run(
         ["npx", "--no-install", "esbuild", "--format=esm", "--bundle",
          "--minify", "--legal-comments=inline", "--loader=js"],
@@ -70,19 +71,30 @@ def build(check):
             raise ValueError(f"Unexpected content for {name}")
         assets[name] = data
     tags = []
+    tracking = {}
     for key, data in assets.items():
         packed = cached.get(key)
         if not packed or gzip.decompress(packed) != data:
             if check:
                 raise ValueError(f"Outdated embedded asset: {key}")
             packed = gzip.compress(data, compresslevel=6, mtime=0)
+        if key == "track" or key in ASSETS:
+            tracking[key] = packed
         encoded = base64.b64encode(packed).decode("ascii")
         tags.append(f'<script type="application/octet-stream" id="pkg-{key}">{encoded}</script>')
     html = (HERE / "shell.html").read_text().replace("<!--asset-->", "\n".join(tags))
+    html = html.replace("<!--stage-->", (HERE / "stage.html").read_text())
+    # The homepage loads only the avatar for demo mode. Keep the compressed
+    # tracking assets separate so there is no embedded avatar in this file.
+    sizes = json.dumps([(key, len(data)) for key, data in tracking.items()]).encode()
+    bundle = struct.pack("<I", len(sizes)) + sizes + b"".join(tracking.values())
+    if check and (not TRACKING.exists() or bundle != TRACKING.read_bytes()):
+        raise ValueError("The homepage tracking assets need rebuilding")
     if check and html != old:
         raise ValueError("The release HTML needs rebuilding")
     if not check:
         PAGE.write_text(html)
+        TRACKING.write_bytes(bundle)
     print(f"{PAGE.name} verified, {len(assets)} embedded files")
 
 

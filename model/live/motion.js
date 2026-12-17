@@ -1,4 +1,8 @@
-const $=id=>document.getElementById(id)
+import * as T from 'three'
+
+export function bindMotion(root, view, readTracking, signal) {
+const {renderer,scene,camera,controls,ground,vrm,bone,expr,setview}=view
+const $=id=>root.querySelector('#'+id)
 let shot=0,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
 let delay=150,prevResult=0,average=.02,lowered=false
 const video=$('input'),clock=new T.Clock()
@@ -8,13 +12,13 @@ const active=(el,yes)=>el.classList.toggle('ok',yes)
 const msg=(s,delay=0)=>{if(delay||performance.now()>lastMessage){$('msg').textContent=s;lastMessage=performance.now()+delay}}
 function framing(i=shot){
  shot=i
- document.querySelectorAll('[data-shot]').forEach(el=>el.classList.toggle('selected',+el.dataset.shot===i))
+ root.querySelectorAll('[data-shot]').forEach(el=>el.classList.toggle('selected',+el.dataset.shot===i))
  const aspect=innerWidth/innerHeight
  let [cy,height,width]=[[1.405,1.12,.625],[.932,2.54,.94],[1.64,.525,.31]][i]
  if(i===1){
   const top=innerWidth<700?82:42,bottom=innerHeight<531?108:154
   const span=Math.max(210,innerHeight-top-bottom)
-  const h=Math.max(1.88*innerHeight/span,1.24/aspect)
+  const h=Math.max(1.88*innerHeight/span,1.49/aspect)
   setview(0,.912+(top-bottom)*.5*h/innerHeight,h)
   return
  }
@@ -22,21 +26,32 @@ function framing(i=shot){
  if(i===0 && aspect<.57)cy=1.864-h*.43
  setview(0,cy+.035*h,h)
 }
-function show(){document.body.classList.remove('hide')}
-$('clean').onclick=()=>{$('panel').hidden=true;document.body.classList.add('hide')}
+function setClean(enabled){
+ root.classList.toggle('hide',enabled)
+ root.getRootNode().host?.toggleAttribute('data-clean',enabled)
+}
+function show(){setClean(false)}
+$('clean').onclick=()=>{$('panel').hidden=true;setClean(true)}
 $('back').onclick=show
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){show();$('panel').hidden=true}})
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return
+ if(root.classList.contains('hide')||!$('panel').hidden){
+  e.preventDefault()
+  show()
+  $('panel').hidden=true
+ }
+},{signal})
 let tap=0
 renderer.domElement.addEventListener('pointerdown',()=>{if(performance.now()-tap<310)show();tap=performance.now();$('panel').hidden=true})
 $('prefs').onclick=()=>{$('panel').hidden=!$('panel').hidden}
-document.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>framing(+el.dataset.shot))
-document.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
- document.body.classList.remove('green','dark');if(el.dataset.bg)document.body.classList.add(el.dataset.bg)
+root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>framing(+el.dataset.shot))
+root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
+ root.classList.remove('green','dark');if(el.dataset.bg)root.classList.add(el.dataset.bg)
  ground.visible=el.dataset.bg!=='green'
- document.querySelectorAll('[data-bg]').forEach(e=>e.classList.toggle('selected',el===e))
+ root.querySelectorAll('[data-bg]').forEach(e=>e.classList.toggle('selected',el===e))
 })
 $('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'}
-window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();framing()})
+window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();framing()},{signal})
 function calibrate(){
  if(!face||performance.now()-ft>Math.max(650,delay*3.8)){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
  base={...face,sy:body?.yaw||0,sl:body?.lean||0,sp:body?.pitch||0}
@@ -48,7 +63,10 @@ $('motion').onclick=()=>{
  demo=!demo;$('motion').textContent=demo?'暂停演示':'动作演示'
  msg(demo?'自动演示 · 摄像头未开启':'静态查看 · 拖动旋转角色',80)
 }
+let session
 function stop(text){
+ session?.abort()
+ session=null
  cam=false;hot=false;busy=false;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;worker?.terminate();worker=null
  face=body=null;base={};lastCapture=-1;ft=bt=0;count=0;prevResult=0;delay=150;demo=true
  $('readout').hidden=true;$('cam').classList.remove('on');$('cam').disabled=false;$('cam').querySelector('span').textContent='开启摄像头'
@@ -57,24 +75,42 @@ function stop(text){
 }
 function fail(e){
  console.error(e)
- const tips={NotAllowedError:'没有摄像头权限，请允许访问，或用本地版在浏览器打开',NotFoundError:'没有检测到摄像头',NotReadableError:'摄像头正在被占用，请关闭其他使用它的软件'}
- stop(tips[e.name]||'跟踪未能启动，请用新版 Chrome 或 Edge 打开本地版')
+ const tips={NotAllowedError:'没有摄像头权限，请在浏览器设置中允许访问',NotFoundError:'没有检测到摄像头',NotReadableError:'摄像头正在被占用，请关闭其他使用它的软件'}
+ stop(tips[e.name]||'跟踪未能启动，请检查网络或用新版 Chrome、Edge 重试')
 }
 async function start(){
- if(cam||stream){stop();return}
+ if(session){stop();return}
+ session=new AbortController()
+ const cameraSignal=session.signal
  $('cam').disabled=true;msg('等待摄像头授权 · 仅在本机处理',2500)
  try{
-  if(!navigator.mediaDevices?.getUserMedia)throw Error('camera requires secure browser context')
-  stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:30}},audio:false})
-  video.srcObject=stream;await video.play()
-  stream.getVideoTracks()[0].onended=()=>stop('摄像头已断开')
+  if(!navigator.mediaDevices?.getUserMedia){stop('请使用 HTTPS 或 localhost 打开摄像头');return}
+  const input=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:30}},audio:false})
+  if(cameraSignal.aborted){input.getTracks().forEach(t=>t.stop());return}
+  stream=input
+  video.srcObject=stream
+  await video.play()
+  if(cameraSignal.aborted)return
+  stream.getVideoTracks()[0].addEventListener('ended',()=>stop('摄像头已断开'),{signal:cameraSignal})
   msg('正在准备人脸和姿态模型…',3000)
-  const init={}
-  for(const k of ['vision','loader','binary'])init[k]=await window.unpack(k,k==='binary'?'application/wasm':'text/javascript')
-  for(const k of ['face','pose'])init[k]=await window.pull(k)
-  worker=new Worker(await window.unpack('track'))
-  worker.onerror=fail
+  $('cam').disabled=false
+  $('cam').classList.add('on')
+  $('cam').querySelector('span').textContent='关闭摄像头'
+  const files=await readTracking(cameraSignal)
+  if(cameraSignal.aborted)return
+  const urls=[]
+  function objectURL(key,type='text/javascript'){
+   const url=URL.createObjectURL(new Blob([files[key]],{type}))
+   urls.push(url)
+   return url
+  }
+  cameraSignal.addEventListener('abort',()=>urls.forEach(url=>URL.revokeObjectURL(url)),{once:true})
+  const init={face:files.face,pose:files.pose,vision:objectURL('vision'),
+   loader:objectURL('loader'),binary:objectURL('binary','application/wasm')}
+  worker=new Worker(objectURL('track'))
+  worker.onerror=e=>{if(!cameraSignal.aborted)fail(e)}
   worker.onmessage=e=>{
+   if(cameraSignal.aborted)return
    const {ready,f,b,error}=e.data
    if(error){fail(Error(error));return}
    if(ready){hot=true;frameStart=performance.now();msg('正视镜头，露出双肩，放松嘴巴后点校准',3000);return}
@@ -86,13 +122,15 @@ async function start(){
    count++;if(time-frameStart>=1000){$('fps').textContent=Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
   }
   worker.postMessage({init},[init.face,init.pose])
-  cam=true;demo=false;$('cam').disabled=false;$('cam').classList.add('on');$('cam').querySelector('span').textContent='关闭摄像头'
+  cam=true;demo=false
   $('motion').textContent='校准';$('zero').textContent='回正';$('readout').hidden=false
   $('mode').querySelector('i').classList.add('active')
- }catch(e){fail(e)}
+ }catch(e){if(!cameraSignal.aborted)fail(e)}
 }
 $('cam').disabled=false;$('cam').onclick=start
-window.addEventListener('pagehide',()=>stop())
+window.addEventListener('pagehide',()=>stop(),{signal})
+let frameId
+signal.addEventListener('abort',()=>{cancelAnimationFrame(frameId);stop()},{once:true})
 async function consume(now){
  if(busy||!hot||now-stamp<30||lastCapture===video.currentTime||video.readyState<2)return
  lastCapture=video.currentTime;stamp=now;busy=true
@@ -160,7 +198,9 @@ function draw(){
  vrm.update(dt)
  controls.update()
  renderer.render(scene,camera)
- requestAnimationFrame(draw)
+ frameId=requestAnimationFrame(draw)
 }
 framing()
 draw()
+
+}

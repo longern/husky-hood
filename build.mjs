@@ -10,12 +10,23 @@ await build({
   format: 'esm'
 })
 
+// A separate entry keeps the VRM runtime and the live UI out of the viewer.
+await build({
+  entryPoints: ['model/live/inline.js'],
+  outfile: 'docs/mocap.js',
+  loader: {'.html': 'text'},
+  bundle: true,
+  minify: true,
+  legalComments: 'inline',
+  format: 'esm'
+})
+
 // GitHub Pages can serve either the repository root or docs/.
 // Keep links, GLTFLoader requests and downloads relative to the same assets.
 // Version the live model and its paint guide so returning visitors get the
 // new mesh even when GitHub Pages caches the old binary under the same name.
 let page = await readFile('docs/index.html', 'utf8')
-const asset = /\b(href|src|data-dome|data-back|data-normal|data-shadow|data-prints)="([\w.-]+\.(?:css|js|glb|pdf|blend|bin|png))(?:\?v=[a-f0-9]+)?"/g
+const asset = /\b(href|src|data-dome|data-back|data-normal|data-shadow|data-prints|data-module|data-avatar|data-tracking)="((?:\.\.\/live\/)?[\w.-]+\.(?:css|js|glb|pdf|blend|bin|png|vrm))(?:\?v=[a-f0-9]+)?"/g
 const hashes = new Map()
 const sizes = new Map()
 for (const [, , name] of page.matchAll(asset)) {

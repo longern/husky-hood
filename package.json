@@ -8,6 +8,6 @@
   "private": true,
   "scripts": {
     "build": "node build.mjs",
-    "start": "python3 -m http.server 3000 --directory docs"
+    "start": "python3 serve.py"
   }
 }

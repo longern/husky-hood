@@ -10,11 +10,12 @@
 
 ## S11 直播动捕
 
-[打开摄像头体验页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S11-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S11-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S11-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S11-Live.blend)
+[首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S11-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S11-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S11-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S11-Live.blend)
 
-1. 用新版 Chrome 或 Edge 打开页面。启动时播放演示，点击「开启摄像头」后才会请求视频权限。页面在本机识别动作，不申请麦克风权限，不录制或上传画面。
+1. 用新版 Chrome 或 Edge 打开首页，点右上角「动捕」进入角色演示。点击「开启摄像头」后才会请求视频权限，授权后再加载人脸与姿态识别模型。页面在本机识别动作，不申请麦克风权限，不录制或上传画面。
 2. 面向镜头，露出双肩，放松嘴巴后点「校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。可在设置中调整口型幅度和动作平滑程度。
 3. 直播时可在设置中选择绿幕和「纯净画面」，再用直播软件采集窗口。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
+4. 点「返回头套」退出动捕。网页会关闭摄像头、停止识别，并保留刚才的头套视角、缩放和眼网印花。
 
 页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播版沿用 S11，实体头套已更新至 S12。
 
@@ -113,9 +114,9 @@ npm run build
 
 ## 本地运行
 
-已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
+在仓库根目录运行 `npm start`，访问 <http://localhost:3000/>。首页同时用到了 `docs/` 和 `live/`，本地预览服务会提供这两个目录。
 
-首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`eye-prints.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`motion-panel.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`eye-prints.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js`、`docs/mocap.js`、`docs/index.html` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
 `python model/zipper_preview.py` 可从 S12 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S12 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 
