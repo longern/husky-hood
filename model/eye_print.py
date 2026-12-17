@@ -77,7 +77,79 @@ def print_eye(positions, side, *, height_scale=1.0, iris_radius=7.13):
     iris=blend(iris,[1,1,1],np.maximum(soft(shine,1.09,.53),.96*spot(xx-.05,v-2.72,.47,.51)))
     return blend(iris,edge,soft(margin,-.20,.48))
 
-def recolour(path):
+def print_ink(pos,side,style):
+    # Local coordinates relative to the printed pupil in millimetres.
+    u=pos[:,0]-32.55
+    v=pos[:,1]-176.60
+    rng=np.random.default_rng(56+side)
+    if style=='soft':
+        half,center,offset,slope,upper,lower,exponent=9.38,.06,-.36,1.62,6.62,6.61,.64
+        radius,pupil,light=8.48,4.82,1.38
+    elif style=='keen':
+        half,center,offset,slope,upper,lower,exponent=9.94,.07,-.52,2.82,4.94,5.24,.81
+        radius,pupil,light=7.74,3.50,1.12
+    elif style=='balanced':
+        half,center,offset,slope,upper,lower,exponent=9.72,.16,-.41,2.26,5.56,5.95,.77
+        radius,pupil,light=7.95,3.97,1.23
+    else:
+        raise ValueError(f'Unknown eye print: {style}')
+    # Two independent eyelids, softly tapered on the inside. The upper edge
+    # runs comparatively straight near the tear duct, steeper towards the temple.
+    a=(u-center)/half
+    b=v-offset-slope*a
+    f=np.maximum(0,1-a*a)
+    cap=upper*f**exponent*(1+.02*a)
+    floor=lower*f**(.72 if style=='soft' else .77)*(1-.16*a)
+    top=b-cap
+    base=-b-floor
+    corner=half*(abs(a)-1.)
+    d=np.maximum(np.maximum(top,base)*np.clip(1-.40*a*a,.54,1.),corner)
+    up=soft(b,-.87,.84)
+    wt=(1.14+.47*up)*(.98-.46*soft(abs(a),.48,1.15))
+    contour=d-wt
+    # Keep the corners continuous without wrapping into a broad oval outline.
+    tip=2.46 if style=='keen' else (1.74 if style=='soft' else 2.16)
+    temporal=np.sqrt(((u-(half-.62))/tip)**2+((b-.10)/.84)**2)-1
+    medial=np.sqrt(((u+(half-.42))/1.96)**2+((b+.32)/.88)**2)-1
+    contour=np.minimum(contour,np.minimum(temporal,medial))
+    wisp=.12*np.sin(4.3*u+.4*b)+.095*np.sin(10*u-1.3*b)+.08*rng.standard_normal(len(u))
+    white=np.array([.895,.831,.76])
+    edge=blend(white,[.30,.268,.239],.54*soft(contour,3.9,.4))
+    edge=blend(edge,[.024,.017,.017],soft(contour+wisp,1.19,-.34))
+    edge=blend(edge,[.004,.003,.004],soft(contour,.2,-.65))
+    # Sight line and specular reflections stay aligned between both eyes.
+    x=side*u
+    y=v+.16
+    t=np.arctan2(y,x)
+    r=np.hypot(x,y)
+    rn=r/radius
+    inner,mid,outer,ring=LEFT if side==1 else RIGHT
+    phase=t+.024*np.sin(15*t+5*rn)+.017*np.sin(8*t-4*rn)
+    rays=.104*np.sin(58*phase+3*rn)+.091*np.cos(101*phase-4*rn)+.062*np.sin(164*phase+8*rn)+.064*np.cos(27*phase+6*rn)+.052*rng.standard_normal(len(r))
+    fringe=.050*np.sin(53*phase)+.056*np.cos(32*phase)+.043*np.cos(21*phase)
+    ringpos=(r-pupil)/(radius-pupil)
+    iris=blend(inner,mid,soft(ringpos+.82*fringe,-.09,.31))
+    iris=blend(iris,outer,soft(ringpos+.89*fringe,.29,.76))
+    lum=(.74+.50*soft(y,2.5,-4.6))*(1+rays+.065*np.cos(t*16+r*4))
+    lum*=1-.48*soft(top,-4.1,-.29)
+    if side==-1:lum*=1.08
+    iris*=lum[:,None]
+    iris=blend(iris,ring,soft(rn+.12*fringe,.839,.996))
+    iris=blend(iris,[.016,.010,.010],soft(rn,.985,1.049))
+    iris=blend(iris,[.0016,.0016,.0032],soft(r,pupil+.19,pupil-.19))
+    iris+=spot(x+1.45,y-2.2,5.6,2.35)[:,None]*[.045,.060,.088]
+    iris+=spot(x-3.23,y+3.28,1.92,.60)[:,None]*[.062,.059,.053]
+    iris=blend(iris,[.004,.003,.004],soft(d,-1.28,.22))
+    # A shared soft box above camera left plus a pinprick bounce.
+    lx=x+2.24
+    ly=y-(2.31 if style=='soft' else 1.98)
+    iris+=spot(lx,ly,1.70,1.32)[:,None]*[.29,.30,.33]
+    shine=np.hypot(lx*.87,ly*1.06)
+    iris=blend(iris,[1,1,1],np.maximum(soft(shine,1.13*light,.59*light),.94*spot(lx-2.29,ly-.58,.57,.54)))
+    iris+=spot(x-2.46,y+2.60,.66,.40)[:,None]*[.38,.39,.39]
+    return blend(iris,edge,soft(d,-.14,.38))
+
+def insert_data(path):
     data = bytearray(path.read_bytes())
     length = struct.unpack_from('<I',data,12)[0]
     header = json.loads(data[20:20+length])
@@ -97,6 +169,24 @@ def recolour(path):
     # Each solid consists of the printed face, black backing and hole walls.
     # Keep the ink on the front only, including when the palette is changed.
     count = mesh['extras']['frontVerticesPerEye']
+    return data, mesh, pos, colours, n, count
+
+
+def write_prints(path, output):
+    # Packed RGB8 for both printed faces per style. The original ink, backing,
+    # hole walls, frame and all geometry remain in the shared GLB.
+    _, _, pos, _, _, count = insert_data(path)
+    half = pos[:count].astype(float) * 1000
+    packed = bytearray()
+    for style in ('soft', 'balanced', 'keen'):
+        for side in (1, -1):
+            rgb = print_ink(half, side, style)
+            packed.extend(np.rint(255 * rgb).clip(0, 255).astype('u1').tobytes())
+    output.write_bytes(packed)
+
+
+def recolour(path):
+    data, mesh, pos, colours, n, count = insert_data(path)
     half = pos[:count].astype(float) * 1000
     for side, start in [(1, 0), (-1, n)]:
         rgb = print_eye(half, side, height_scale=mesh['extras']['eyeHeightScale'], iris_radius=7.92)
@@ -106,4 +196,10 @@ def recolour(path):
     path.write_bytes(data)
 
 if __name__ == '__main__':
-    recolour(Path('docs/Husky-EyeMesh-S12.glb'))
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--prints-only', action='store_true', help='Keep the original GLB as published')
+    path = Path('docs/Husky-EyeMesh-S12.glb')
+    if not parser.parse_args().prints_only:
+        recolour(path)
+    write_prints(path, Path('docs/Eye-Prints-S12.bin'))

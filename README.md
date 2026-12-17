@@ -32,9 +32,17 @@ S12 沿用 S11 的涂装。S11 按三视设计图抬高了白眉，让鼻梁白�
 
 S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西伯利亚哈士奇 [Boutros](https://commons.wikimedia.org/wiki/File:Bi-eyed_siberian_husky.jpg)（公有领域）。白眉向下连到脸颊，眼下留白，深灰沿眼孔上缘轻扫。
 
-[佩戴眼网](https://husky-hood.pupplay.men/?eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载独立眼网 GLB](docs/Husky-EyeMesh-S12.glb)　·　[S12 网片纸样 PDF（1∶1）](docs/S12-EyeMesh-Pattern.pdf)
+[佩戴眼网](https://husky-hood.pupplay.men/?eyeMesh=on)　·　[眼网特写](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[下载原版眼网 GLB](docs/Husky-EyeMesh-S12.glb)　·　[S12 网片纸样 PDF（1∶1）](docs/S12-EyeMesh-Pattern.pdf)
 
-「异色瞳眼网」位于底部工具栏的「配件」中，默认开启。[关闭眼网](https://husky-hood.pupplay.men/?eyeMesh=off)后可直接查看假人眼睛。两片单向弯曲 PVC 眼网和暖白色软框一起显示。印花采用短杏仁形，印花瞳心距为 65.1 mm。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。眼网随头套一起隐藏或半透明。「头模眼周彩绘」单独控制假人皮肤，两个开关互相独立。
+在「配件 → 异色瞳眼网」下切换眼神，默认选中「清朗」。切换时保留视角和缩放。以下链接可直接打开对应的眼部特写。
+
+[原版](https://husky-hood.pupplay.men/?view=eyes&gaze=original)　·　[亲和](https://husky-hood.pupplay.men/?view=eyes&gaze=soft)　·　[清朗](https://husky-hood.pupplay.men/?view=eyes&gaze=balanced)　·　[锐利](https://husky-hood.pupplay.men/?view=eyes&gaze=keen)
+
+眼网默认开启。[关闭眼网](https://husky-hood.pupplay.men/?eyeMesh=off)后可直接查看假人眼睛。两片单向弯曲 PVC 眼网和暖白色软框一起显示。印花采用短杏仁形，印花瞳心距为 65.1 mm。佩戴者左眼冰蓝、右眼橙棕，正面看时蓝眼在画面右侧。眼网随头套一起隐藏或半透明。「头模眼周彩绘」单独控制假人皮肤，两个开关互相独立。
+
+右上角「下载 → 眼网与软框」会标明选中的眼神，下载的 GLB 包含这款印花。四款共用同一张纸样。Blender 工程保留原版眼网，切换时可隐藏原眼网和软框，导入新下载的 GLB。
+
+网页共用一份眼网模型。原版印花在 GLB 中，另三款仅保存网片正面 RGB 数据，合计 371,160 字节。运行 `python model/eye_print.py --prints-only` 可单独生成 `docs/Eye-Prints-S12.bin`，然后运行 `npm run build` 更新网页。
 
 眼网与头套分别下载。将眼网 GLB 与头套 GLB 按原坐标、相同比例导入即可对齐。网片 `EyeMesh` 和软框 `WarmWhiteFrame` 是两个独立网格。印花颜色保存在网片的 `COLOR_0` 中，暖白色由软框的独立材质控制。修改 `model/eye_print.py` 中的 `LEFT` 和 `RIGHT` 线性 RGB 色表，运行 `python model/eye_print.py` 和 `npm run build` 可只更新印花与页面资源版本。
 
@@ -55,7 +63,7 @@ S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西�
 | 视角 | 正面、30°、45°、侧面、背面、顶部、眼部、拉链。窄屏上的缩放按钮也在这里 |
 | 显示 | 显示头套、显示头模、隐藏狗耳、网格线框 |
 | 材质 | 选择乳胶光泽，切换乳胶微纹理，开启头套半透明并调整不透明度 |
-| 配件 | 后中拉链、异色瞳眼网、头模眼周彩绘 |
+| 配件 | 后中拉链、异色瞳眼网及四种眼神、头模眼周彩绘 |
 | 旋转、重置 | 开始或暂停自动旋转，或回到正面并恢复默认缩放 |
 
 点击右上角的「下载」可选择 S12 头套模型、Blender 工程、上色参考、S12 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
@@ -107,7 +115,7 @@ npm run build
 
 已构建的静态站点位于 `docs/`。运行 `python3 -m http.server 3000 --directory docs` 后访问 <http://localhost:3000/>。
 
-首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`eye-prints.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
 `python model/zipper_preview.py` 可从 S12 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S12 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 

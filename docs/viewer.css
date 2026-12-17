@@ -281,7 +281,28 @@ h2 {
 }
 .row.active::after { background:radial-gradient(circle at 28px,#fff 9.5px,#ffffff00 10.5px),#087df4 }
 .panel p { color:var(--muted);font-size:12px;line-height:1.6;margin:0 0 4px 36px }
-#eyeMeshError { color:#a63625 }
+#eyeMeshError,#printError { color:#a63625 }
+#gazes {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  margin:1px 1px 6px;
+  padding:3px;
+  border-radius:22px;
+  background:#525d7612;
+}
+#gazes button {
+  min-height:38px;
+  padding:0;
+  color:#3e4c60;
+  border-radius:20px;
+  font-size:14px;
+  font-weight:500;
+}
+#gazes .active {
+  color:white;
+  background:#253348;
+  box-shadow:0 1px 4px #27374d30;
+}
 #presets,#swatches { display:grid;gap:6px }
 #presets { grid-template-columns:repeat(4,1fr) }
 #presets button,#swatches button {
@@ -449,6 +470,26 @@ h2 {
     translate:0 clamp(-84px,-10dvh,-42px);
   }
   body:has(#dock [aria-expanded=true]) article { opacity:0 }
+  /* Leave both eyes visible above the picker, even in the eye close-up. */
+  body:has(#accessories:not([hidden])):has(article:not(.zoomed)) canvas {
+    translate:0 clamp(-144px,calc(50dvh - 430px),-84px);
+  }
+  body:has(#accessories:not([hidden])):has(article.zoomed) canvas {
+    translate:0 clamp(-158px,calc(50dvh - 450px),-40px);
+  }
+}
+@media (max-width:609px) and (min-aspect-ratio:4/3) {
+  #dock #accessories {
+    position:fixed;
+    width:210px;
+    left:auto;
+    right:12px;
+    bottom:calc(var(--bottom) + var(--bar) + var(--panel-gap));
+    padding:8px;
+    transform:none;
+    transform-origin:bottom right;
+  }
+  body:has(#dock #accessories:not([hidden])) canvas { translate:-19vw 0 }
 }
 @media (max-width:920px) and (min-aspect-ratio:4/3) and (min-width:610px) {
   #dock .panel {
@@ -466,6 +507,10 @@ h2 {
   h1 { font-size:20px }
   article p { display:none }
   body:has(#dock [aria-expanded=true]) article { opacity:0 }
+}
+@media (max-height:370px) and (orientation:landscape) {
+  /* Keep the download button clear of the close button on short displays. */
+  body:has(#accessories:not([hidden])) header { visibility:hidden }
 }
 @media (max-width:960px) {
   body:has(#download[aria-expanded=true]) article { opacity:0 }

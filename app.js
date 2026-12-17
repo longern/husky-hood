@@ -1,4 +1,5 @@
 import {createShellPreview} from './dome.js'
+import {loadEyes} from './eye-prints.js'
 import {createEyePaint} from './eye-paint.js'
 import {CanvasRenderer} from './canvas-renderer.js'
 import * as T from 'three/webgpu'
@@ -265,8 +266,7 @@ eyeMesh.onclick=async()=>{
   eyeMesh.setAttribute('aria-busy','true')
   insertError.hidden=true
   try{
-   const {scene:part}=await loader.loadAsync($('#eyeMeshFile').href)
-   if(!part.getObjectByName('EyeMesh')?.isMesh)throw new Error('Missing eye mesh')
+   const part=await loadEyes(loader,params.get('gaze'),()=>{dirty=true})
    // Collect both the PVC and its removable frame before adding depth passes.
    const pieces=part.getObjectsByProperty('isMesh',true)
    for(const piece of pieces){
