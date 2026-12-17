@@ -25,7 +25,7 @@ def print_state(obj, folder):
     depsgraph = bpy.context.evaluated_depsgraph_get()
     mesh = obj.evaluated_get(depsgraph).data
     keys = tuple(key.name for key in obj.data.shape_keys.key_blocks)
-    assert len(keys) == 54
+    assert len(keys) in (54, 55)
     buf = np.empty(len(mesh.vertices)*3, dtype=np.float32)
     geometry = sha256()
     for attr in ("co", "normal"):
@@ -47,6 +47,16 @@ with TemporaryDirectory() as tmp:
     expected = print_state(original, tmp)
     docs = Path(__file__).resolve().parents[1] / "docs"
     hood = load(docs / "Husky-S11.blend")
+    hem = hood.data.shape_keys.key_blocks["54  Clean cut hem"]
+    assert hem.value == 1
+    # The hem is a real change to the print. At zero, the former shell must
+    # be byte-identical, including its evaluated normals and triangle order.
+    hem.value = 0
+    keys, geometry, stl = print_state(hood, tmp)
+    assert (keys[:-1], geometry, stl) == expected
+    hem.value = 1
+    expected = print_state(hood, tmp)
+    assert expected[2] != stl
     assert hood["乳胶微纹理"]
     photo = bpy.data.scenes["S11   |   Studio"]
     assert photo.objects[hood.name] == hood
@@ -67,4 +77,4 @@ with TemporaryDirectory() as tmp:
         print("Micro-normal", enabled, "driver", strength)
         assert strength == float(enabled)
         assert print_state(hood, tmp) == expected
-    print("PASS: original and both S11 previews have identical geometry, vertex normals and STL triangles.")
+    print("PASS: key 54 at zero restores the original. Micro-normal on/off gives identical new STL data.")

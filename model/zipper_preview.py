@@ -5,13 +5,14 @@ from pathlib import Path
 import struct
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 from scipy.interpolate import CubicSpline, RBFInterpolator
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, cKDTree
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-SOURCE = "e5f45089e780ea581a994266d104b806ade9d26a2c668596f4e30bb497bac2c8"
+SOURCE = "9f9c4caa56edcd19ecb9cab24a0e4e0d338b6f44b4219e6685d2ad8f2bce99bb"
 
 
 def shell():
@@ -41,7 +42,7 @@ def ramp(t):
 
 def width(h):
     # Widen across the recess under the slider, taper to the narrow neck slot.
-    return 6 + 13 * ramp((h - 174) / 63) + 12 * ramp((h - 47) / 10) * ramp((116 - h) / 40)
+    return 6 + 13 * ramp((h - 174) / 63) + (5 + 7 * ramp((h - 47) / 10)) * ramp((116 - h) / 40)
 
 
 def edges(f):
@@ -85,7 +86,7 @@ def triangulate(uv, samples):
 def build():
     v, normals, colors, faces = shell()
     x, y, z = v.T
-    # Unroll the outside, rounded neck edge and inside into a single strip.
+    # Unroll the outside, cut neck edge and inside into a single strip.
     # At the crown a polar coordinate keeps the surface single-valued.
     h = np.where(y > 204, 204 + 84 * np.arctan2(y - 204, -22 - z), y)
     origin = 47.5 - np.pi * 1.85 / 2
@@ -97,7 +98,7 @@ def build():
     uv = np.c_[x[ring], s[ring]]
     # Stay clear of the ear preview. Both options can be active at once.
     assert z[faces[removed]].max() < -62
-    # Sample the tight roll at the same heights as its boundary, with
+    # Sample the cut edge at the same heights as its boundary, with
     # intermediate rows to keep the silhouette smooth under magnification.
     turn = np.sort(s[ring][(x[ring] > 0) & (abs(s[ring]) < 3.1)])
     middle = (turn[1:] + turn[:-1]) / 2
@@ -114,7 +115,7 @@ def build():
     outside = np.unique(faces[(~removed) & np.isin(faces, ring).any(axis=1)])
     # Use a constant span for the hem guide, independent of the wider
     # footprint of the lower zipper reinforcement.
-    guide = perimeter(faces[((abs(x) < 6) & (z < -60) & (h < 280))[faces].any(axis=1)])
+    guide = perimeter(faces[((abs(x) < 11) & (z < -60) & (h < 280))[faces].any(axis=1)])
     side = np.r_[guide[(x[guide] > 0) & (abs(s[guide]) < 85)],
                  ring[(x[ring] > 0) & (abs(s[ring]) >= 85) & (abs(s[ring]) < 219)]]
     side = side[np.argsort(s[side])]
@@ -127,23 +128,29 @@ def build():
     targets = np.vstack([v[outside, 1:], center])
     distance = abs(s[side])
     # Let the existing skull curvature dominate above the neck.
-    weight = .15 + 7.85 * ramp((distance - 27) / 25) + 1600 * ramp((distance - 152) / 56)
+    weight = 65 * (1 - ramp((distance - 16) / 16)) + .15 + 7.85 * ramp((distance - 27) / 25) + 1600 * ramp((distance - 152) / 56)
     reg = np.r_[np.full(len(outside), .003), weight]
     sheet = RBFInterpolator(anchors, targets, smoothing=reg)
 
     # A thin plate rounds off the tight turn at the hem. Instead sweep the
     # actual side profile across the slit with a symmetric quadratic bow.
-    # Transport the roll in Y and Z together to preserve its cross-section.
+    # Transport the cut edge in Y and Z together to preserve its cross-section.
     t = s[side]
-    edge = CubicSpline(t, v[side])
+    # Average small row-to-row changes in the guide above the cut. Without
+    # this, the staggered boundary propagates a crease across the centre.
+    samples = np.arange(-26., 26.01, .1)
+    edge0 = CubicSpline(t, v[side])(samples)
+    soft = gaussian_filter1d(edge0, 18., axis=0)
+    strength = ramp((abs(samples)-3.1)/2.9)*ramp((21-abs(samples))/4)
+    edge = CubicSpline(samples, edge0 + strength[:,None]*(soft-edge0))
     edge_paint = CubicSpline(t, colors[side])
-    bow = np.c_[-.006 * np.exp(-(t / 2.2)**2), np.full(len(t), -.008)]
-    blend = ramp((abs(t) - 3) / 6)[:, None]
+    bow = np.c_[-.006 * np.exp(-(t / 2.2)**2), np.full(len(t), -.0135)]
+    blend = ramp((abs(t) - 12) / 8)[:, None]
     bend = CubicSpline(t, (1 - blend) * bow + blend * slope / a)
 
     def surface(uv):
         u, t = uv.T
-        w = 1 - (1 - ramp((abs(t) - 4.5) / 7)) * (1 - ramp((abs(u) - 4) / 3.5))
+        w = 1 - (1 - ramp((abs(t) - 4.0) / 10)) * (1 - ramp((abs(u) - 7.5) / 5))
         yz = np.zeros_like(uv)
         i = w < 1
         curve = edge(t[i])

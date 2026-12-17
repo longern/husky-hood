@@ -246,7 +246,7 @@ def main():
     studio(scene)
     photo_scene(scene)
     text = bpy.data.texts["K - READ ME"]
-    if not text.as_string().startswith("S11 STUDIO"):
+    if "S11 STUDIO" not in text.as_string():
         text.from_string("""S11 STUDIO
 在材质预览或渲染模式查看。选中 Hood，在对象属性 → 自定义属性切换「乳胶微纹理」。
 右上角场景菜单选 S11 | Studio，按 F12 渲染灰色背景棚拍。两场景共用同一个头套。

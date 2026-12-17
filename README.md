@@ -10,7 +10,9 @@
 
 ## S11 的白眉、眼尾与可选眼网
 
-S11 按三视设计图抬高了白眉，让鼻梁白纹在两眉之间收尖。深灰色沿眉弓、眼尾和太阳穴连续向后下方过渡。新喷色只更新了头套的顶点颜色，保留 S10 的网格、眼孔、拉链、53 个形态键和配件位置。
+S11 按三视设计图抬高了白眉，让鼻梁白纹在两眉之间收尖。深灰色沿眉弓、眼尾和太阳穴连续向后下方过渡。后颈和拉链一直到切口都保持深灰，侧颈保留与暖白的过渡。
+
+下摆沿颈部曲面平切，内外转角略微倒圆。前颈最低点比原来抬高约 0.4 mm，拉链位置不变。Blender 保留原有 53 个形态键，新增的 `54  Clean cut hem` 默认为 1，调到 0 可以恢复卷边几何。这个形态键会改变打印轮廓，后颈喷色不随它改变。
 
 [喷色生成说明](model/spray.md)介绍了如何调节分色线与渐变宽度。生成脚本会检查两侧眼尾的六条深灰等值线和原浅斑位置的颜色变化。
 
@@ -52,7 +54,7 @@ S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西�
 
 ## 旧版存档
 
-[S10 模型、Blender 工程和上色参考](https://github.com/longern/husky-hood/tree/002180284e925b6cd578ddc560d203325266cea2/docs)保留在 Git 历史中。S11 沿用 S10 的眼网纸样、去耳和无拉链补面。
+[S10 模型、Blender 工程和上色参考](https://github.com/longern/husky-hood/tree/002180284e925b6cd578ddc560d203325266cea2/docs)保留在 Git 历史中。S11 沿用 S10 的眼网纸样和去耳补面，无拉链补面已按平切下摆重新生成。
 
 S、S4 至 S8 已移出发布目录。可在清理前的提交中下载[旧版模型、Blender 工程和上色参考](https://github.com/longern/husky-hood/tree/729ea67079649e458dae01a60ce25014c3a2e8f5/docs)，或查阅[版本说明与对照图](https://github.com/longern/husky-hood/blob/729ea67079649e458dae01a60ce25014c3a2e8f5/README.md)。
 
@@ -74,17 +76,23 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 Blender 工程已内嵌贴图。选中 S11 头套，打开「对象属性 → 自定义属性 → 乳胶微纹理」。用材质预览或渲染模式看效果。右上角场景菜单切到 `S11   |   Studio`，按 F12 可用 Cycles 渲染灰色背景棚拍。摄影棚与默认编辑场景共用头套、头模和配件。背景纸只在摄影棚场景中。
 
-微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模与拉链。原版 GLB 保留原始模型和喷色。
+微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模与拉链。下载的 GLB 使用平切下摆和更新后的喷色。
 
-维护贴图、灯组和工程时，在仓库根目录运行以下命令。最后两条 Blender 命令分别写入发布工程和对比原始 S11 的打印网格。校验需要一份更新前的工程。
+重建下摆时，从原版 S11 读取网格和工程。以下命令会覆盖发布模型，请先保存自己的修改。校验脚本会检查形态键归零后能否还原卷边，以及微纹理开关是否影响平切版的 STL。
 
 ```sh
-python model/bake_latex.py
+mkdir -p build
+git show d42bc7a:docs/Husky-S11.glb > build/rolled.glb
+git show d42bc7a:docs/Husky-S11.blend > build/rolled.blend
+python model/trim_hem.py build/rolled.glb
+blender -b build/rolled.blend --python-exit-code 1 -P model/trim_blend.py
+python model/zipper_preview.py
 blender -b --factory-startup --python-exit-code 1 -P model/bake_occlusion.py
-blender -b docs/Husky-S11.blend --python-exit-code 1 -P model/studio_blend.py
-blender -b --python-exit-code 1 -P model/check_studio.py -- /path/to/original-S11.blend
+blender -b --python-exit-code 1 -P model/check_studio.py -- build/rolled.blend
 npm run build
 ```
+
+单独更新贴图与灯组时，先运行 `python model/bake_latex.py`，再运行 `blender -b docs/Husky-S11.blend --python-exit-code 1 -P model/studio_blend.py` 并重新构建网页。
 
 `docs/Hood-shadow.bin` 按 AM-056 的顶点顺序保存头套遮光比例。头模或头套几何改变后需重新生成。只改网页布光或材质参数时运行 `npm run build` 即可。
 
