@@ -221,7 +221,6 @@ function draw(){
   const bend=mix('bend'+side,a?a.flex:.141+go*1.769,sm)
   const up=mix('up'+side,a?a.up:go,sm)
   const plane=mix('plane'+side,a?a.up:.55+.45*go,sm)
-  bone(side+'Shoulder').rotation.z=-s*.075
   poseArm(bone,side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t))
   for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
  }

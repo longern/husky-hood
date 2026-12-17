@@ -54,7 +54,9 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 `bake.py` 将头套顶点色投射到低面数模型。`avatar.py` 生成身体基础权重、掌垫、异色瞳、口型和表情。`export.py` 写出两份供构建使用的 `.base` 文件和用于 Blender 导入的 GLB。运行最后一步 `blender_live.py` 才会生成可播放的 VRM 和 Blender 工程。
 
-`rig_fit.py` 通过 HM08 原始顶点编号转移 MPFB 的 Rigify 人体权重，沿衣服边线平滑过渡，保留独立手套、脚爪和领口的绑定。左右各有肩、肘、前髋、后髋和膝盖五根辅助骨。Blender 使用局部旋转复制约束，VRM 1.0 使用 `VRMC_node_constraint`。两者都包含 52 根人形骨、7 根尾骨和 10 根辅助骨。工程只保留用于变形的骨骼，不包含整套 Rigify 动画控制器。VRM 0.x 将相同的权重按比例分配到辅助骨对应的父骨与活动骨，使用 59 根骨骼。
+`rig_fit.py` 通过 HM08 原始顶点编号转移 MPFB 的 Rigify 人体权重，沿衣服边线平滑过渡，保留独立手套、脚爪和领口的绑定。左右各有肩、肘、前髋、后髋和膝盖五根辅助骨。Blender 使用局部旋转复制约束，VRM 1.0 使用 `VRMC_node_constraint`。两者都包含 52 根人形骨、7 根尾骨和 10 根辅助骨。工程只保留用于变形的骨骼，不包含整套 Rigify 动画控制器。VRM 0.x 使用 59 根骨骼。导出时先将辅助骨权重分配到父骨与活动骨，再单独加宽腋下和肘窝的权重过渡，减轻屈肘时的挤压。
+
+构建时在 Blender 中采样 45°、80°、105°、124° 四个屈肘姿势。用 Corrective Smooth 平滑袖子，在肘尖附近提高 Preserve Volume 的影响。SciPy 的非负最小二乘求解器将四组目标位置共同拟合到上臂、肘部辅助骨和前臂。采样结束后移除临时修改器，工程与 VRM 直接使用拟合后的蒙皮权重。VRM 1.0 播放器需要支持[节点旋转约束](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_node_constraint-1.0/README.md)才能还原辅助骨的效果。
 
 `collar.py` 使头套切口和连体服衣领共用一组截面。`grain.py` 生成独立的纹理坐标和微纹理法线贴图，衣服的第二套 UV 来自 Blender 的分岛展开。头套的适配比例、颈部修形与开口只在动捕导出中生效。
 
@@ -68,7 +70,9 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 手工编辑后请另存工程。脚本重建使用源网格，无法自动读取另存的手工改动。VRM 文件仍由导出流程单独生成。
 
-`motion.js` 和 `elbow.js` 使用上臂转动确定屈肘平面，前臂沿固定轴弯曲，手腕补偿上臂的轴向转动。屈肘角度平滑限幅到约 127°。网页直接使用文件内的蒙皮权重。实际效果取决于播放器的约束支持、动捕输出和动作幅度。大角度动作仍可能穿插。
+`motion.js` 和 `elbow.js` 在抬臂和前伸时让锁骨分担转动，保持上臂指向，再用上臂轴向转动确定屈肘平面，前臂沿固定轴弯曲，手腕补偿上臂的轴向转动。屈肘角度平滑限幅到约 127°。网页直接使用文件内的蒙皮权重。网页的锁骨联动和活动范围限制由 JavaScript 驱动，外部播放器使用自己的动作解算。实际效果取决于播放器的约束支持、动捕输出和动作幅度。大角度动作仍可能穿插。
+
+运行 `node --test tests/live-rig.mjs tests/live-face.mjs` 检查导出结果。手臂测试会检查两侧屈肘时肘尖到转轴的距离、上臂指向和手腕转动的连续性。
 
 ## 第三方组件
 

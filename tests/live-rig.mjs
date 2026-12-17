@@ -82,6 +82,63 @@ test('both forearms use a hinge and wrist orientation is continuous across the s
  }
 })
 
+test('the clavicle shares elevation without changing the upper arm aim',()=>{
+ for(const [side,sign] of [['left',1],['right',-1]]){
+  const bones={}
+  const get=k=>bones[k]??=new T.Object3D()
+  let last
+  for(let i=0;i<=160;i++){
+   const down=1.36-2.66*i/160,forward=.65
+   poseArm(get,side,sign,down,forward,1.91,1,1,0)
+   const shoulder=get(side+'Shoulder').quaternion
+   const aim=shoulder.clone().multiply(get(side+'UpperArm').quaternion)
+   const dir=new T.Vector3(sign,0,0).applyQuaternion(aim)
+   const expected=new T.Vector3(sign,0,0).applyEuler(new T.Euler(0,-sign*forward,-sign*(down+.075),'ZYX'))
+   assert.ok(dir.distanceTo(expected)<1e-6)
+   if(last)assert.ok(aim.angleTo(last)<.05)
+   last=aim
+  }
+  assert.ok(get(side+'Shoulder').rotation.z*sign>.3)
+ }
+})
+
+test('the outer elbow stays supported in both sleeves at 90 and 120 degrees',()=>{
+ const {doc,joints,world,read}=load('S16-Live-1.0.vrm')
+ const attrs=doc.meshes.find(m=>m.name==='Suit').primitives[0].attributes
+ const p=read(attrs.POSITION),ids=read(attrs.JOINTS_0),w=read(attrs.WEIGHTS_0)
+ for(const side of ['left','right']){
+  const lower=joints.findIndex(n=>n.name===side+'LowerArm')
+  const helper=joints.findIndex(n=>n.name===side+'ElbowSupport')
+  const portion=joints[helper].extensions.VRMC_node_constraint.constraint.rotation.weight
+  const hinge=world(joints[lower])
+  const samples=new Map()
+  for(let i=0;i<p.length/3;i++){
+   const point=new T.Vector3().fromArray(p,3*i).sub(hinge)
+   if(Math.abs(point.x)>.018 || Math.abs(point.y)>.018 || point.z>=0)continue
+   // Ignore duplicate positions along the UV seam.
+   samples.set(point.toArray().join(','),i*4)
+  }
+  assert.ok(samples.size>=20)
+  for(const degrees of [90,120]){
+   const angle=degrees*Math.PI/180
+   const ratio=[]
+   for(const start of samples.values()){
+    // Distances in the plane normal to the hinge scale by the modulus
+    // of the weighted sum of the three rotations about its shared pivot.
+    let x=0,y=0
+    for(let i=start;i<start+4;i++){
+     const a=angle*(ids[i]===lower?1:ids[i]===helper?portion:0)
+     x+=w[i]*Math.cos(a)
+     y+=w[i]*Math.sin(a)
+    }
+    ratio.push(Math.hypot(x,y))
+   }
+   ratio.sort((a,b)=>a-b)
+   assert.ok(ratio[Math.floor(ratio.length/2)]>(degrees===90?.93:.89),side+' '+degrees)
+  }
+ }
+})
+
 test('S16 jaw and inserts follow the skull, with independent overlapping lids',()=>{
  for(const file of ['S16-Live-1.0.vrm','S16-Live.vrm']){
   const {doc,joints,read}=load(file)

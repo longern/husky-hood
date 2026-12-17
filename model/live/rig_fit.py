@@ -71,7 +71,108 @@ def template(cage, names):
     return weights, fade
 
 
-def merge(j, w, source, fade, mesh):
+def sleeve_weights(weights, v, names):
+    x, y, z = v.T
+    for side, _ in SIDES:
+        u = x if side == 'left' else -x
+        upper, helper, lower = [names.index(side+key) for key in
+                                ('UpperArm','ElbowSupport','LowerArm')]
+        # Wrap the olecranon over the half-angle support. Keep the
+        # independently bound flexor surface clear of the inner fold.
+        mask = smooth(u,333,396)*smooth(u,562,495)*smooth(z,29,-35)
+        mask *= smooth(abs(y-1407),62,6)
+        rise = .5+.5*np.tanh((u-410)/25)
+        fall = .5+.5*np.tanh((u-483)/24)
+        for index, value in [(upper,1-rise),(helper,rise-fall),(lower,fall)]:
+            weights[:,index] += mask*(value-weights[:,index])
+        # Keep the arm and its helper on both sides of the axilla.
+        # Otherwise 4-weight truncation alternately drops the support
+        # or a trunk group at adjacent vertices, creasing the sleeve.
+        trunk = names.index('upperChest')
+        clav = names.index(side+'Shoulder')
+        support = names.index(side+'ShoulderSupport')
+        area = smooth(u,83,145)*smooth(y,1140,1235)*smooth(u,372,305)
+        for key in ('spine','chest'):
+            idx = names.index(key)
+            transfer = weights[:,idx]*area
+            weights[:,trunk] += transfer
+            weights[:,idx] -= transfer
+        # Smooth approximation to min, avoiding a crease where the two
+        # source weights meet. Preserve the first-order swing angle.
+        a = weights[:,upper]
+        b = weights[:,support]
+        c = weights[:,clav]
+        t = weights[:,trunk]
+        amount = SUPPORT['ShoulderSupport'][1]
+        prox, distal = (c+t)/(1-amount), a/amount
+        share = area*.86*prox*distal/np.cbrt(prox**3+distal**3+1e-9)
+        a -= amount*share
+        b += share
+        ratio = (1-amount)*share/np.maximum(1e-6,c+t)
+        c *= 1.-ratio
+        t *= 1.-ratio
+
+
+def fit_elbows(rig, suit, names, groups, weights, cage):
+    """Bake Blender's pose corrections to portable skin weights on the cage."""
+    from scipy.optimize import nnls
+    from mathutils import Quaternion
+    sub = next(m for m in suit.modifiers if m.type=='SUBSURF')
+    sub.show_viewport = False
+    arm = suit.modifiers.new('Elbow samples', 'ARMATURE')
+    arm.object = rig
+    corr = suit.modifiers.new('Sleeve correction', 'CORRECTIVE_SMOOTH')
+    corr.smooth_type = 'LENGTH_WEIGHTED'
+    corr.iterations = 6
+    corr.factor = .55
+    points = np.empty((len(cage), 3), dtype='f')
+    # Use Blender axes and millimetres throughout the least-squares fit.
+    rest = cage[:, [0, 2, 1]] * [1, -1, 1]
+    # Use a firmer target only at the bony landmark. A full DQ bend
+    # on the flexor side balloons the sleeve and closes the crease.
+    tip = np.hypot(abs(cage[:,0])-452, cage[:,1]-1407)
+    volume_mix = (.18+.82*smooth(tip,48,6))[:,None]
+    targets, frames = [], []
+    for angle in np.deg2rad([45, 80, 105, 124]):
+        for side, _ in SIDES:
+            bone = rig.pose.bones[side+'LowerArm']
+            bone.rotation_quaternion = Quaternion((0, 0, 1), -angle if side == 'left' else angle)
+        samples = []
+        for volume in (False, True):
+            arm.use_deform_preserve_volume = volume
+            graph = bpy.context.evaluated_depsgraph_get()
+            suit.evaluated_get(graph).data.vertices.foreach_get('co', points.ravel())
+            samples.append(points.copy()*1000)
+        targets.append(samples[0]+volume_mix*(samples[1]-samples[0]))
+        frames.append({b.name: np.array(b.matrix @ b.bone.matrix_local.inverted())
+                       for b in rig.pose.bones if 'Arm' in b.name or 'Elbow' in b.name})
+    targets = np.asarray(targets)
+    suit.modifiers.remove(corr)
+    suit.modifiers.remove(arm)
+    sub.show_viewport = True
+    for side, _ in SIDES:
+        bone = rig.pose.bones[side+'LowerArm']
+        bone.rotation_quaternion.identity()
+        keys = [side+k for k in ('UpperArm','ElbowSupport','LowerArm')]
+        cols = [names.index(k) for k in keys]
+        transforms = np.array([[f[k][:3] for k in keys] for f in frames])
+        dist = abs(cage[:,0]-bone.head.x*1000)
+        for i in np.flatnonzero(dist<116):
+            # Solve on the same three bones in every pose. A weak prior keeps
+            # ambiguous points near the hinge from changing groups abruptly.
+            basis = transforms @ np.r_[rest[i], 1000]
+            basis -= rest[i]
+            rhs = targets[:, i]-rest[i]
+            prior = weights[i,cols]
+            matrix = np.vstack([basis.transpose(0,2,1).reshape(-1,3), np.eye(3)*18, [500]*3])
+            w, _ = nnls(matrix, np.r_[rhs.ravel(), prior*18, 500])
+            blend = smooth(dist[i],116,68)*smooth(cage[i,2],50,-16)
+            solved = prior+blend*(w/w.sum()-prior)
+            for k, value in zip(cols, solved):
+                groups[k].add([int(i)], float(value), 'REPLACE')
+
+
+def merge(j, w, source, fade, mesh, cage, names):
     rows = np.arange(len(j))[:, None]
     weights = source * fade[:, None]
     np.add.at(weights, (rows, j), w*(1-fade[:, None]))
@@ -87,6 +188,17 @@ def merge(j, w, source, fade, mesh):
     alpha = .62*smooth(fade,.0,.3)[:,None]
     for _ in range(4):
         weights += alpha*((graph@weights)/count-weights)
+    # Spread compression into the side of the chest and the deltoid.
+    x, y, _ = cage.T
+    shoulder = smooth(abs(x),95,158)*smooth(abs(x),335,255)*smooth(y,1180,1250)*smooth(y,1470,1380)
+    for _ in range(3):
+        weights += (.54*shoulder[:,None])*((graph@weights)/count-weights)
+    sleeve_weights(weights, cage, names)
+    return weights
+
+
+def top_four(weights):
+    rows = np.arange(len(weights))[:,None]
     ids = np.argsort(-weights, axis=1, kind='stable')[:, :4]
     val = weights[rows, ids]
     val[val < 1e-6] = 0
@@ -169,6 +281,29 @@ def write_vrm(path, joints, weights):
                 projection[row,parent[i]] = 1-amount
                 row += 1
         folded = np.einsum('ijk,ij->ik', projection[joints], weights)
+        x, y, z = body['v'].T
+        for side_id, (side, _) in enumerate(SIDES):
+            u = x if side=='left' else -x
+            upper, lower = index[side+'UpperArm'], index[side+'LowerArm']
+            # Widen the swing transition across the axilla. Without the
+            # shoulder helper, the inside of the sleeve clips the chest.
+            bias = (.36*smooth(u,285,164)*smooth(y,1450,1340)-.16)*smooth(u,395,310)
+            shift = folded[:,upper]*bias
+            folded *= (1-shift[:,None])
+            folded[:,upper] += shift
+            # The legacy player only has a two-bone hinge. Distribute the
+            # inside fold over more loops, keeping the tip with the ulna.
+            mix = smooth(abs(u-452),146,75)
+            back = smooth(z,26,-34)
+            front = smooth(z,12,47)
+            fore = folded[:,lower]
+            target = smooth(u,297,607)
+            helper = 59+side_id*len(SUPPORT)+list(SUPPORT).index('ElbowSupport')
+            tip = np.sum(weights*(joints==helper),axis=1)
+            shift = mix*(front*(target-fore)+back*.28*tip)
+            shift = np.clip(shift,-fore,folded[:,upper])
+            folded[:,upper] -= shift
+            folded[:,lower] += shift
         joints = np.argsort(-folded,axis=1,kind='stable')[:,:4]
         weights = np.take_along_axis(folded,joints,axis=1)
         weights /= np.maximum(weights.sum(1,keepdims=True),1e-7)
@@ -216,12 +351,14 @@ def bind(rig, suit, cage):
     add_supports(rig)
     bpy.context.view_layer.objects.active = suit
     src, fade = template(cage['v'], names)
-    ids, w = merge(cage['joints'],cage['weights'],src,fade,suit.data)
+    weights = merge(cage['joints'],cage['weights'],src,fade,suit.data,cage['v'],names)
+    ids, w = top_four(weights)
     groups = [suit.vertex_groups.new(name=str(n)) for n in names]
     assert all(g.name in rig.data.bones for g in groups)
     for i, (js, ws) in enumerate(zip(ids,w)):
         for j, val in zip(js,ws):
             if val: groups[j].add([i],float(val),'REPLACE')
+    fit_elbows(rig, suit, names, groups, weights, cage['v'])
     # Blender interpolates groups through the same subdivision as the suit.
     # Retain the original dense weights outside the transferred regions.
     mask = suit.vertex_groups.new(name='MPFB coverage')

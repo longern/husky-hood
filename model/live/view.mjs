@@ -49,7 +49,6 @@ function pose(mode='stand',t=0){
  if(mode!=='T'){
   for (const [l,s] of [['left',1],['right',-1]]){
    let lift=mode==='wave'&&s===1
-   bone(l+'Shoulder').rotation.z=s*(-.075)
    poseArm(bone,l,s,lift?.632:1.242,lift?.33:.025,lift?1.91:.141,lift?1:0,lift?1:0,lift?.3*Math.sin(t*6):0)
    for(let fn of ['Index','Middle','Ring','Little']){
     for(let seg of ['Proximal','Intermediate','Distal'])bone(l+fn+seg).rotation.z=-s*(lift?.05:.19)
