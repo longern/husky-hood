@@ -40,8 +40,8 @@ function load(file){
  return {doc,parent,joints,influence,world,read}
 }
 
-test('S16 exports share pivots and use ten driven supports in VRM 1.0',()=>{
- const current=load('S16-Live-1.0.vrm'),compat=load('S16-Live.vrm')
+test('S17b exports share pivots and use ten driven supports in VRM 1.0',()=>{
+ const current=load('S17b-Live-1.0.vrm'),compat=load('S17b-Live.vrm')
  assert.equal(compat.joints.length,59)
  assert.equal(current.joints.length,69)
  for(const [i,n] of compat.joints.entries()){
@@ -103,7 +103,7 @@ test('the clavicle shares elevation without changing the upper arm aim',()=>{
 })
 
 test('the outer elbow stays supported in both sleeves at 90 and 120 degrees',()=>{
- const {doc,joints,world,read}=load('S16-Live-1.0.vrm')
+ const {doc,joints,world,read}=load('S17b-Live-1.0.vrm')
  const attrs=doc.meshes.find(m=>m.name==='Suit').primitives[0].attributes
  const p=read(attrs.POSITION),ids=read(attrs.JOINTS_0),w=read(attrs.WEIGHTS_0)
  for(const side of ['left','right']){
@@ -139,8 +139,8 @@ test('the outer elbow stays supported in both sleeves at 90 and 120 degrees',()=
  }
 })
 
-test('S16 jaw and inserts follow the skull, with independent overlapping lids',()=>{
- for(const file of ['S16-Live-1.0.vrm','S16-Live.vrm']){
+test('S17b jaw and inserts follow the skull, with independent overlapping lids',()=>{
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
   const {doc,joints,read}=load(file)
   const head=joints.findIndex(n=>n.name==='head')
   const mesh=name=>doc.meshes.find(m=>m.name===name)
@@ -176,5 +176,47 @@ test('S16 jaw and inserts follow the skull, with independent overlapping lids',(
   assert.deepEqual(shapes('surprised'),['browsUp'])
   assert.deepEqual(shapes('pucker'),['round','round','round'])
   assert.ok(shapes('blink').length===6)
+ }
+})
+
+test('both VRMs open along the S17b fold right up to the painted corners',()=>{
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const {doc,read}=load(file)
+  function lipData(name){
+   const mesh=doc.meshes.find(m=>m.name===name),part=mesh.primitives[0]
+   const position=read(part.attributes.POSITION)
+   const open=read(part.targets[mesh.extras.targetNames.indexOf('open')].POSITION)
+   return {position,open}
+  }
+  const hood=lipData('Hood'),mouth=lipData('Mouth')
+  // The liner runs from the upper edge to the lower edge in 18 rows.
+  // Both edges must stay welded to the moving shell, even across UV seams.
+  const row=mouth.position.length/18
+  assert.ok(Number.isInteger(row/3))
+  const point=(data,i)=>[...data.position.subarray(i,i+3),...data.open.subarray(i,i+3)].join(',')
+  const shell=new Set()
+  for(let i=0;i<hood.position.length;i+=3){
+   if(hood.position[i+1]<1.61 && Math.abs(hood.position[i+2])>.09)shell.add(point(hood,i))
+  }
+  const opening=new Set(),closed=new Set()
+  let apex=false
+  for(let i=0;i<row;i+=3){
+   const j=17*row+i
+   assert.deepEqual(mouth.position.subarray(i,i+3),mouth.position.subarray(j,j+3))
+   assert.ok(shell.has(point(mouth,i)) && shell.has(point(mouth,j)),file)
+   const [x,y,z]=mouth.position.subarray(i,i+3)
+   const gap=mouth.open[i+1]-mouth.open[j+1]
+   assert.ok(gap>=-1e-6)
+   if(Math.abs(x)<.002 && Math.abs(z)>.173 && Math.abs(y-1.5825)<.001 && gap>.03)apex=true
+   // The former taper stopped moving about 12 mm ahead of the corner.
+   if(Math.abs(z)>.113 && Math.abs(z)<.121 && gap>.0007)opening.add(Math.sign(x))
+   if(Math.abs(z)<.1096 && Math.abs(x)>.048){
+    assert.ok(Math.abs(gap)<1e-6)
+    closed.add(Math.sign(x))
+   }
+  }
+  assert.ok(apex)
+  assert.equal(opening.size,2)
+  assert.equal(closed.size,2)
  }
 })

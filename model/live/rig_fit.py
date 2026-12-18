@@ -379,6 +379,6 @@ def bind(rig, suit, cage):
     val[val<1e-6] = 0
     top[val==0] = 0
     val /= np.maximum(val.sum(1,keepdims=True),1e-7)
-    for name in ('S16-Live-1.0.vrm','S16-Live.vrm'):
+    for name in ('S17b-Live-1.0.vrm','S17b-Live.vrm'):
         write_vrm(Path(name),top,val)
     suit['source'] = 'HM08 • MPFB Rigify joint weights • S16 garment'

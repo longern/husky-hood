@@ -4,11 +4,12 @@ a=np.load('hood.npz');v=a['v'];f=a['f'];uv=a['uv']
 x,y,z=v.T
 # Keep the paint independent of the speech amplitudes in the animated rig.
 angle,h=oral.lip_coords(v)
-mask=(z>85)&(abs(x)<45)&(abs(h)<29)
+mask=(z>85)&(abs(x)<48)&(abs(h)<29)
 fs=f[mask[f].any(1)]
 tex=np.asarray(Image.open('Hood.png')).copy().astype(float)/255
 st=uv*len(tex)-.5
 texMask=np.zeros(tex.shape[:2])
+covered=np.zeros_like(texMask,dtype=bool)
 def finish():
  for fi in fs:
   p=st[fi];A=p[:2]-p[2]
@@ -22,16 +23,22 @@ def finish():
   uu,yy,zz=(bary@v[fi]).T
   # The lips reveal a charcoal rolled edge at the new split.
   q=bary@h[fi]
-  dark=smooth(abs(q),1.2,.33)*smooth(zz,99,118)*smooth(abs(uu),40,29)
+  dark=smooth(abs(q),1.2,.33)*smooth(zz,oral.CORNER_Z-2,104)*smooth(abs(uu),45,39)
   shade=np.array([.064,.042,.046])
   tex[iy,ix]=lerp(tex[iy,ix],shade,dark[:,None])
   # Darken the cavity side of the two shell walls only.
   nn=bary@a['n'][fi]
   dot=nn[:,0]*uu+nn[:,2]*(zz-92)+nn[:,1]*(yy-87)
-  interior=smooth(dot,0,-14)*smooth(zz,85,108)*smooth(abs(yy-81),24,12)*smooth(abs(uu),45,33)
+  interior=smooth(dot,0,-14)*smooth(zz,85,108)*smooth(abs(yy-86),24,12)*smooth(abs(uu),45,33)
   tex[iy,ix]=lerp(tex[iy,ix],np.array([.066,.026,.032]),interior[:,None])
   texMask[iy,ix]=dark
- from scipy.ndimage import gaussian_filter
+  covered[iy,ix]=True
+ # Pad the re-painted seam into the UV gutters just as the shell
+ # bake does. Bilinear filtering must not sample the old crease colour.
+ from scipy.ndimage import gaussian_filter, distance_transform_edt
+ dist,nearest=distance_transform_edt(~covered,return_indices=True)
+ pad=(dist>0)&(dist<=3)&(texMask[tuple(nearest)]>.02)
+ tex[pad]=tex[tuple(nearest[:,pad])]
  ids=np.where(texMask>.02)
  for col in range(3):
   blurred=gaussian_filter(tex[:,:,col],.7)

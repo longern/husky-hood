@@ -4831,8 +4831,8 @@ button:focus-visible{outline:3px solid #3874e6;outline-offset:2px}
 @media(max-height:530px){#panel{max-height:calc(100dvh - 130px)}}
 </style>
 <div class="studio">
-<div id="loading">\u6B63\u5728\u8F7D\u5165 S16 \u6A21\u578B\u2026</div>
-<header class="ui"><div class="brand"><svg viewBox="0 0 48 48" fill="none"><path d="M6 24L4 5Q4 1 8 4L18 11Q24 9 30 11L40 4Q44 1 44 5L42 24 39 35 28 44Q24 47 20 44L9 35Z" fill="#1b2a42"/><path d="M8 28Q10 15 17 19L22 24 24 17 26 24 31 19Q39 16 40 28L34 36 24 41 14 36Z" fill="white"/><path d="M13 24L21 27 17 29ZM35 24L27 27 31 29ZM20 33Q24 31 28 33L24 38Z" fill="#1b2a42"/></svg><div><b>S16 \u52A8\u6355</b><small>HUSKY LIVE</small></div></div>
+<div id="loading">\u6B63\u5728\u8F7D\u5165 S17b \u6A21\u578B\u2026</div>
+<header class="ui"><div class="brand"><svg viewBox="0 0 48 48" fill="none"><path d="M6 24L4 5Q4 1 8 4L18 11Q24 9 30 11L40 4Q44 1 44 5L42 24 39 35 28 44Q24 47 20 44L9 35Z" fill="#1b2a42"/><path d="M8 28Q10 15 17 19L22 24 24 17 26 24 31 19Q39 16 40 28L34 36 24 41 14 36Z" fill="white"/><path d="M13 24L21 27 17 29ZM35 24L27 27 31 29ZM20 33Q24 31 28 33L24 38Z" fill="#1b2a42"/></svg><div><b>S17b \u52A8\u6355</b><small>HUSKY LIVE</small></div></div>
 <div class="tabs glass"><button data-shot="0" class="selected">\u534A\u8EAB</button><button data-shot="1">\u5168\u8EAB</button><button data-shot="2">\u9762\u90E8</button></div></header>
 <div class="glass ui" id="readout" hidden><div class="line"><span><i id="fd" class="dot"></i>\u9762\u90E8</span><span><i id="bd" class="dot"></i>\u8EAF\u5E72</span><small id="fps"></small></div><video class="off" id="input" autoplay playsinline muted></video>
 <div class="line">\u7728\u773C<meter id="mb" value="0" max="1"></meter></div>

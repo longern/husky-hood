@@ -1,4 +1,4 @@
-"""Build the removable rear closure preview from the S16 shell. Units are mm."""
+"""Build the removable rear closure preview from the S17b shell. Units are mm."""
 import hashlib
 import json
 from pathlib import Path
@@ -12,14 +12,14 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, cKDTree
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-SOURCE = "d9b782e205ab077c8f83548358ffecb09f71f72f5c49887a82cd6da5fdf43666"
+SOURCE = "96427a27c94767a89a791a737451554b3d55291089b392dfcf033ecf16846b27"
 
 
 def shell():
     # The replacement uses the original vertex numbers, including shared rim points.
-    raw = (DOCS / "Husky-S16.glb").read_bytes()
+    raw = (DOCS / "Husky-S17b.glb").read_bytes()
     if hashlib.sha256(raw).hexdigest() != SOURCE:
-        raise ValueError("Recheck S16 topology and clearances before rebuilding the preview")
+        raise ValueError("Recheck S17b topology and clearances before rebuilding the preview")
     size = struct.unpack_from("<I", raw, 12)[0]
     doc = json.loads(raw[20:20 + size])
     part = doc["meshes"][0]["primitives"][0]

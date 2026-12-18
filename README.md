@@ -1,35 +1,36 @@
 # Husky Hood
 
-哈士奇乳胶头套 3D 查看器。当前发布 **S16 圆颊版**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
+哈士奇乳胶头套 3D 查看器。当前发布 **S17b 唇线版**，搭配头围 56 cm 的 AM-056 头模，保留贯穿眼孔、三色涂装与后中拉链。
 
 [打开 3D 查看器](https://husky-hood.pupplay.men/)　·　[45°](https://husky-hood.pupplay.men/?view=45)　·　[侧面](https://husky-hood.pupplay.men/?view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?view=back&ears=off)
 
 | 版本 | 头套模型 | 可编辑工程 | 三色手工上色参考 |
 | --- | --- | --- | --- |
-| [S16 · 圆颊版](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S16.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S16.blend) | [PDF](docs/Paint-Guide-S16.pdf) |
+| [S17b · 唇线版](https://husky-hood.pupplay.men/) | [GLB](https://husky-hood.pupplay.men/docs/Husky-S17b.glb) | [Blender](https://husky-hood.pupplay.men/docs/Husky-S17b.blend) | [PDF](docs/Paint-Guide-S17b.pdf) |
 
-## S16 圆颊版
+## S17b 唇线版
 
-圆颊版沿眼下到下颌平顺过渡。两侧各向外调整最多约 4 mm，头套最大宽度仍约 179 mm，眼孔、鼻尖和下摆边线保持不变。
+从 S16 圆颊版延续眼孔、鼻尖位置和鼻梁坡度。S17 调整了嘴角、鼻下纵沟、吻垫与下颌。S17b 将上唇中央收成圆润的浅 V 形，唇缝沿吻垫下缘延伸至嘴角。实物版保持闭口，只有动捕角色沿唇缝开合。
 
-S16 保留 S15 的鼻尖位置和眼孔，调整鼻根、鼻翼、吻垫、唇线与下颌。距鼻尖约 42 mm 的横截面上，吻部外宽从 70.6 mm 增至 79.3 mm。头模、眼网和软框保持不变。
+未压缩 Blender 工程约 99.5 MB。选中头套，在「物体数据属性 → 形态键」调整轮廓。保留隐藏的 Lip offsets 对象和修改器顺序。以下形态键默认均为 1，对比时按顺序从上往下关闭。
 
-Blender 工程以未压缩格式保存，大小约 93.1 MB。默认外形与网页、GLB 中的圆颊版一致。选择头套后，可在「物体数据属性 → 形态键」调整轮廓。
-
-- `60  Cheek arc · 圆颊` 默认为 1。调到 0 可查看 S16 原版，中间值可调节脸颊的饱满度。内外壁会一起变化，导出时使用当前形状。对比时请保持 55、58 和 59 为 1。
-- `59  Muzzle balance · S16` 默认为 1。将 60 和 59 设为 0 可查看 S15。再将 `58  Contour · S15` 设为 0 可查看 S14。
+- 将 `62  Lip line · S17b` 设为 0 可查看 S17。
+- 再将 `61  Lips and chin · S17` 设为 0 可查看 S16 圆颊版。
+- 再关闭 `60  Cheek arc · 圆颊` 可查看 S16 原版。继续关闭 `59  Muzzle balance · S16` 回到 S15，关闭 `58  Contour · S15` 回到 S14。
 - 01 至 12 继续控制耳朵、眉眼、颊部、鼻唇和颈围。13 至 54、56 和 57 的修形已合并到基础曲面，其他形态键保留原编号。需要单独修改已合并的步骤时，可下载[含原有 59 个形态键的工程](https://github.com/longern/husky-hood/blob/c11e624c50b2e44c30325a2075080aaeb7e46206/docs/Husky-S16.blend)。
 
-## S16 直播动捕
+## S17b 直播动捕
 
-[首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S16-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S16-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S16-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S16-Live.blend)
+[首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S17b-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S17b-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S17b-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S17b-Live.blend)
+
+[查看唇线开合对照图](review/S17b-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 40% 与完全张口。
 
 1. 用新版 Chrome 或 Edge 打开首页，点右上角「动捕」进入角色演示。点击「开启摄像头」后才会请求视频权限，授权后再加载人脸与姿态识别模型。页面在本机识别动作，不申请麦克风权限，不录制或上传画面。
 2. 面向镜头，露出双肩，双眼自然睁开、嘴巴轻闭后点「校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。可在设置中调整口型幅度和动作平滑程度。
 3. 直播时可在设置中选择绿幕和「纯净画面」，再用直播软件采集窗口。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
 4. 点「返回头套」退出动捕。网页会关闭摄像头、停止识别，并保留刚才的头套视角、缩放和眼网印花。
 
-页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播角色沿用 S16 圆颊版头套，连体服基于 MakeHuman HM08 在 Blender 中重建。打开直播版工程的 `Suit` 可以直接编辑四边面、手套和四趾足爪。肩、肘、髋和膝采用 MPFB 的 Rigify 人体权重。建议使用支持节点约束的 VRM 1.0 播放器。VRM 0.x 兼容版将辅助骨权重合并到相邻骨骼，大幅屈肘时轮廓会有差异。
+页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和手臂跟踪。脚和手指没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播角色沿用 S17b 唇线版头套，连体服基于 MakeHuman HM08 在 Blender 中重建。打开直播版工程的 `Suit` 可以直接编辑四边面、手套和四趾足爪。肩、肘、髋和膝采用 MPFB 的 Rigify 人体权重。建议使用支持节点约束的 VRM 1.0 播放器。VRM 0.x 兼容版将辅助骨权重合并到相邻骨骼，大幅屈肘时轮廓会有差异。
 
 眼睛可独立眨动，闭合时以上眼睑下落为主。转头时上下颌一起随头骨转动。说话时下排牙齿、牙龈和舌头随下颌运动，舌面随元音略微抬起或后收。网页可单独抬眉和闭口噘唇，第三方播放器的噘唇效果取决于对自定义表情 `pucker` 的支持。动捕网格仅用于实时显示，制作实物请下载上方的头套模型。
 
@@ -81,9 +82,9 @@ S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西�
 | 配件 | 后中拉链、异色瞳眼网及四种眼神、头模眼周彩绘 |
 | 旋转、重置 | 开始或暂停自动旋转，或回到正面并恢复默认缩放 |
 
-点击右上角的「下载」可选择 S16 头套模型、Blender 工程、上色参考、S12 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
+点击右上角的「下载」可选择 S17b 头套模型、Blender 工程、上色参考、S12 眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
 
-「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.10 MB 的增量补面，有无拉链共用同一份 S16 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
+「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.10 MB 的增量补面，有无拉链共用同一份 S17b 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
 
 「隐藏狗耳」使用 `Dome-S10.bin` 临时补齐头顶，方便观察轮廓。补面仅供预览，下载的 GLB 和 Blender 工程都保留双耳。
 
@@ -91,9 +92,11 @@ S11 延续了 S10 的浅色眼周。S10 参考了 Judge-z 拍摄的异色瞳西�
 
 ## 旧版存档
 
+[S16 圆颊版头套与上色参考](https://github.com/longern/husky-hood/tree/d8cacc9164459553f2700f3870d98ea19cb46f2d/docs)和[S16 动捕角色](https://github.com/longern/husky-hood/tree/d8cacc9164459553f2700f3870d98ea19cb46f2d/live)保存在 Git 历史中。
+
 [S15 头套、工程与上色参考](https://github.com/longern/husky-hood/tree/073c086ed58205e313c34f36ca1e87c2d41b8b98/docs)保存在 Git 历史中。
 
-[S12 头套、工程与上色参考](https://github.com/longern/husky-hood/tree/e72b77c4e62335f18bcfe7ec65a93ef830854c68/docs)可从 Git 历史恢复。S16 继续使用 S12 的眼网、印花和纸样。
+[S12 头套、工程与上色参考](https://github.com/longern/husky-hood/tree/e72b77c4e62335f18bcfe7ec65a93ef830854c68/docs)可从 Git 历史恢复。S17b 继续使用 S12 的眼网、印花和纸样。
 
 [S11 全身动捕角色、VRM 和工程](https://github.com/longern/husky-hood/tree/1b17d445cd30507079457d59a4b2ba8f66d27545/live)保留在 Git 历史中。
 
@@ -119,11 +122,11 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 网页「材质 → 乳胶微纹理」默认开启，放大太阳穴和鼻头可以观察反光变化。网页与 Blender 共用一张边长 48 mm 的平铺法线贴图，沿模型的三个轴投射并按曲面方向混合。纹理来自程序生成的细微起伏，实际乳胶表面取决于模具和涂装。
 
-Blender 工程已内嵌贴图。选中 S16 头套，打开「对象属性 → 自定义属性 → 乳胶微纹理」。用材质预览或渲染模式看效果。右上角场景菜单切到 `S16   |   Studio`，按 F12 可用 Cycles 渲染灰色背景棚拍。摄影棚与默认编辑场景共用头套、头模和配件。背景纸只在摄影棚场景中。
+Blender 工程已内嵌贴图。选中 S17b 头套，打开「对象属性 → 自定义属性 → 乳胶微纹理」。用材质预览或渲染模式看效果。右上角场景菜单切到 `S17b   |   Studio`，按 F12 可用 Cycles 渲染灰色背景棚拍。摄影棚与默认编辑场景共用头套、头模和配件。背景纸只在摄影棚场景中。
 
 微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模、眼网、软框与拉链。下载的 GLB 使用平切下摆和更新后的喷色。
 
-重建 S11 下摆和棚拍场景的脚本及步骤见 [S11 存档](https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9#棚拍预览与打印)。S16 可用以下命令更新头模遮光与网页。
+重建 S11 下摆和棚拍场景的脚本及步骤见 [S11 存档](https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9#棚拍预览与打印)。S17b 可用以下命令更新头模遮光与网页。
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P model/bake_occlusion.py
@@ -138,11 +141,11 @@ npm run build
 
 首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`motion-panel.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`eye-prints.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js`、`docs/mocap.js`、`docs/index.html` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
 
-`python model/zipper_preview.py` 可从 S16 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S16 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
+`python model/zipper_preview.py` 可从 S17b 生成无拉链补面 `docs/Back-S10.bin`。补面沿用原有边界顶点，依赖 S17b 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 
 ## 静态装配检查
 
-在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S16。加上 `--eye-mesh` 后还会分别检查眼网与头套、头模的静态相交。
+在 Python 3.12 虚拟环境中安装依赖后运行检查。默认检查 S17b。加上 `--eye-mesh` 后还会分别检查眼网与头套、头模的静态相交。
 
 ```sh
 python -m pip install -r model/requirements.txt

@@ -306,7 +306,7 @@ def zipper():
   mesh('ZipTop' if top else 'ZipBack',np.vstack(V),np.vstack(F),'Metal')
 
 def eye_surface(x,y):
- # Same cylinder as the S12 PVC insert used by S16. Extend the patch
+ # Same cylinder as the S12 PVC insert used by S17b. Extend the patch
  # behind the opening so the iris can move without exposing the interior.
  a,b,r=-.14,.278,22.45
  u=(x-32)*np.cos(a)+(y-176)*np.sin(a)+5.6

@@ -1,4 +1,4 @@
-"""Optional Blender sculpt layer for the S16 live rig, stored as sparse offsets."""
+"""Optional Blender sculpt layer for the S17b live rig, stored as sparse offsets."""
 import hashlib
 import json
 from pathlib import Path
@@ -151,7 +151,7 @@ def patch(raw, changes):
 
 def apply(path):
     changes = corrections(path)
-    for filename in ('S16-Live-1.0.vrm', 'S16-Live.vrm'):
+    for filename in ('S17b-Live-1.0.vrm', 'S17b-Live.vrm'):
         target = Path(filename)
         target.write_bytes(patch(target.read_bytes(), changes))
 

@@ -1,6 +1,8 @@
-# S16 直播角色
+# S17b 直播角色
 
-仓库根目录的 `live/` 是静态发布目录。网页使用带异色瞳和连体服的 VRM 1.0 角色，另附 VRM 0.x、可编辑 Blender 工程和三视图。头部以 [S16 圆颊版](../../docs/Husky-S16.glb) 为源模型，按全身设计图调整了头身比。
+仓库根目录的 `live/` 是静态发布目录。网页使用带异色瞳和连体服的 VRM 1.0 角色，另附 VRM 0.x、可编辑 Blender 工程和三视图。头部以 [S17b 唇线版](../../docs/Husky-S17b.glb) 为源模型，按全身设计图调整了头身比。
+
+动捕版的开口、口腔边缘和唇线贴图共用 `oral.py` 中的 `LIP_PROFILE`。坐标取自静态头套外表面，单位为毫米。曲线最后一点控制嘴角位置。更换嘴部造型后需重新取样，重新烘焙贴图、切分上下唇并检查五个元音。只改动捕版，实物模型不切口。
 
 ## 网页
 
@@ -8,8 +10,8 @@
 
 | 操作 | 新加载的资源 |
 | --- | --- |
-| 浏览 S16 头套 | 无动捕资源 |
-| 点「动捕」 | `docs/mocap.js` 及 `live/S16-Live-1.0.vrm`，约 13.4 MB |
+| 浏览 S17b 头套 | 无动捕资源 |
+| 点「动捕」 | `docs/mocap.js` 及 `live/S17b-Live-1.0.vrm`，约 13.4 MB |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 11.3 MB，含识别代码、WebAssembly、人脸和姿态模型 |
 
 `motion-panel.js` 负责切换模式和取消加载。`inline.js` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放 WebGL 资源。
@@ -37,7 +39,7 @@ npm start
 
 ## 角色重建
 
-需要 Python 3.12、Blender 4.3 和仓库中的 `docs/Husky-S16.glb`。Blender 运行脚本时也需要能导入 NumPy 和 SciPy。若 Blender 自带独立 Python，请为其安装对应版本的依赖。下列命令在独立构建目录内生成模型。先检查姿势、眨眼、嘴部形变和颈部接缝，确认后再将两份 VRM 和 Blender 工程放进 `live/`，重新打包页面。
+需要 Python 3.12、Blender 4.3 和仓库中的 `docs/Husky-S17b.glb`。Blender 运行脚本时也需要能导入 NumPy 和 SciPy。若 Blender 自带独立 Python，请为其安装对应版本的依赖。下列命令在独立构建目录内生成模型。先检查姿势、眨眼、嘴部形变和颈部接缝，确认后再将两份 VRM 和 Blender 工程放进 `live/`，重新打包页面。
 
 ```sh
 python -m pip install -r model/requirements.txt xatlas==0.0.11
@@ -66,7 +68,7 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 ## 直接修改身体
 
-打开 `live/S16-Live.blend`，选择 `Suit`。用 `FIT` 开头的顶点组选择颈部、肩、手套、足爪、胸或腿。可以直接用比例编辑、抓取和平滑笔刷微调。保留细分和骨架修改器，切换姿态模式检查弯肘。大幅移动手掌或背部时也要检查独立的掌垫和拉链。工程使用第一套 UV 控制象牙白和炭灰色过渡，第二套 UV 控制表面细纹。
+打开 `live/S17b-Live.blend`，选择 `Suit`。用 `FIT` 开头的顶点组选择颈部、肩、手套、足爪、胸或腿。可以直接用比例编辑、抓取和平滑笔刷微调。保留细分和骨架修改器，切换姿态模式检查弯肘。大幅移动手掌或背部时也要检查独立的掌垫和拉链。工程使用第一套 UV 控制象牙白和炭灰色过渡，第二套 UV 控制表面细纹。
 
 手工编辑后请另存工程。脚本重建使用源网格，无法自动读取另存的手工改动。VRM 文件仍由导出流程单独生成。
 
@@ -85,25 +87,25 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 ## 可选的局部微调层
 
-适合小幅修圆脸颊、耳尖和手臂外轮廓。用 Blender 的相对形态键 `S16 Fit` 记录偏移。它与眨眼、开口等形态键叠加，保留原先的骨骼和权重。无需发布另一套模型。
+为兼容现有流程，形态键与环境变量沿用 S16 的名称。旧模型的形态键偏移不能直接套到顶点不同的头套上。此方法适合小幅修圆脸颊、耳尖和手臂外轮廓。用 Blender 的相对形态键 `S16 Fit` 记录偏移。它与眨眼、开口等形态键叠加，保留原先的骨骼和权重。无需发布另一套模型。
 
 在仓库根目录用以下命令从直播角色生成工作副本，文件名应当尚未使用。复制工作副本到其他电脑也能编辑。
 
 ```sh
-blender -b live/S16-Live.blend --python-exit-code 1 -P model/live/fit_layer.py -- prepare S16-Fit.blend
+blender -b live/S17b-Live.blend --python-exit-code 1 -P model/live/fit_layer.py -- prepare S17b-Fit.blend
 ```
 
-打开 `S16-Fit.blend`，在 `Hood` 或 `Suit` 的物体数据属性中选中 `S16 Fit`，数值设为 1。在编辑模式用比例编辑移动顶点，或用雕刻模式微调，关闭动态拓扑。把数值在 0 和 1 之间切换就能比较修改前后。保存文件前回到物体模式。增量文件记录形态键的完整偏移，不记录滑块数值、其他形态键、物体变换或权重修改。
+打开 `S17b-Fit.blend`，在 `Hood` 或 `Suit` 的物体数据属性中选中 `S16 Fit`，数值设为 1。在编辑模式用比例编辑移动顶点，或用雕刻模式微调，关闭动态拓扑。把数值在 0 和 1 之间切换就能比较修改前后。保存文件前回到物体模式。增量文件记录形态键的完整偏移，不记录滑块数值、其他形态键、物体变换或权重修改。
 
 ```sh
-blender -b S16-Fit.blend --python-exit-code 1 -P model/live/fit_layer.py -- save S16-Fit.npz
+blender -b S17b-Fit.blend --python-exit-code 1 -P model/live/fit_layer.py -- save S17b-Fit.npz
 ```
 
-将 `S16-Fit.npz` 和模型的源版本号一并保管。按上面的角色重建流程生成原版 GLB 和两份 `.base` 后，在同一构建目录里执行最后一步。需要保留原版时请用另一个构建目录。
+将 `S17b-Fit.npz` 和模型的源版本号一并保管。按上面的角色重建流程生成原版 GLB 和两份 `.base` 后，在同一构建目录里执行最后一步。需要保留原版时请用另一个构建目录。
 
 ```sh
 cd build/live
-S16_FIT=../../S16-Fit.npz blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_live.py
+S16_FIT=../../S17b-Fit.npz blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_live.py
 ```
 
 两份 VRM 会把微调合入静止形状，Blender 工程保留可继续编辑的 `S16 Fit`。不设置 `S16_FIT` 即按原造型重建。网格连接、顶点顺序或基础坐标不匹配时，脚本拒绝套用增量。制作实物的头套和中间 GLB 保持原样。

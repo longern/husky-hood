@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
-<title>Headform · S16 圆颊版哈士奇乳胶头套</title>
+<title>Headform · S17b 唇线版哈士奇乳胶头套</title>
 <link rel="stylesheet" href="viewer.css?v=11018f0037d7">
 <link id="headModel" rel="preload" as="fetch" href="AM-056-tinted.glb?v=c37a7e7530e1" crossorigin>
-<link rel="preload" as="fetch" href="Husky-S16.glb?v=d9b782e205ab" crossorigin>
+<link rel="preload" as="fetch" href="Husky-S17b.glb?v=96427a27c947" crossorigin>
 </head>
 <body>
-<main aria-label="S16 圆颊版三维预览">
+<main aria-label="S17b 唇线版三维预览">
   <canvas></canvas>
   <div id="frame"></div>
   <div id="wait" role="status">正在加载头模和头套…</div>
@@ -31,15 +31,15 @@
       下载<span data-icon="chevron"></span>
     </button>
     <section class="panel glass" id="downloads" aria-label="下载资源" hidden>
-      <h2>S16 圆颊版头套</h2>
-      <a id="saveMask" data-icon="cube" href="Husky-S16.glb?v=d9b782e205ab" download="Husky-S16.glb">
-        <span>头套模型<small>GLB · <span data-size="Husky-S16.glb">32.4 MB</span></small></span>
+      <h2>S17b 唇线版头套</h2>
+      <a id="saveMask" data-icon="cube" href="Husky-S17b.glb?v=96427a27c947" download="Husky-S17b.glb">
+        <span>头套模型<small>GLB · <span data-size="Husky-S17b.glb">32.4 MB</span></small></span>
       </a>
-      <a id="blend" data-icon="mesh" href="Husky-S16.blend?v=4f7b9a7c0b24" download="Husky-S16.blend">
-        <span>Blender 工程<small>BLEND · <span data-size="Husky-S16.blend">93.1 MB</span></small></span>
+      <a id="blend" data-icon="mesh" href="Husky-S17b.blend?v=96abc3ba64f8" download="Husky-S17b.blend">
+        <span>Blender 工程<small>BLEND · <span data-size="Husky-S17b.blend">99.5 MB</span></small></span>
       </a>
-      <a id="guide" data-icon="paint" href="Paint-Guide-S16.pdf?v=75ec99700973" download="Paint-Guide-S16.pdf">
-        <span>上色参考<small>PDF · <span data-size="Paint-Guide-S16.pdf">1.0 MB</span></small></span>
+      <a id="guide" data-icon="paint" href="Paint-Guide-S17b.pdf?v=a51ab0b9690e" download="Paint-Guide-S17b.pdf">
+        <span>上色参考<small>PDF · <span data-size="Paint-Guide-S17b.pdf">1.1 MB</span></small></span>
       </a>
       <h2>S12 眼网与软框</h2>
       <a id="eyeMeshFile" data-icon="eye" href="Husky-EyeMesh-S12.glb?v=db5301f47e35" download="Husky-EyeMesh-S12.glb">
@@ -53,7 +53,7 @@
 </header>
 
 <article>
-  <h1>哈士奇乳胶头套 <span>S16 圆颊</span></h1>
+  <h1>哈士奇乳胶头套 <span>S17b 唇线</span></h1>
   <p><i class="palette" aria-hidden="true"></i>三色涂装<span>·</span>镂空眼孔<span>·</span>头围 56 cm</p>
 </article>
 
@@ -82,7 +82,7 @@
       <section class="glass panel" id="display" aria-label="显示" hidden>
         <h2>显示</h2>
         <button class="row active" id="mask" data-icon="hood">显示头套</button>
-        <button class="row active" id="head" data-icon="head" data-shadow="Hood-shadow.bin?v=c1fe720eee07">显示头模</button>
+        <button class="row active" id="head" data-icon="head" data-shadow="Hood-shadow.bin?v=27a5004ea25c">显示头模</button>
         <button class="row" id="noEars" data-icon="ears" data-dome="Dome-S10.bin?v=042a18e3f7fe" aria-pressed="false" aria-describedby="earNotice" disabled>隐藏狗耳</button>
         <p id="earNotice" role="status" hidden></p>
         <button class="row" id="mesh" data-icon="mesh">网格线框</button>
@@ -107,7 +107,7 @@
       <button class="trigger" data-icon="accessories" aria-controls="accessories" aria-expanded="false">配件</button>
       <section class="glass panel" id="accessories" aria-label="配件" hidden>
         <h2>配件</h2>
-        <button class="row active" id="zipper" data-icon="zipper" data-back="Back-S10.bin?v=7d8ef30e4b01" aria-pressed="true" aria-describedby="zipNotice" disabled>后中拉链</button>
+        <button class="row active" id="zipper" data-icon="zipper" data-back="Back-S10.bin?v=2c6019038acc" aria-pressed="true" aria-describedby="zipNotice" disabled>后中拉链</button>
         <p id="zipNotice" role="status" hidden></p>
         <button class="row" id="eyeMesh" data-icon="insert" aria-pressed="false" aria-controls="eyeMeshInfo" disabled>异色瞳眼网</button>
         <div id="eyeMeshInfo" hidden>
@@ -129,7 +129,7 @@
   </nav>
   <div class="zoom glass" role="group" aria-label="视图缩放" inert></div>
 </footer>
-<dialog id="liveDialog" aria-label="S16 直播动捕" data-module="mocap.js?v=75bbdcac14e9" data-avatar="../live/S16-Live-1.0.vrm?v=d33cba1193b8" data-tracking="Live-Tracking.bin?v=27440fc4fed3">
+<dialog id="liveDialog" aria-label="S17b 直播动捕" data-module="mocap.js?v=5004613efb98" data-avatar="../live/S17b-Live-1.0.vrm?v=b26dd86cccdc" data-tracking="Live-Tracking.bin?v=27440fc4fed3">
   <div id="liveHost" hidden></div>
   <button id="liveHome" class="glass" autofocus>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg>返回头套
@@ -139,7 +139,7 @@
     <button id="liveRetry" hidden>重新加载</button>
   </div>
 </dialog>
-<script type="module" src="app.js?v=6e96c6457a58"></script>
+<script type="module" src="app.js?v=d52b50833461"></script>
 </body>
 </html>
 <!--

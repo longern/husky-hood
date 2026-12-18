@@ -37,7 +37,7 @@ def validate_vrm(path, version):
         raise ValueError(f"Invalid GLB header in {path}")
     doc = json.loads(data[20:20 + count])
     vrm = doc["extensions"]["VRM" if version == 0 else "VRMC_vrm"]
-    if vrm["meta"]["title" if version == 0 else "name"] != "S16 Husky • Live":
+    if vrm["meta"]["title" if version == 0 else "name"] != "S17b Husky • Live":
         raise ValueError(f"Unexpected avatar in {path}")
     if len(vrm["humanoid"]["humanBones"]) != 52 or len(doc["skins"][0]["joints"]) != (69 if version else 59):
         raise ValueError(f"Unexpected humanoid rig in {path}")
@@ -60,8 +60,8 @@ def build(check):
     old = PAGE.read_text() if PAGE.exists() else ""
     cached = {key: base64.b64decode(text, validate=True) for key, text in
               re.findall(r'id="pkg-([a-z]+)">([^<]+)</script>', old)}
-    validate_vrm(LIVE / "S16-Live.vrm", 0)
-    avatar = validate_vrm(LIVE / "S16-Live-1.0.vrm", 1)
+    validate_vrm(LIVE / "S17b-Live.vrm", 0)
+    avatar = validate_vrm(LIVE / "S17b-Live-1.0.vrm", 1)
     source = (HERE / "view.mjs").read_bytes()
     js = subprocess.run(
         ["npx", "--no-install", "esbuild", "--format=esm", "--bundle",

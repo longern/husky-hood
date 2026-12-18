@@ -1,10 +1,10 @@
-"""Two sliding lids per eye, fitted to cross sections of the S16 aperture."""
+"""Two sliding lids per eye, fitted to cross sections of the S17b aperture."""
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 from geom import smooth, lerp, linear, png, Path
 
 # Horizontal distance from symmetry plane and heights above/below the
-# tilted eye axis, in the unscaled S16 head's local millimetres.
+# tilted eye axis, in the unscaled S17b head's local millimetres.
 profile = PchipInterpolator(
     [14,17,19,21,23,25,29,32,35,39,41,43,45,47,50],
     [[0,0],[1,-1],[4.2,-6.4],[6.8,-8.1],[8.1,-9],[9.2,-9.5],

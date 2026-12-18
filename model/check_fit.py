@@ -4,7 +4,7 @@ import numpy as np
 import trimesh as tr
 from scipy.spatial import cKDTree
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('hood',nargs='?',default='docs/Husky-S16.glb',help='Hood-only GLB in metres')
+parser.add_argument('hood',nargs='?',default='docs/Husky-S17b.glb',help='Hood-only GLB in metres')
 parser.add_argument('--eye-mesh',action='store_true',help='Also check the removable eye print against both surfaces')
 args=parser.parse_args()
 m=tr.load(args.hood,force='mesh',process=False)

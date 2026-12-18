@@ -36,8 +36,8 @@ test('motion loads in stages and releases the camera on return', {timeout: 18000
     assert.equal(await page.evaluate(() => window.cameraRequests), 0)
     // The failed module request can cancel a parallel VRM request before the retry.
     const avatars = requests.filter(path => path.endsWith('.vrm'))
-    assert.deepEqual([...new Set(avatars)], ['/live/S16-Live-1.0.vrm'])
-    assert.equal(await page.innerText('.studio .brand b'), 'S16 动捕')
+    assert.deepEqual([...new Set(avatars)], ['/live/S17b-Live-1.0.vrm'])
+    assert.equal(await page.innerText('.studio .brand b'), 'S17b 动捕')
     await page.click('#cam')
     await page.waitForSelector('#cam:enabled')
     assert.match(await page.innerText('#msg'), /摄像头权限/)
