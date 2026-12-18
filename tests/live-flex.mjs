@@ -123,3 +123,41 @@ test('the worker mirrors ankles and rejects missing or low-confidence landmarks'
  p[27].y=1.2
  assert.equal(detect()[1],null)
 })
+
+test('a paired squat keeps both ankles planted without pulling a lifted foot back',()=>{
+ const {bone,legs}=fixture()
+ const ankles=['leftFoot','rightFoot'].map(name=>bone(name))
+ const start=ankles.map(foot=>foot.getWorldPosition(foot.position.clone()))
+ const hips=bone('hips'),rest=hips.position.clone()
+ // Call repeatedly without a pose reset, then with one (as in the viewer).
+ for(const reset of [false,true]){
+  for(let frame=0;frame<=120;frame++){
+   if(reset)hips.position.copy(rest)
+   const t=Math.sin(Math.PI*frame/120)
+   const leg={hip:.95*t,knee:1.36*t,open:0,ankle:-.41*t}
+   legs([leg,leg])
+   for(const [i,foot] of ankles.entries()){
+    const delta=foot.getWorldPosition(foot.position.clone()).sub(start[i])
+    assert.ok(Math.hypot(delta.x,delta.z)<.001)
+   }
+   if(frame===60)assert.ok(hips.position.z<rest.z-.08)
+  }
+  assert.ok(hips.position.distanceTo(rest)<1e-7)
+ }
+ legs([{hip:1.1,knee:1.35,open:0,ankle:-.25},{hip:0,knee:0,open:0,ankle:0}])
+ assert.ok(ankles[1].getWorldPosition(rest.clone()).distanceTo(start[1])<1e-6)
+ assert.ok(ankles[0].getWorldPosition(rest.clone()).z>start[0].z+.15)
+})
+
+test('bending forward without lateral motion preserves measured thigh spread',()=>{
+ const context={self:{}}
+ vm.runInNewContext(readFileSync(new URL('../model/live/track.js',import.meta.url),'utf8'),context)
+ const p=Array.from({length:33},()=>({x:.5,y:.5,z:0,visibility:1}))
+ const w=p.map(()=>({x:0,y:0,z:0}))
+ for(const angle of [0,.4,.8,1.1]){
+  w[26]={x:-.031,y:.348*Math.cos(angle),z:-.348*Math.sin(angle)}
+  w[28]={x:-.063,y:.812,z:0}
+  const [leg]=context.measureBody({landmarks:[p],worldLandmarks:[w]}).legs
+  assert.ok(Math.abs(leg.open)<.002)
+ }
+})

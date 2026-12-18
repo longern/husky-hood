@@ -7,6 +7,7 @@ import numpy as np
 from fit_layer import patch, vectors
 from hm_fit import smooth, curve
 from rig_fit import suit_indices
+from posture import fit_suit
 
 GRAIN = .046
 ROUGHNESS = .347
@@ -246,6 +247,7 @@ def finish(suit, src=Path('.'), dest=Path('.')):
     mesh = suit.data
     v = vectors(mesh.vertices)[:,[0,2,1]]*[1000.,1000.,-1000.]
     v += build(v)
+    fit_suit(v)
     to_blender = np.array([.001,-.001,.001])
     mesh.vertices.foreach_set('co', (v[:,[0,2,1]]*to_blender).astype('f').ravel())
     mesh.update()

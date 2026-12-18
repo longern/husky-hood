@@ -135,6 +135,12 @@ export function poseHead(bone, face, lean, sy, sp, follow=0) {
  const angle=relative.angleTo(neutral)
  if(angle>.94)relative.slerp(neutral,1-(.94+.21*Math.tanh((angle-.94)/.21))/angle)
  const neck=bone('neck').quaternion
- neck.identity().slerp(relative,.29)
+ // Let the neck carry more of a nod than of a turn. Soften large bends
+ // at the fitted collar and assign the remaining rotation to the skull.
+ euler.setFromQuaternion(relative,'YXZ')
+ euler.x=.29*Math.tanh(.44*euler.x/.29)
+ euler.y*=.33
+ euler.z*=.36
+ neck.setFromEuler(euler)
  bone('head').quaternion.copy(neck).invert().multiply(relative)
 }

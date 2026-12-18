@@ -52,7 +52,9 @@ function measureBody(res){
   if(len<.035)return null
   const knee=Math.acos(clamp((u*du+v*dv+f*df)/len))
   const foot=visible(toe)?rad(w[toe].y-w[c].y,Math.hypot(w[toe].x-w[c].x,w[toe].z-w[c].z))-.28:0
-  return {hip:rad(f,Math.hypot(u,v)),open:rad(side*u,v)-.09,knee,foot}
+  // The projected thigh shortens during a squat. Include depth when
+  // measuring lateral spread so a forward knee doesn't splay the foot.
+  return {hip:rad(f,Math.hypot(u,v)),open:rad(side*u,Math.hypot(v,f))-.09,knee,foot}
  }
  return {lean:clamp(lean*.55+angle*.45,-.5,.5),yaw:clamp(rad(R.z-L.z,Math.abs(L.x-R.x)),-.8,.8),pitch:hip?clamp(rad(k-.5*(L.z+R.z),.6),-.45,.5):0,
  left:arm(12,14,16,-1),right:arm(11,13,15,1),

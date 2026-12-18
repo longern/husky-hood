@@ -62,6 +62,9 @@ export function flexDriver(suit,bone){
 export function legDriver(bone){
  const root=bone('hips')
  const feet=sides.map(([side])=>bone(side+'Foot'))
+ const restZ=root.position.z
+ const ankles=feet.map(foot=>foot.getWorldPosition(new Vector3()))
+ const centreZ=(ankles[0].z+ankles[1].z)*.5
  const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
  function height(foot){
   foot.getWorldPosition(p)
@@ -85,6 +88,15 @@ export function legDriver(bone){
    bone(side+'LowerLeg').rotation.x=knee
    bone(side+'Foot').rotation.set(ankle,0,-s*angle,'XZY')
   }
+  // During a two-foot squat the pelvis travels back as it lowers. Cancel
+  // common ankle travel from FK, not the individual motion of a step.
+  // Recompute from the bind pose, including after a camera dropout.
+  root.position.z=restZ
+  const [left,right]=feet.map((foot,i)=>foot.getWorldPosition(ankles[i]))
+  const planted=1-smoothstep(Math.abs(left.y-right.y),.018,.075)
+  const paired=1-smoothstep(Math.abs(left.z-right.z),.055,.17)
+  const bend=smoothstep(Math.min(legs[0].knee,legs[1].knee),0,.016)
+  root.position.z+=(centreZ-(left.z+right.z)*.5)*planted*paired*bend
   root.position.y+=floor-Math.min(...feet.map(height))
  }
 }

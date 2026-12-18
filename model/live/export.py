@@ -1,5 +1,6 @@
 from avatar import *
 import grain
+import posture
 matmap=makeall()
 def build(ver):
  rotate=np.array([-1,1,-1]) if ver==0 else np.ones(3)
@@ -24,6 +25,8 @@ def build(ver):
   return len(D['accessors'])-1
  ib=[];humanoid={}
  rest=dict(zip(names,align_landmarks(np.array([p for _,p in bones.values()]))))
+ for joint in ("spine","chest","upperChest","neck","head"):
+  rest[joint][2]+=posture.forward(rest[joint][1])
  for i,(name,(p,pos)) in enumerate(bones.items()):
   pos=rest[name]
   d={'name':name,'translation':((pos-(rest[p] if p else 0))*rotate*.001).tolist()}
@@ -67,6 +70,8 @@ def build(ver):
    grainUV=uv*17
   if name in ('Suit','Paw pads'):
    v,n=align_landmarks(v,n)
+  elif name not in ("Tail","Outsole"):
+   v,n=posture.fit_accessory(v,n)
   attrs={'POSITION':acc(v*.001*rotate,bounds=True),'NORMAL':acc(n*rotate),'TEXCOORD_0':acc(uv,'VEC2'),'JOINTS_0':acc(j,'VEC4','b'),'WEIGHTS_0':acc(w,'VEC4')}
   if mat in ('Bicolor','Hood'):
    attrs['TEXCOORD_1']=acc(grainUV,'VEC2')

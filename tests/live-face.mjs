@@ -108,3 +108,13 @@ test('shoulder yaw and tilt match the mirrored face coordinates',()=>{
  const b=worker.measureBody({landmarks:[p],worldLandmarks:[p]})
  assert.ok(b.lean<0 && b.yaw>0)
 })
+
+test('a nod articulates the lower neck and preserves the tracked pitch',()=>{
+ const joints=Object.fromEntries(['spine','chest','upperChest','neck','head'].map(n=>[n,new Object3D()]))
+ for(const pitch of [-.43,0,.43]){
+  poseHead(key=>joints[key],{pitch,yaw:0,roll:0},0,0,0)
+  const neck=joints.neck.rotation.x
+  near(neck+joints.head.rotation.x,pitch)
+  if(pitch)assert.ok(neck/pitch>.36 && neck/pitch<.45)
+ }
+})

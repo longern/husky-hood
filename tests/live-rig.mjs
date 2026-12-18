@@ -337,9 +337,18 @@ test('the outer elbow stays supported in both sleeves at 90 and 120 degrees',()=
  }
 })
 
+// Sample the muzzle relative to the head pivot. The two exports face
+// opposite ways and the head can move independently of the world origin.
+function skullDepth({doc,joints,world}){
+ const z0=world(joints.find(n=>n.name==='head')).z
+ const sign=doc.extensions.VRM ? -1 : 1
+ return z=>sign*(z-z0)
+}
+
 test('S17b jaw and inserts follow the skull, with independent overlapping lids',()=>{
  for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
-  const {doc,joints,read}=load(file)
+  const rig=load(file), {doc,joints,read}=rig
+  const depth=skullDepth(rig)
   const head=joints.findIndex(n=>n.name==='head')
   const mesh=name=>doc.meshes.find(m=>m.name===name)
   for(const name of ['Hood','Mouth','Lower teeth','Upper teeth','Lower gums','Upper gums','Tongue','Eyelids','Eyes']){
@@ -347,7 +356,7 @@ test('S17b jaw and inserts follow the skull, with independent overlapping lids',
    const p=read(a.POSITION), ids=read(a.JOINTS_0), weights=read(a.WEIGHTS_0)
    let count=0
    for(let i=0;i<p.length/3;i++){
-    if(name==='Hood' && (Math.abs(p[3*i+2])<.12 || p[3*i+1]>1.63))continue
+    if(name==='Hood' && (depth(p[3*i+2])<.133 || p[3*i+1]>1.63))continue
     assert.equal(ids[4*i],head,name)
     assert.equal(weights[4*i],1,name)
     count++
@@ -379,7 +388,8 @@ test('S17b jaw and inserts follow the skull, with independent overlapping lids',
 
 test('both VRMs open along the S17b fold right up to the painted corners',()=>{
  for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
-  const {doc,read}=load(file)
+  const rig=load(file), {doc,read}=rig
+  const depth=skullDepth(rig)
   function lipData(name){
    const mesh=doc.meshes.find(m=>m.name===name),part=mesh.primitives[0]
    const position=read(part.attributes.POSITION)
@@ -394,7 +404,7 @@ test('both VRMs open along the S17b fold right up to the painted corners',()=>{
   const point=(data,i)=>[...data.position.subarray(i,i+3),...data.open.subarray(i,i+3)].join(',')
   const shell=new Set()
   for(let i=0;i<hood.position.length;i+=3){
-   if(hood.position[i+1]<1.61 && Math.abs(hood.position[i+2])>.09)shell.add(point(hood,i))
+   if(hood.position[i+1]<1.61 && depth(hood.position[i+2])>.103)shell.add(point(hood,i))
   }
   const opening=new Set(),closed=new Set()
   let apex=false
@@ -405,10 +415,10 @@ test('both VRMs open along the S17b fold right up to the painted corners',()=>{
    const [x,y,z]=mouth.position.subarray(i,i+3)
    const gap=mouth.open[i+1]-mouth.open[j+1]
    assert.ok(gap>=-1e-6)
-   if(Math.abs(x)<.002 && Math.abs(z)>.173 && Math.abs(y-1.5825)<.001 && gap>.03)apex=true
+   if(Math.abs(x)<.002 && depth(z)>.186 && Math.abs(y-1.5825)<.001 && gap>.03)apex=true
    // The former taper stopped moving about 12 mm ahead of the corner.
-   if(Math.abs(z)>.113 && Math.abs(z)<.121 && gap>.0007)opening.add(Math.sign(x))
-   if(Math.abs(z)<.1096 && Math.abs(x)>.048){
+   if(depth(z)>.126 && depth(z)<.134 && gap>.0007)opening.add(Math.sign(x))
+   if(depth(z)<.1226 && Math.abs(x)>.048){
     assert.ok(Math.abs(gap)<1e-6)
     closed.add(Math.sign(x))
    }
@@ -416,5 +426,27 @@ test('both VRMs open along the S17b fold right up to the painted corners',()=>{
   assert.ok(apex)
   assert.equal(opening.size,2)
   assert.equal(closed.size,2)
+ }
+})
+
+test('the nape sweeps forward above the shoulders in both rest poses',()=>{
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const {doc,joints,world,read}=load(file)
+  const front=doc.extensions.VRM ? -1 : 1
+  const z=key=>front*world(joints.find(n=>n.name===key)).z
+  assert.ok(z('head')>z('neck')+.012)
+  const suit=doc.meshes.find(m=>m.name==='Suit')
+  const xyz=read(suit.primitives[0].attributes.POSITION)
+  function back(height){
+   let rear=Infinity
+   for(let i=0;i<xyz.length;i+=3){
+    if(Math.abs(xyz[i])<.014 && Math.abs(xyz[i+1]-height)<.012)
+     rear=Math.min(rear,front*xyz[i+2])
+   }
+   assert.ok(Number.isFinite(rear))
+   return rear
+  }
+  const sweep=back(1.53)-back(1.4)
+  assert.ok(sweep>.021 && sweep<.038, file+' nape sweep '+sweep)
  }
 })
