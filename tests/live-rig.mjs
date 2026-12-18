@@ -122,6 +122,36 @@ test('the fitted front of the suit has no folded triangles in either export',()=
  }
 })
 
+test('the sternum opens into the upper abdomen and both lower chest curves survive subdivision',()=>{
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const {doc,read}=load(file)
+  const part=doc.meshes.find(m=>m.name==='Suit').primitives[0]
+  const p=read(part.attributes.POSITION),idx=read(part.indices)
+  const forward=doc.extensions.VRM?-1:1
+  // Sample in mm on the actual triangles, independent of vertex spacing.
+  function depth(x,y){
+   const ray=new T.Ray(new T.Vector3(forward*x,y,300*forward),new T.Vector3(0,0,-forward))
+   const a=new T.Vector3(),b=a.clone(),c=a.clone(),hit=a.clone()
+   for(let t=0;t<idx.length;t+=3){
+    if(forward*p[3*idx[t]+2]<.08)continue
+    a.fromArray(p,3*idx[t]).multiplyScalar(1000)
+    b.fromArray(p,3*idx[t+1]).multiplyScalar(1000)
+    c.fromArray(p,3*idx[t+2]).multiplyScalar(1000)
+    if(ray.intersectTriangle(a,b,c,true,hit))return forward*hit.z
+   }
+   assert.fail(file+' missing chest surface at '+[x,y])
+  }
+  for(const sign of [-1,1]){
+   const groove=depth(sign*24,1330)-depth(0,1330)
+   const bridge=depth(sign*24,1270)-depth(0,1270)
+   const drop=depth(sign*65,1315)-depth(sign*65,1270)
+   assert.ok(groove>12 && groove<17,file+' sternum depth '+groove)
+   assert.ok(Math.abs(bridge)<3,file+' lower sternum depth '+bridge)
+   assert.ok(drop>17 && drop<22,file+' lower chest drop '+drop)
+  }
+ }
+})
+
 function skinArm(rig,side,...angles){
  const sign=side==='left'?1:-1
  const {doc,read,joints,parent,world}=rig

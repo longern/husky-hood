@@ -66,6 +66,27 @@ def front_panel(v):
     return np.column_stack((np.sign(x)*dx, dy, fit*(surface-z)))
 
 
+def pectoral_relief(v):
+    """Depth in mm on the fitted cage, before subdivision and arm contact."""
+    x, y, z = v.T
+    r = abs(x)
+    front = smooth(z, 60, 105)*smooth(y, 1180, 1210)*smooth(y, 1470, 1430)
+    # The underside sweeps up towards the sternum. Keep the crest and
+    # return together as they taper into the front of the armpit.
+    t = y - 1272 + .16*(r-74)
+    lower = 1.85*np.exp(-((t-32)/20)**2) - 4.5*np.exp(-(t/15)**2)
+    lower *= smooth(r, 4, 45)*smooth(r, 153, 91)
+
+    # Let the centre gently open over the upper abdomen. Round the two
+    # inner edges independently so the groove fades towards the clavicles.
+    bridge = 5.1*np.exp(-((y-1276)/27)**2 - (r/34)**2)
+    groove = -6.3*np.exp(-((y-1329)/26)**2 - (r/14)**2)
+    upper = 2.2*np.exp(-((y-1382)/37)**2 - (r/22)**2)
+    inner = 5.1*np.exp(-((y-1330)/20)**2) * (
+        np.exp(-((x-22)/12)**2) + np.exp(-((x+22)/12)**2))
+    return front*(lower + smooth(r, 125, 95)*(bridge + groove + upper + inner))
+
+
 def build(v):
     """Sculpt the chest, abdomen and back without changing arm length or the hood."""
     x,y,z=v.T
@@ -73,6 +94,7 @@ def build(v):
     def mound(cx,cy,rx,ry):
         return np.exp(-((u-cx)/rx)**2-((y-cy)/ry)**2)
     d = front_panel(v)
+    d[:,2] += pectoral_relief(v+d)
     # Soften the high-contrast hollow below the shoulder blades.
     d[:,2] -= smooth(z,-30,-80)*(-4*mound(80,1400,50,65)+4.5*mound(97,1316,73,63)+6*mound(60,1140,70,90))*smooth(u,18,56)
     rear = smooth(z,-32,-78)*smooth(u,13,45)*smooth(u,165,122)
