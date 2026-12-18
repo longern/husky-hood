@@ -58,6 +58,20 @@ function detections(kind,boxes,scores,width,height){
  return result
 }
 
+// Re-cropping a static person around the two predicted auxiliary points
+// shifts the next network input. Ignore small changes, but reacquire quickly
+// during a real step, zoom or rotation. Interpolate angles across ±pi.
+export function poseCrop(roi,next,ms){
+ const dx=next.x-roi.x,dy=next.y-roi.y
+ const turn=next.angle-roi.angle,da=Math.atan2(Math.sin(turn),Math.cos(turn))
+ const ds=next.size/roi.size-1
+ const amount=Math.max(Math.hypot(dx,dy)/roi.size,Math.abs(ds)*.45,Math.abs(da)*.28)
+ if(amount<.008)return roi
+ const fast=Math.min(1,(amount-.008)/.05)
+ const gain=1-Math.exp(-Math.min(220,ms)/(.01+170*(1-fast)**2))
+ return {x:roi.x+dx*gain,y:roi.y+dy*gain,size:roi.size*(1+ds*gain),angle:roi.angle+da*gain}
+}
+
 function nextRegion(kind,p){
  if(kind==='pose')return poseRegion(p[33],p[34])
  const hand=kind==='hand'
@@ -85,7 +99,9 @@ function project(kind,roi,coords,world,width,height){
   const z=coords[k+2]*scale/(kind==='hand'?.4:1)
   const visibility=step===5?sigmoid(coords[k+3]):1
   pixels.push({x,y})
-  points.push({x:x/width,y:y/height,z:z/width,visibility})
+  const point={x:x/width,y:y/height,z:z/width,visibility}
+  if(step===5)point.presence=sigmoid(coords[k+4])
+  points.push(point)
   if(world){
    const j=metric.length*3
    metric.push({x:c*world[j]-s*world[j+1],y:s*world[j]+c*world[j+1],z:world[j+2],visibility})
@@ -104,7 +120,8 @@ function tracker(engine,kind,buffer){
  return async(frame,time)=>{
   const {width,height}=frame,extent=Math.max(width,height)
   const found=[]
-  if(time-lastFrame>650||width*65536+height!==frameSize)regions=[]
+  const elapsed=time-lastFrame
+  if(elapsed>650||width*65536+height!==frameSize)regions=[]
   lastFrame=time;frameSize=width*65536+height
   // Reuse previous landmarks. Occasionally look for a second hand.
   if(!regions.length || (kind==='hand'&&regions.length<2&&time-lastSearch>230)){
@@ -122,7 +139,7 @@ function tracker(engine,kind,buffer){
    if(!(confidence>=.48))continue
    const {points,metric,next}=project(kind,roi,coords,kind==='pose'?extra:world,width,height)
    if(!Number.isFinite(next.x+next.y+next.size+next.angle))continue
-   regions.push(next)
+   regions.push(kind==='pose'?poseCrop(roi,next,elapsed):next)
    if(kind==='face')return faceResult(blend,points,width,height)
    if(kind==='pose')return {landmarks:[points.slice(0,33)],worldLandmarks:[metric.slice(0,33)]}
    const right=extra[0]

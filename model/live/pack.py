@@ -15,6 +15,7 @@ LIVE = HERE.parents[1] / "live"
 PAGE = LIVE / "index.html"
 TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
 HANDS = TRACKING.with_name("Live-Hands.bin")
+HMR = TRACKING.with_name("Live-HMR.bin")
 MODELS = "https://storage.googleapis.com/mediapipe-models/"
 ASSETS = {
     "face": (MODELS + "face_landmarker/face_landmarker/float16/1/face_landmarker.task",
@@ -68,7 +69,7 @@ def build(check):
             cwd=HERE, stdout=subprocess.PIPE, check=True,
         ).stdout
     assets = {"avatar": avatar, "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
-              "track": (HERE / "track.js").read_bytes(),
+              "track": bundle("track.js"), "hmr": bundle("hmr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}
     for name, (url, digest) in ASSETS.items():
         if name in cached:
@@ -82,14 +83,16 @@ def build(check):
             raise ValueError(f"Unexpected content for {name}")
         assets[name] = data
     tags = []
-    bundles = {TRACKING: {}, HANDS: {}}
+    bundles = {TRACKING: {}, HANDS: {}, HMR: {}}
     for key, data in assets.items():
         packed = cached.get(key)
         if not packed or gzip.decompress(packed) != data:
             if check:
                 raise ValueError(f"Outdated embedded asset: {key}")
             packed = gzip.compress(data, compresslevel=6, mtime=0)
-        if key in ("detector", "hand"):
+        if key == "hmr":
+            bundles[HMR][key] = packed
+        elif key in ("detector", "hand"):
             bundles[HANDS][key] = packed
         elif key in ("track", "vision") or key in ASSETS:
             bundles[TRACKING][key] = packed
@@ -97,6 +100,9 @@ def build(check):
         tags.append(f'<script type="application/octet-stream" id="pkg-{key}">{encoded}</script>')
     html = (HERE / "shell.html").read_text().replace("<!--asset-->", "\n".join(tags))
     html = html.replace("<!--stage-->", (HERE / "stage.html").read_text())
+    license_data = (TRACKING.parent / "InstantHMR-SAM.txt").read_bytes()
+    html = html.replace('href="InstantHMR-SAM.txt"', 'download="InstantHMR-SAM.txt" href="data:text/plain;base64,'
+                        + base64.b64encode(license_data).decode("ascii") + '"')
     # The homepage loads only the avatar for demo mode. Keep the compressed
     # tracking assets separate so there is no embedded avatar in this file.
     for path, files in bundles.items():

@@ -33,7 +33,7 @@ export function handCapture($,bone,readTracking,getWrists){
   const {signal}=session
   status.textContent='正在加载双手识别…'
   try{
-   const {hand,detector}=await readTracking(signal,true)
+   const {hand,detector}=await readTracking(signal,'hands')
    if(signal.aborted)return
    const url=URL.createObjectURL(new Blob([detector],{type:'text/javascript'}))
    signal.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true})

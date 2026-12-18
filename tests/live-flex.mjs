@@ -1,7 +1,7 @@
+import {measureBody} from '../model/live/landmarks.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import vm from 'node:vm'
 import { Bone, Euler, Vector3 } from 'three'
 import { poseHead } from '../model/live/face-motion.mjs'
 import { poseArm, relaxedArm, trackedArm, createArmDriver } from '../model/live/elbow.js'
@@ -108,8 +108,6 @@ test('legs ground, separate on a high step, and return without drift',()=>{
 })
 
 test('the worker mirrors ankles and rejects missing or low-confidence landmarks',()=>{
- const context={self:{}}
- vm.runInNewContext(readFileSync(new URL('../model/live/track.js',import.meta.url),'utf8'),context)
  const p=Array.from({length:33},()=>({x:.5,y:.5,z:0,visibility:1}))
  const w=p.map(v=>({...v}))
  w[26].z=-.36
@@ -117,7 +115,7 @@ test('the worker mirrors ankles and rejects missing or low-confidence landmarks'
  w[28].y=.97
  w[28].z=-.2
  for(const i of [25,27])w[i].y=i===25?.71:.94
- const detect=()=>context.measureBody({landmarks:[p],worldLandmarks:[w]}).legs
+ const detect=()=>measureBody({landmarks:[p],worldLandmarks:[w]}).legs
  assert.ok(detect()[0].knee>1 && detect()[1].knee<.01)
  p[28].visibility=.3
  assert.equal(detect()[0],null)
@@ -151,28 +149,24 @@ test('a paired squat keeps both ankles planted without pulling a lifted foot bac
 })
 
 test('bending forward without lateral motion preserves measured thigh spread',()=>{
- const context={self:{}}
- vm.runInNewContext(readFileSync(new URL('../model/live/track.js',import.meta.url),'utf8'),context)
  const p=Array.from({length:33},()=>({x:.5,y:.5,z:0,visibility:1}))
  const w=p.map(()=>({x:0,y:0,z:0}))
  for(const angle of [0,.4,.8,1.1]){
   w[26]={x:-.031,y:.348*Math.cos(angle),z:-.348*Math.sin(angle)}
   w[28]={x:-.063,y:.812,z:0}
-  const [leg]=context.measureBody({landmarks:[p],worldLandmarks:[w]}).legs
+  const [leg]=measureBody({landmarks:[p],worldLandmarks:[w]}).legs
   assert.ok(Math.abs(leg.open)<.002)
  }
 })
 
 test('a rotating chest carries a wave exactly once, including in a half-body shot',()=>{
- const context={self:{}}
- vm.runInNewContext(readFileSync(new URL('../model/live/track.js',import.meta.url),'utf8'),context)
  const {bone}=fixture()
  const fit=createArmDriver(bone,(...args)=>poseArm(bone,...args))
  for(const [pitch,yaw,lean,hips] of [[0,0,0,true],[.24,.62,-.2,true],[0,-.61,.21,false]]){
   const rot=new Euler(pitch,yaw,lean,'YXZ')
   const p=Array.from({length:33},()=>({x:.5,y:.5,visibility:1}))
   const w=p.map(()=>new Vector3())
-  const pose=()=>context.measureBody({landmarks:[p],worldLandmarks:[w]})
+  const pose=()=>measureBody({landmarks:[p],worldLandmarks:[w]})
   for(const [side,s,i] of [['left',1,12],['right',-1,11]]){
    const shoulder=new Vector3(.18*s,.48,0).applyEuler(rot)
    w[i]=shoulder.negate()

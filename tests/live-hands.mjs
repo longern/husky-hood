@@ -79,9 +79,9 @@ test('finger curl is mirrored and releases after a short dropout, with bounded w
 test('the optional worker cancels its pending download and ignores stale completions',async()=>{
  const nodes={hands:{checked:false},handStatus:{textContent:'idle'},handLine:{}}
  let calls=0,signal,done
- const read=(abort,hands)=>{
+ const read=(abort,kind)=>{
   calls++
-  assert.equal(hands,true)
+  assert.equal(kind,'hands')
   signal=abort
   return new Promise(resolve=>{done=resolve})
  }

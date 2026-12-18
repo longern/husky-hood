@@ -22,10 +22,11 @@ async function readTracking(url, signal) {
   return files
 }
 
-export async function mount(host, avatar, trackingURL, signal, handsURL) {
+export async function mount(host, avatar, trackingURL, signal, handsURL, hmrURL) {
   const shadow = host.shadowRoot || host.attachShadow({mode: 'open'})
   shadow.innerHTML = stage
   const root = shadow.querySelector('.studio')
   signal.addEventListener('abort', () => shadow.replaceChildren(), {once: true})
-  await mountLive(root, avatar, (camera, hands) => readTracking(hands ? handsURL : trackingURL, camera), signal)
+  const sources = {base: trackingURL, hands: handsURL, hmr: hmrURL}
+  await mountLive(root, avatar, (camera, kind = 'base') => readTracking(sources[kind], camera), signal)
 }

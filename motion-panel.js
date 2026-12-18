@@ -27,7 +27,7 @@ export function setupMotionPanel() {
     retry.hidden = true
     message.textContent = '正在加载 S17b 动捕角色…'
     try {
-      const {module, avatar, tracking, hands} = dialog.dataset
+      const {module, avatar, tracking, hands, hmr} = dialog.dataset
       const entry = new URL(module, document.baseURI)
       if (attempt) entry.searchParams.set('retry', attempt)
       const [player, model] = await Promise.all([
@@ -38,7 +38,7 @@ export function setupMotionPanel() {
         })
       ])
       if (signal.aborted) return
-      await player.mount(host, model, tracking, signal, hands)
+      await player.mount(host, model, tracking, signal, hands, hmr)
       if (signal.aborted) return
       host.hidden = false
       notice.hidden = true

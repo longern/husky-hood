@@ -8,8 +8,13 @@ header{position:fixed;display:flex;align-items:center;justify-content:space-betw
 @media(max-height:530px){header{top:8px}#stage{bottom:6px;gap:5px}.panel{bottom:65px}#readout{top:53px}}@media(max-width:360px){#dock button{padding:0 7px}}
 .studio{color-scheme:light}
 #panel{max-height:calc(100dvh - 225px);overflow-y:auto}
-#mode{box-sizing:border-box}#handStatus{display:block;margin:-8px 0 12px;font-size:11px;line-height:1.5}
-button:focus-visible{outline:3px solid #3874e6;outline-offset:2px}
+#mode{box-sizing:border-box}#lensValue{font-variant-numeric:tabular-nums}#handStatus{display:block;margin:-8px 0 12px;font-size:11px;line-height:1.5}
+#bodyModel{font:inherit;color:inherit;background:#e9eef6;border:1px solid #cbd4e1;border-radius:10px;padding:7px 5px;max-width:157px}
+#bodyStatus{display:block;color:#405470;margin:-6px 0 8px;font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums}
+#hmrInfo{font-size:11px;line-height:1.6;color:#566374;margin:0 0 12px}#hmrInfo a{color:#2155ae}
+.studio[data-body-model="hmr"] #bodyStatus{color:#07694e}
+.panel label:has(#bodyModel){margin-top:12px}
+select:focus-visible,button:focus-visible{outline:3px solid #3874e6;outline-offset:2px}
 :host .brand{display:none}
 :host header{justify-content:flex-end}
 
@@ -28,8 +33,14 @@ button:focus-visible{outline:3px solid #3874e6;outline-offset:2px}
 <button id="self">查看摄像头</button></div>
 <section class="glass ui panel" hidden id="panel">
 <div class="row"><strong>画面与跟踪</strong><button id="clean">纯净画面</button></div>
+<label>身体追踪<select id="bodyModel" aria-describedby="bodyStatus hmrInfo"><option value="lite">Pose Lite · 原版</option><option value="hmr">InstantHMR · 70 点</option></select></label>
+<small id="bodyStatus" role="status"></small>
+<div id="hmrInfo" hidden>Medium-commercial · Fit 1<br>首次约 125 MB，资源来自 Hugging Face 和 jsDelivr。<a href="InstantHMR-SAM.txt" id="hmrLicense" target="_blank" rel="noopener noreferrer">SAM 许可协议</a></div>
 <label>口型幅度<input id="gain" type="range" min=".45" max="2.3" step=".05" value="1.2"></label>
 <label>动作平滑<input id="ease" type="range" min="0" max="1" step=".05" value=".38"></label>
+<label>匹配摄像头视角<input id="match" type="checkbox" aria-describedby="matchHint"></label>
+<div hidden id="lensPanel"><label>长边视角 <output for="lens" id="lensValue">68°</output><input id="lens" type="range" min="42" max="105" value="68" aria-label="摄像头长边视角"></label>
+<p id="matchHint">开启摄像头，站直并露出双肩后点「校准」。视角为估计值，可按镜头规格调整。选择半身、全身或面部可退出匹配。</p></div>
 <label>跟踪手臂<input id="arms" type="checkbox" checked></label>
 <label>跟踪双手与手指<input id="hands" type="checkbox" aria-describedby="handStatus"></label>
 <small id="handStatus" role="status">WebGPU · 开启摄像头后按需加载</small>

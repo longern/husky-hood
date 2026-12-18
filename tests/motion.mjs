@@ -58,7 +58,11 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const handLoads = () => requests.filter(path => path.endsWith('Live-Hands.bin')).length
     assert.equal(await page.isChecked('#hands'), false)
     await page.click('#prefs')
+    const hmrLoads = () => requests.filter(path => path.endsWith('Live-HMR.bin')).length
+    assert.equal(await page.inputValue('#bodyModel'), 'lite')
+    await page.selectOption('#bodyModel','hmr')
     await page.check('#hands')
+    assert.equal(hmrLoads(), 0)
     assert.equal(handLoads(), 0)
     await page.click('#cam')
     await page.waitForSelector('#cam:enabled')
@@ -66,6 +70,8 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(requests.some(path => path.endsWith('Live-Tracking.bin')), false)
 
     assert.equal(handLoads(), 0)
+    assert.equal(hmrLoads(), 0)
+    await page.selectOption('#bodyModel','lite')
     await page.uncheck('#hands')
     // Run the actual WebGPU graphs in both workers. Optionally use a known
     // single-hand fixture instead of an empty synthetic camera frame.
@@ -91,6 +97,23 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.click('#cam')
     await page.waitForFunction(() => document.querySelector('#liveHost').shadowRoot.querySelector('#fps').textContent,{},{timeout:90000})
     assert.equal(handLoads(), 0)
+    assert.equal(hmrLoads(), 0)
+    // A cancelled model download cannot change the live camera or revive
+    // its worker. A failed download must leave the base path usable.
+    let queued
+    const downloading = new Promise(resolve => {queued = resolve})
+    await page.route('**/Live-HMR.bin*', r => queued(r), {times:1})
+    await page.selectOption('#bodyModel','hmr')
+    const download = await downloading
+    await page.selectOption('#bodyModel','lite')
+    await download.abort()
+    await page.route('**/Live-HMR.bin*', r => r.abort(), {times:1})
+    await page.selectOption('#bodyModel','hmr')
+    await page.getByText(/已用原版/).waitFor()
+    assert.equal(await page.inputValue('#bodyModel'), 'lite')
+    assert.equal(await page.getAttribute('.studio','data-body-model'), 'lite')
+    assert.equal(await page.evaluate(() => window.testStream.getTracks()[0].readyState), 'live')
+    assert.equal(await page.evaluate(() => window.cameraRequests), 1)
     await page.check('#hands')
     await page.locator('#handLine').waitFor({timeout:90000})
     assert.equal(await page.getAttribute('.studio','data-inference'), 'WebGPU')

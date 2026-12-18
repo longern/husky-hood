@@ -1,5 +1,7 @@
 import * as T from 'three'
 
+import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
+import {createHmrCapture} from './hmr-capture.mjs'
 import {handCapture} from './hand-capture.mjs'
 import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
 import {relaxedArm,trackedArm,createArmDriver} from './elbow.js'
@@ -11,6 +13,8 @@ let shot=0,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=n
 let arms={}
 let delay=150,prevResult=0,average=.02,lowered=false
 const video=$('input'),clock=new T.Clock()
+const match=createCameraMatch(camera,controls,bone)
+let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
 const active=(el,yes)=>el.classList.toggle('ok',yes)
@@ -49,40 +53,98 @@ document.addEventListener('keydown',e=>{
 let tap=0
 renderer.domElement.addEventListener('pointerdown',()=>{if(performance.now()-tap<310)show();tap=performance.now();$('panel').hidden=true})
 $('prefs').onclick=()=>{$('panel').hidden=!$('panel').hidden}
-root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>framing(+el.dataset.shot))
+function updateMatch(reset=false){
+ if(!cam||!$('match').checked||!body||!bodyFresh(performance.now(),bt))return false
+ const ok=match.sample(body,bt,+$('lens').value,reset)
+ if(ok)root.querySelectorAll('[data-shot]').forEach(el=>el.classList.remove('selected'))
+ return ok
+}
+function setMatch(enabled){
+ $('match').checked=enabled
+ $('lensPanel').hidden=!enabled
+ if(!enabled)match.clear()
+ else if(!updateMatch(true))msg('匹配镜头需要开启摄像头并露出双肩',2100)
+}
+$('match').onchange=()=>{
+ setMatch($('match').checked)
+ if(!$('match').checked)framing()
+}
+$('lens').oninput=()=>{
+ $('lensValue').value=$('lens').value+'°'
+ updateMatch(true)
+}
+root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>{
+ setMatch(false)
+ framing(+el.dataset.shot)
+})
 root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
  root.classList.remove('green','dark');if(el.dataset.bg)root.classList.add(el.dataset.bg)
  ground.visible=el.dataset.bg!=='green'
  root.querySelectorAll('[data-bg]').forEach(e=>e.classList.toggle('selected',el===e))
 })
 $('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'}
-window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();framing()},{signal})
+window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(controls.enabled)framing()},{signal})
 // Distinguish a slow, successful inference from an explicit miss.
 // The pose worker deliberately skips some input frames.
 let lastPose=0
 const faceAge=()=>sat(delay*2.5,155,ft===prevResult?1650:430)
-const bodyAge=()=>sat(delay*3,260,bt===lastPose?1650:560)
+const bodyAge=()=>sat(delay*3.5,430,bt===lastPose?1650:700)
+// A pending inference is not a miss. On a slow GPU the next frame can
+// take longer than the expiry time. Never extend an explicit miss.
+function available(now,time,latest,age,waiting=busy){
+ return time>0&&(now-time<age||(waiting&&time===latest&&now-time<8000))
+}
+function bodyFresh(now,time){
+ return available(now,time,lastPose,bodyAge(),hmr.active?hmr.pending:busy)
+}
 function calibrate(){
- if(!face||performance.now()-ft>faceAge()){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
+ if(!face||!available(performance.now(),ft,prevResult,faceAge())){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
  if(Math.max(face.l,face.r)>.55){msg('请睁开双眼后再校准',1900);return}
- const b=performance.now()-bt<bodyAge()?body:null
- base={...face,sy:b?.yaw??0,sl:b?.lean??0,sp:b?.pitch??0}
+ const b=bodyFresh(performance.now(),bt)?body:null
+ if($('match').checked&&(!b||!updateMatch(true))){
+  msg('请露出双肩，保持身体直立后再校准',2250);return
+ }
+ base={...face,sy:b?.yaw??0,sl:b?.lean??0,sp:b?.hip?b.pitch:0,levelGaze:!b?.hip}
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)
 }
-$('zero').onclick=()=>{framing();if(cam)msg('已重置镜头',1250)}
+$('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
 $('motion').onclick=()=>{
  if(cam){calibrate();return}
  demo=!demo;$('motion').textContent=demo?'暂停演示':'动作演示'
  msg(demo?'自动演示 · 摄像头未开启':'静态查看 · 拖动旋转角色',80)
 }
-const hands=handCapture($,bone,readTracking,now=>body&&now-bt<bodyAge()?body.wrists:undefined)
+const hands=handCapture($,bone,readTracking,now=>body&&bodyFresh(now,bt)?body.wrists:undefined)
+function resetBody(){
+ stabilize=createBodyDriver()
+ body=null;arms={};bt=lastPose=0
+ // Leave face calibration intact across changes of the body coordinate frame.
+ base={...base,sy:0,sl:0,sp:0,levelGaze:false}
+ if(!controls.enabled){
+  match.clear()
+  if(!signal.aborted)framing()
+ }
+}
+function applyBody(sample,captured,now){
+ if(sample===undefined)return
+ lastPose=now
+ if(!sample)return
+ body=stabilize(sample,captured,base.sp??0)
+ bt=now
+ updateMatch()
+ for(const side of ['left','right']){
+  if(sample[side])arms[side]={pose:sample[side],time:now}
+ }
+}
+const hmr=createHmrCapture(root,$,readTracking,applyBody,resetBody,msg)
 let session
 function stop(text){
+ hmr.stop()
  hands.stop()
  session?.abort()
  session=null
  delete root.dataset.inference
  cam=false;hot=false;busy=false;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;worker?.terminate();worker=null
+ match.clear()
  face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;count=0;prevResult=0;delay=150;demo=true
  $('readout').hidden=true;$('fps').textContent='';$('cam').classList.remove('on');$('cam').disabled=!renderer.backend.isWebGPUBackend;$('cam').querySelector('span').textContent='开启摄像头'
  $('motion').textContent='暂停演示';$('zero').textContent='回正';$('mode').querySelector('i').classList.remove('active')
@@ -126,12 +188,12 @@ async function start(){
   worker=new Worker(objectURL('track'))
   worker.onerror=e=>{if(!cameraSignal.aborted)fail(e)}
   worker.onmessage=e=>{
-   if(cameraSignal.aborted)return
-   const {ready,f,b,error}=e.data
+   if(cameraSignal.aborted){e.data.frame?.close();return}
+   const {ready,f,error}=e.data
    if(error){fail(Error(error));return}
    if(ready){
     root.dataset.inference='WebGPU'
-    hot=true;hands.start(init);frameStart=performance.now()
+    hot=true;hands.start(init);hmr.start();frameStart=performance.now()
     msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
     return
    }
@@ -139,13 +201,7 @@ async function start(){
    if(prevResult)delay=delay*.64+.36*Math.min(2200,time-prevResult)
    prevResult=time
    if(f){face=f;ft=time}
-   if(b!==undefined)lastPose=time
-   if(b){
-    body=b;bt=time
-    for(const side of ['left','right']){
-     if(b[side])arms[side]={pose:b[side],time}
-    }
-   }
+   hmr.sample(e.data,time)
    count++;if(time-frameStart>=1000){$('fps').textContent=Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
   }
   worker.postMessage({init},[init.face,init.pose])
@@ -179,7 +235,7 @@ async function consume(now){
  lastCapture=video.currentTime;stamp=now;busy=true
  const source=worker
  try{const frame=await createImageBitmap(video)
- if(source===worker&&cam)worker.postMessage({frame,time:Math.round(now)},[frame]);else frame.close()
+ if(source===worker&&cam)worker.postMessage({frame,time:Math.round(now),refine:hmr.needsFrame},[frame]);else frame.close()
  }catch(e){if(source===worker)fail(e)}
 }
 const drive=createFaceDriver()
@@ -188,7 +244,12 @@ let elapsed=0,lastDraw=0
 vrm.lookAt.autoUpdate=false
 if(vrm.lookAt.applier)vrm.lookAt.applier.applyYawPitch=()=>{}
 function draw(){
- const delta=clock.getDelta(),dt=Math.min(.09,delta),now=performance.now()
+ const now=performance.now()
+ if(cam&&now-lastDraw<hmr.frameInterval(now)){
+  frameId=requestAnimationFrame(draw)
+  return
+ }
+ const delta=clock.getDelta(),dt=Math.min(.09,delta)
  if(delta>0 && delta<2.5)average=average*.89+delta*.11
  // Restore the fine surface detail for paused inspection, even if a
  // slow frame during the demo reduced the live rendering resolution.
@@ -205,24 +266,26 @@ function draw(){
  const t=elapsed,ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
  // A long GPU frame can span the entire dropout grace period.
  // Present each new result at least once, then expire stale samples.
- const fresh=(time,age)=>time>lastDraw || now-time<age
- const f=cam&&face&&fresh(ft,faceAge())?face:null
- const b=cam&&body&&fresh(bt,bodyAge())?body:null
+ const f=cam&&face&&(ft>lastDraw||available(now,ft,prevResult,faceAge()))?face:null
+ const b=cam&&body&&(bt>lastDraw||bodyFresh(now,bt))?body:null
  if(cam&&hot){
   active($('fd'),!!f);active($('bd'),!!b)
   const waiting=busy&&prevResult&&now-prevResult>faceAge()
-  msg(waiting?'等待下一帧识别结果…':f?(b?'跟踪中 · 面部与躯干':'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
+  msg(waiting?'等待下一帧识别结果…':f?(b?(hmr.active?'跟踪中 · InstantHMR':'跟踪中 · 面部与躯干'):'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
  }
  vrm.humanoid.resetNormalizedPose();vrm.expressionManager.resetValues()
  const head=drive(f,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
- const lean=mix('lean',b?sat(b.lean-(base.sl??0),-.5,.5):f?-(f.x-(base.x??.5))*.48:demo?.03*Math.sin(t*Math.PI/3):0,sm)
- const sy=mix('sy',b?sat(b.yaw-(base.sy??0),-.8,.8):demo?.32*head.yaw:0,sm)
- const sp=mix('sp',b?sat(b.pitch-(base.sp??0),-.45,.5):0,sm)
+ // A nose moving across the image does not imply a shoulder tilt.
+ // If tracking is lost, release to neutral instead of changing drivers.
+ const torsoEase=cam&&!b?1-Math.exp(-dt/.38):sm
+ const lean=mix('lean',b?sat(b.lean-(base.sl??0),-.5,.5):demo?.03*Math.sin(t*Math.PI/3):0,torsoEase)
+ const sy=mix('sy',b?sat(b.yaw-(base.sy??0),-.8,.8):demo?.32*head.yaw:0,torsoEase)
+ const sp=mix('sp',b?sat(b.pitch-(base.sp??0),-.45,.5):0,torsoEase)
  const follow=mix('follow',(!f&&b) ? .9 : 0,sm)
  poseHead(bone,head,lean,sy,sp,follow)
  // Both ankles must be in view. Half-body tracking and dropouts ease
  // back to neutral instead of extrapolating occluded legs.
- const tracked=$('legs').checked&&b?.legs?.every(Boolean)?b.legs:null
+ const tracked=$('legs').checked&&b?.legs
  const legEase=1-Math.exp(-dt/(.095+.18*ease))
  const travel=(v,low,high)=>Math.abs(v)<low?0:Math.sign(v)*Math.min(high,Math.abs(v)-low)
  const legs=[0,1].map(i=>{
@@ -238,7 +301,7 @@ function draw(){
  for(const [side,s] of [['left',1],['right',-1]]){
   // Ignore one or two dropped arm detections before relaxing the hand.
   const last=arms[side]
-  const a=b&&$('arms').checked&&last&&fresh(last.time,bodyAge())?trackedArm(last.pose):null,go=s===1?wave:0
+  const a=b&&$('arms').checked&&last&&(last.time>lastDraw||bodyFresh(now,last.time))?trackedArm(last.pose):null,go=s===1?wave:0
   const down=mix('down'+side,a?a.swing:T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
   const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
   const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)
@@ -256,7 +319,7 @@ function draw(){
  lastDraw=now
  vrm.update(dt)
  view.sampleJaw()
- controls.update()
+ if(!match.draw(dt,base))controls.update()
  present()
  frameId=requestAnimationFrame(draw)
 }
@@ -265,6 +328,8 @@ if(!queue){
  $('handStatus').textContent='跟踪需要 WebGPU'
  $('cam').disabled=true
  $('hands').disabled=true
+ $('bodyModel').disabled=true
+ $('bodyStatus').textContent='跟踪需要 WebGPU'
  msg('当前为 WebGL 预览，摄像头动捕需要 WebGPU',Infinity)
 }
 draw()

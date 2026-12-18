@@ -1,7 +1,6 @@
+import {measureBody,measureFaces} from '../model/live/landmarks.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
-import {runInNewContext} from 'node:vm'
 import {Euler,Object3D,Quaternion} from 'three'
 import {createFaceDriver,poseHead,rehearsal,vowels,jawDriver} from '../model/live/face-motion.mjs'
 
@@ -79,8 +78,6 @@ test('demo cycles smoothly without clipping the eyelids, brow or jaw channels',(
  }
 })
 
-const worker={self:{}}
-runInNewContext(readFileSync(new URL('../model/live/track.js',import.meta.url),'utf8'),worker)
 test('gaze and jaw stay stable across camera crops and head roll',()=>{
  function sample(aspect,roll){
   const p=[]
@@ -92,7 +89,7 @@ test('gaze and jaw stay stable across camera crops and head roll',()=>{
   p[1]=point(0,.06);p[13]=point(0,.12);p[14]=point(0,.15)
   p[61]=point(-.1,.13);p[291]=point(.1,.13)
   const categories=['eyeBlinkLeft','eyeBlinkRight','jawOpen'].map(categoryName=>({categoryName,score:0}))
-  return worker.measureFaces({faceLandmarks:[p],faceBlendshapes:[{categories}],facialTransformationMatrixes:[{data:[]}]},aspect)
+  return measureFaces({faceLandmarks:[p],faceBlendshapes:[{categories}],facialTransformationMatrixes:[{data:[]}]},aspect)
  }
  const a=sample(1,0)
  for(const [aspect,roll] of [[16/9,.32],[.75,-.42],[4/3,0]]){
@@ -105,7 +102,7 @@ test('shoulder yaw and tilt match the mirrored face coordinates',()=>{
  const p=Array.from({length:25},()=>({x:0,y:0,z:0,visibility:0}))
  p[11]={x:.7,y:.35,z:-.08,visibility:1}
  p[12]={x:.3,y:.42,z:.08,visibility:1}
- const b=worker.measureBody({landmarks:[p],worldLandmarks:[p]})
+ const b=measureBody({landmarks:[p],worldLandmarks:[p]})
  assert.ok(b.lean<0 && b.yaw>0)
 })
 
