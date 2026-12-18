@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import vm from 'node:vm'
+import { Bone } from 'three'
+import { poseArm, relaxedArm } from '../model/live/elbow.js'
+import { flexDriver, legDriver } from '../model/live/flex.mjs'
+
+const raw=readFileSync(new URL('../live/S17b-Live-1.0.vrm',import.meta.url))
+const doc=JSON.parse(raw.subarray(20,20+raw.readUInt32LE(12)))
+const mesh=doc.meshes.find(m=>m.name==='Suit')
+const names=mesh.extras.targetNames
+const dictionary=Object.fromEntries(names.map((key,i)=>[key,i]))
+
+function fixture(){
+ const bones=doc.nodes.map(n=>{
+  const b=new Bone()
+  if(n.translation)b.position.fromArray(n.translation)
+  return b
+ })
+ const bone=key=>bones[doc.nodes.findIndex(n=>n.name===key)]
+ for(const [i,n] of doc.nodes.entries())for(const j of n.children||[])bones[i].add(bones[j])
+ const values=mesh.weights.slice()
+ const suit={morphTargetDictionary:dictionary,morphTargetInfluences:values}
+ return {bone,flex:flexDriver(suit,bone),legs:legDriver(bone),weight:k=>values[dictionary[k]],values}
+}
+
+test('all garment corrections are sparse, finite and use one island across UV splits',()=>{
+ const p=mesh.primitives[0]
+ assert.equal(new Set(names).size,names.length)
+ assert.equal(names.length,p.targets.length)
+ assert.equal(mesh.weights[dictionary.ArmContours],1)
+ const start=28+raw.readUInt32LE(12)
+ const buf=i=>start+doc.bufferViews[i].byteOffset
+ const positions=doc.accessors[p.attributes.POSITION]
+ const ids=new Map(),duplicates=[]
+ for(let i=0;i<positions.count;i++){
+  const from=buf(positions.bufferView)+12*i
+  const key=raw.toString('hex',from,from+12)
+  if(ids.has(key))duplicates.push([ids.get(key),i])
+  else ids.set(key,i)
+ }
+ assert.ok(duplicates.length>100)
+ for(const [i,t] of p.targets.entries()){
+  const {sparse:s,count}=doc.accessors[t.POSITION]
+  assert.ok(s.count>0 && s.count<count/4,names[i])
+  const byIndex=new Map()
+  for(let j=0;j<s.count;j++){
+   const index=raw.readUInt16LE(buf(s.indices.bufferView)+2*j)
+   const from=buf(s.values.bufferView)+12*j
+   const dist=Math.hypot(...[0,4,8].map(k=>raw.readFloatLE(from+k)))
+   assert.ok(index<count && dist<.03,names[i])
+   byIndex.set(index,raw.toString('hex',from,from+12))
+  }
+  for(const [a,b] of duplicates)assert.equal(byIndex.get(a),byIndex.get(b),names[i])
+ }
+})
+
+test('curling one arm preserves contact at rest, then releases it on raise',()=>{
+ const {bone,flex,weight,values}=fixture()
+ for(const [side,s] of [['left',1],['right',-1]]){
+  poseArm(bone,side,s,relaxedArm.swing,relaxedArm.lift,.245,0,0,0,1)
+ }
+ flex()
+ assert.ok(weight('leftArmContact')>.99 && weight('rightArmContact')>.99)
+ let last=0
+ for(let i=0;i<121;i++){
+  poseArm(bone,'left',1,.632,.29,i*Math.PI/180,1,1,0)
+  flex()
+  assert.equal(weight('leftArmContact'),0)
+  assert.ok(weight('leftElbowFlex')>=last-1e-7)
+  assert.ok(weight('rightArmContact')>.99)
+  assert.ok(weight('rightElbowFlex')<.04)
+  last=weight('leftElbowFlex')
+ }
+ assert.equal(last,1)
+ assert.ok(values.every(v=>v>=0 && v<=1))
+ assert.ok(!Object.hasOwn(values,'undefined'))
+})
+
+test('legs ground, separate on a high step, and return without drift',()=>{
+ const {bone,legs,flex,weight}=fixture()
+ const neutral={hip:0,knee:0,open:0,ankle:0}
+ const y=bone('hips').position.y
+ const pose=(a,b)=>{
+  legs([a,b])
+  flex()
+ }
+ pose({...neutral,open:-.07},{...neutral,open:-.07})
+ assert.ok(weight('ThighContact')>.99)
+ pose({hip:1.1,knee:1.65,open:.22,ankle:-.4},neutral)
+ assert.equal(weight('ThighContact'),0)
+ assert.ok(weight('leftKneeFlex')>.9 && weight('leftHipFlex')>.9)
+ assert.equal(weight('rightKneeFlex'),0)
+ let prev=0
+ for(let i=0;i<=105;i++){
+  pose({...neutral,knee:i*Math.PI/180},neutral)
+  assert.ok(weight('leftKneeFlex')>=prev)
+  prev=weight('leftKneeFlex')
+ }
+ const squat={hip:1,knee:1.4,open:.1,ankle:-.4}
+ pose(squat,squat)
+ assert.ok(bone('hips').position.y<y-.1)
+ for(let i=0;i<4;i++)pose(neutral,neutral)
+ assert.ok(Math.abs(bone('hips').position.y-y)<1e-8)
+ assert.equal(weight('leftKneeFlex'),0)
+})
+
+test('the worker mirrors ankles and rejects missing or low-confidence landmarks',()=>{
+ const context={self:{}}
+ vm.runInNewContext(readFileSync(new URL('../model/live/track.js',import.meta.url),'utf8'),context)
+ const p=Array.from({length:33},()=>({x:.5,y:.5,z:0,visibility:1}))
+ const w=p.map(v=>({...v}))
+ w[26].z=-.36
+ w[26].y=.65
+ w[28].y=.97
+ w[28].z=-.2
+ for(const i of [25,27])w[i].y=i===25?.71:.94
+ const detect=()=>context.measureBody({landmarks:[p],worldLandmarks:[w]}).legs
+ assert.ok(detect()[0].knee>1 && detect()[1].knee<.01)
+ p[28].visibility=.3
+ assert.equal(detect()[0],null)
+ p[27].y=1.2
+ assert.equal(detect()[1],null)
+})

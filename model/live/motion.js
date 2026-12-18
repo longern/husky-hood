@@ -4,7 +4,7 @@ import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
 import {relaxedArm} from './elbow.js'
 
 export function bindMotion(root, view, readTracking, signal) {
-const {renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview}=view
+const {renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview,flex,setLegs}=view
 const $=id=>root.querySelector('#'+id)
 let shot=0,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
 let arms={}
@@ -224,6 +224,21 @@ function draw(){
   setArm(side,s,down,forward,bend,up,up,go*.28*Math.sin(6*t),rest)
   for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
  }
+ // Both ankles must be in view. Half-body tracking and dropouts ease
+ // back to neutral instead of extrapolating occluded legs.
+ const tracked=$('legs').checked&&b?.legs?.every(Boolean)?b.legs:null
+ const legEase=1-Math.exp(-dt/(.095+.18*ease))
+ const travel=(v,low,high)=>Math.abs(v)<low?0:Math.sign(v)*Math.min(high,Math.abs(v)-low)
+ const legs=[0,1].map(i=>{
+  const l=tracked?.[i]
+  const hip=mix('hip'+i,l?sat(travel(l.hip,.07,1.34),-.31,1.34):0,legEase)
+  const knee=mix('knee'+i,l?sat(l.knee-.075,0,1.83):0,legEase)
+  const open=mix('open'+i,l?sat(travel(l.open,.036,.46),-.07,.46):0,legEase)
+  const foot=mix('foot'+i,l?travel(l.foot,.09,.42):0,legEase)
+  return {hip,knee,open,ankle:sat(hip-knee+foot,-.419,.559)}
+ })
+ setLegs(legs)
+ flex()
  for(const [name,value] of Object.entries(head.expressions))expr(name,value)
  if(cam){$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
  lastDraw=now

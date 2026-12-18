@@ -1,0 +1,215 @@
+"""Quasi-static axillary compression for the relaxed S17b pose."""
+import numpy as np
+from scipy.optimize import minimize
+from scipy.sparse import csr_matrix, diags
+from scipy.spatial import cKDTree
+
+from softbody import arm_pose, smooth, unit as units
+
+
+def axillary_contact(rig):
+    weight = 1-.94*smooth(1.30,1.36,1.303)
+    s, skin = rig.pose(arm_pose(1), {'leftAxilla':weight})
+    x,y,z = s.T
+    rx = rig.rest[:,0]
+    h = rig.tri
+    mask=(abs(x-174)<48)&(abs(y-1251)<78)&(abs(z)<55)
+    faces=h[mask[h].all(1)]
+    ii,f=np.unique(faces,return_inverse=True)
+    f=f.reshape(faces.shape)
+    r=s[ii]
+    n=len(ii)
+    a,b,c=r[f].transpose(1,0,2)
+    norm=np.cross(b-a,c-a)
+    norm/=np.linalg.norm(norm,axis=1)[:,None]
+    ed,cnt=np.unique(np.sort(np.vstack([f[:,(0,1)],f[:,(1,2)],f[:,(2,0)]]),axis=1),axis=0,return_counts=True)
+    bounds=np.unique(ed[cnt==1])
+    normal=np.zeros_like(r)
+    np.add.at(normal,f.ravel(),np.repeat(norm,3,axis=0))
+    normal=units(normal)
+
+    # Extrude in a fan in the xy plane. Interpolate inward directions
+
+    # using edge lengths as softer constraints near the axillary fold.
+    i,j=np.vstack([ed,ed[:,::-1]]).T
+    G=csr_matrix((1/np.linalg.norm(r[i]-r[j],axis=1),(i,j)),shape=(n,n))
+    G=diags(1/G.sum(axis=1).A1)@G
+    nd=normal.copy()
+
+    for k in range(7):nd=units(.4*nd+.6*(G@nd))
+    nd[:,2]*=.25
+    nd=units(nd)
+    e=np.vstack([r,r-5*nd,r-15*nd])
+    a,b,c=np.sort(f,axis=1).T
+    t=np.vstack([np.stack(p,1) for p in [(a,b,c,c+n),(a,b,b+n,c+n),(a,a+n,b+n,c+n)]])
+    t=np.vstack([t,t+n])
+
+    def mat(P):return (P[t[:,1:]]-P[t[:,0,None]]).transpose(0,2,1)
+    M=mat(e)
+    V=np.linalg.det(M)/6
+
+    def cof(F):
+        a,b,c=F.transpose(2,0,1)
+        co=np.stack([np.cross(b,c),np.cross(c,a),np.cross(a,b)],axis=2)
+        J=(co[:,:,0]*a).sum(1)
+        return co,J
+
+    def scatter(dX):
+        g=np.zeros_like(e)
+        for k in range(3):
+            np.add.at(g,t[:,k+1],dX[:,:,k])
+        np.add.at(g,t[:,0],-dX.sum(2))
+        return g
+
+    orientation=np.sign(np.linalg.det(np.eye(3)[(np.argsort(f,axis=1))]))*np.array([-1,1,-1])[None,:,None]
+    orientation=np.broadcast_to(orientation,(2,3,len(f))).ravel()
+
+    def quality(q):
+        co,J=cof(mat(e+q.reshape(-1,3)))
+        d=np.minimum(J*orientation-15,0)
+        g=scatter(co*(d*orientation)[:,None,None])
+        g[:n]=0
+        return .5*(d@d+10*q@q),g.ravel()+10*q
+    sol=minimize(quality,np.zeros(e.size),jac=True,method='L-BFGS-B',options={'maxiter':150})
+    e=e+sol.x.reshape(-1,3)
+    M=mat(e)
+    V=np.linalg.det(M)*orientation/6
+    assert V.min()>0
+    invM=np.linalg.inv(M)
+
+    # Constitutive law: stable Neo-Hookean, energy per rest volume, mu=1.
+
+    # Surface membrane stiffness on the original triangular suit.
+    free=np.ones(len(e),bool)
+    free[2*n:]=False
+    free[bounds]=False
+    free[bounds+n]=False
+    a,b=ed.T
+    l0=np.linalg.norm(r[a]-r[b],axis=1)
+    X,Y,Z=r.T
+    ux=rx[ii]
+    mag = 3.85
+    shear = 4.2
+    nu=.48
+    lam=2*nu/(1-2*nu)+1
+    k_suit=4.
+
+    # Displacements on deep tissue taper to 0 away from the armpit.
+    w=smooth(1186,1263,Y)*smooth(54,22,abs(Z))*smooth(46,20,abs(X-171))
+    press=np.zeros_like(r)
+    press[:,0]=w*(mag*(1-2*smooth(205,231,ux)) + shear*(smooth(3,24,abs(Z))-.5))
+    press[:,1]=-1.6*w*smooth(1270,1300,Y)
+    press*=np.maximum(smooth(15,36,abs(ux-218)),smooth(23,37,abs(Z)))[:,None]
+    shift = 7.3
+    w0=w*smooth(1250,1296,Y)
+    curve=(smooth(23,40,abs(Z))-.6)*shift*w0
+    press[:,0]=press[:,0]*(1-w0*.22)+curve
+    press[:,1]*=(1-.7*w0)
+    press[bounds]=0
+    base=e.copy()
+    base[2*n:]+=press
+    top=(abs(ux-218)<21.3) & (abs(Z)<26)
+    free[:n][top]=False
+    base[:n][top,0]+=curve[top]
+    base[:n][top,1]-=0.5*w0[top]
+
+    # Finite attachment stiffness at deep boundary. Keep outer perimeter anchored.
+    goal=base[2*n:].copy()
+    base[2*n:]=e[2*n:]
+    free[2*n:]=True
+    free[bounds+2*n]=False
+
+    def constraints(U):
+        # Both sides of crease sample common yz projection on their triangles.
+        # Use surface vertices + edge crossings, recalculated outside each solve.
+        i,j=ed.T
+        d=U[j,1:]-U[i,1:]
+        def cross(a,b):return a[...,0]*b[...,1]-a[...,1]*b[...,0]
+        a,b,c=U[f].transpose(1,0,2)
+        N=units(np.cross(b-a,c-a))
+        A=(b-a)[:,1:]
+        B=(c-a)[:,1:]
+        P=a[:,1:]
+        dist=cross(A,B)
+        p,l=np.where((abs(U[:,None,1:]-P[None,:,:])<23).all(2))
+        keep=(p[:,None]!=f[l]).all(1)&(abs(dist[l])>.5)
+        p,l=p[keep],l[keep]
+        D=U[p,1:]-P[l]
+        u=cross(D,B[l])/dist[l]
+        v=cross(A[l],D)/dist[l]
+        k=(u>=-1e-7)&(v>=-1e-7)&(u+v<1.0000001)&(abs(ux[p]-ux[f[l]].mean(1))>8)
+        p,l,u,v=p[k],l[k],u[k],v[k]
+        idx=np.column_stack([p,f[l]])
+        nn=N[l]*np.sign(N[l,0,None])
+        coeff=np.stack([np.ones(len(u)),u+v-1,-u,-v],1)*np.sign(N[l,0,None])
+        cent=(U[i,1:]+U[j,1:])/2
+        pairs=np.array(list(cKDTree(cent).query_pairs(20)))
+        p,l=pairs.T
+        k=(abs(ux[ed[p]].mean(1)-ux[ed[l]].mean(1))>10)&(i[p]!=i[l])&(i[p]!=j[l])&(j[p]!=i[l])&(j[p]!=j[l])
+        p,l=p[k],l[k]
+        D=U[i[l],1:]-U[i[p],1:]
+        det=cross(d[p],d[l])
+        det[abs(det)<1.e-9]=np.nan
+        u=cross(D,d[l])/det
+        v=cross(D,d[p])/det
+        k=(u>0)&(v>0)&(u<1)&(v<1)
+        p,l,u,v=p[k],l[k],u[k],v[k]
+        edges=np.column_stack([ed[p],ed[l]])
+        orient=np.sign(ux[ed[p]].mean(1)-ux[ed[l]].mean(1))
+        ne=units(np.cross(U[j[p]]-U[i[p]],U[j[l]]-U[i[l]]))
+        ne*=np.sign(ne[:,0,None])
+        weights=np.stack([1-u,u,v-1,-v],1)*orient[:,None]
+        return np.vstack([idx,edges]),np.vstack([coeff,weights]),np.vstack([nn,ne])
+
+    def elastic(q):
+        R=base.copy()
+        R[free]+=q.reshape(-1,3)
+        F=mat(R)@invM
+        co,J=cof(F)
+        W=.5*((F**2).sum((1,2))-3)-(J-1)+.5*lam*(J-1)**2
+        extra=(J-1)-np.clip(J-1,-.1,.1)
+        W+=.5*460*extra**2
+        val=V@W
+        grad=scatter((F+(lam*(J-1)-1+460*extra)[:,None,None]*co)@invM.transpose(0,2,1)*V[:,None,None])
+        diff=R[2*n:]-goal
+        kp=105.
+        val+=.5*kp*(diff**2).sum()
+        grad[2*n:]+=kp*diff
+        # shell tension/compression
+        d=R[a]-R[b]
+        l=np.linalg.norm(d,axis=1)
+        val+=.5*k_suit*((l-l0)**2).sum()
+        gg=k_suit*d*((l-l0)/l)[:,None]
+        np.add.at(grad,a,gg)
+        np.add.at(grad,b,-gg)
+        # frictionless compression only, penalize insufficient clearance
+        d=R[ci]
+        gap=np.einsum('ijk,ijk->i',cn,d)
+        c=np.minimum(gap-.28,0)
+        val+=.5*k*(c@c)
+        np.add.at(grad,ci,k*c[:,None,None]*cn)
+        return val,grad[free].ravel()
+
+    U=base.copy()
+
+    for k in [60,120,260,520,1000,1800,3400,4800]:
+        ci,coeff,nn=constraints(U[:n])
+        cn=coeff[:,:,None]*nn[:,None,:]
+        valid=(np.einsum('ijk,ijk->i',cn,r[ci])>.08)&(np.einsum('ijk,ijk->i',cn,r[ci])<11)
+        cn,ci=cn[valid],ci[valid]
+        sol=minimize(elastic,(U-base)[free].ravel(),jac=True,method='L-BFGS-B',options={'maxiter':105,'ftol':1e-8,'maxcor':8})
+        U[free]=base[free]+sol.x.reshape(-1,3)
+        J=np.linalg.det(mat(U)@invM)
+
+    if J.min() <= 0:
+        raise ValueError('Inverted tetrahedron in armpit')
+    local = np.zeros_like(s)
+    local[ii] = np.linalg.solve(skin[ii],(U[:n]-r)[:,:,None])[:,:,0]
+    # Mirror the solved contact, joining all UV splits in rest space.
+    ids = np.flatnonzero(np.any(local,axis=1))
+    distance, mirrored = cKDTree(rig.rest).query(rig.rest[ids]*[-1,1,1])
+    if distance.max() > .15 or len(set(mirrored)) != len(ids):
+        raise ValueError('Asymmetric sleeve, solve each side independently')
+    right = np.zeros_like(local)
+    right[mirrored] = local[ids]*[-1,1,1]
+    return {'leftArmContact':local,'rightArmContact':right}

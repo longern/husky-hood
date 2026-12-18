@@ -42,8 +42,21 @@ function measureBody(res){
   const elbow=Math.acos(clamp(((w[c].x-w[b].x)*upper+(w[c].y-w[b].y)*down+(w[b].z-w[c].z)*forward)/(Math.hypot(upper,down,forward)*Math.hypot(w[c].x-w[b].x,w[c].y-w[b].y,w[c].z-w[b].z)+1e-6)))
   return {swing:clamp(rad(down,side*upper),-1.39,1.47),lift:clamp(rad(forward,Math.hypot(upper,down)),-.47,1.12),flex:p[c].visibility>.58?clamp(elbow,0,2.45):.15,up:p[c].visibility>.64?clamp(.42+4*(p[b].y-p[c].y),0,1):0}
  }
+ function leg(a,b,c,toe,side){
+  const visible=i=>Number.isFinite(p[i]?.visibility)&&p[i].visibility>.68&&
+                      p[i].y<1.02&&p[i].y>0&&p[i].x>-.02&&p[i].x<1.02
+  if(!hip||![a,b,c].every(visible))return null
+  const u=w[b].x-w[a].x,v=w[b].y-w[a].y,f=w[a].z-w[b].z
+  const du=w[c].x-w[b].x,dv=w[c].y-w[b].y,df=w[b].z-w[c].z
+  const len=Math.hypot(u,v,f)*Math.hypot(du,dv,df)
+  if(len<.035)return null
+  const knee=Math.acos(clamp((u*du+v*dv+f*df)/len))
+  const foot=visible(toe)?rad(w[toe].y-w[c].y,Math.hypot(w[toe].x-w[c].x,w[toe].z-w[c].z))-.28:0
+  return {hip:rad(f,Math.hypot(u,v)),open:rad(side*u,v)-.09,knee,foot}
+ }
  return {lean:clamp(lean*.55+angle*.45,-.5,.5),yaw:clamp(rad(R.z-L.z,Math.abs(L.x-R.x)),-.8,.8),pitch:hip?clamp(rad(k-.5*(L.z+R.z),.6),-.45,.5):0,
- left:arm(12,14,16,-1),right:arm(11,13,15,1)}
+ left:arm(12,14,16,-1),right:arm(11,13,15,1),
+ legs:[leg(24,26,28,32,-1),leg(23,25,27,31,1)]}
 }
 self.onmessage=async e=>{
  const {init,frame,time}=e.data

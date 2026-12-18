@@ -1,0 +1,93 @@
+"""blender -b --factory-startup --python-exit-code 1 -P tests/live-contact.py"""
+from pathlib import Path
+import sys
+
+from mathutils.bvhtree import BVHTree
+import numpy as np
+from scipy.spatial.transform import Rotation
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'model/live'))
+from softbody import Rig, arm_pose, smooth
+
+rig = Rig()
+x,y,z = rig.rest.T
+checks = 0
+
+
+def check(region,mask,pose,weights):
+    global checks
+    # Merge only UV duplicates. Adjacent triangles sharing an edge or vertex
+    # always touch by construction, so ignore those pairs in the BVH.
+    f = rig.tri[mask[rig.tri].all(1)]
+    xyz = rig.pose(pose,weights)[0]
+    assert len(f)>500 and np.isfinite(xyz).all()
+    tree = BVHTree.FromPolygons(xyz,f,all_triangles=True)
+    for i,j in tree.overlap(tree):
+        if i<j and set(f[i]).isdisjoint(f[j]):
+            raise AssertionError((region,weights,xyz[f[i]].mean(0),xyz[f[j]].mean(0)))
+    checks += 1
+
+
+def legs(hip,other,knee,opening):
+    pose,weights = {},{}
+    for s,n,angle in [(1,'left',hip),(-1,'right',other)]:
+        k = knee if angle else 0.
+        pose[n+'UpperLeg'] = Rotation.from_euler('ZXY',[s*opening,-angle,0]).as_rotvec()
+        pose[n+'LowerLeg'] = [k,0,0]
+        weights[n+'HipFlex'] = smooth(0,1.309,angle)
+        weights[n+'HipOpen'] = smooth(0,.471,opening)
+        weights[n+'KneeFlex'] = smooth(0,1.937,k)
+    weights['ThighContact'] = max(0,-opening/.07)
+    check('legs',(y>320)&(y<1100),pose,weights)
+
+
+def arm(side,s,down,reach,roll,bend,rest):
+    pose = arm_pose(s,down,reach,bend,roll,rest)
+    contact = smooth(1.24,1.303,down)*(1-smooth(1.303,1.310,down))
+    arm_rot = Rotation.from_rotvec(pose[side+'UpperArm'])
+    total = Rotation.from_rotvec(pose[side+'Shoulder'])*arm_rot
+    turn = abs(total.as_euler('xyz')[0])
+    contact *= (1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,turn))
+    axilla = smooth(1.04,1.295,down)*(1-.94*smooth(1.30,1.36,down))
+    axilla *= (1-.76*smooth(-.093,.115,reach))*(1-smooth(.28,.7,reach))
+    weights = {'ArmContours':1,side+'Axilla':axilla,side+'ArmContact':contact,
+               side+'ElbowFlex':smooth(.08,2.042,bend),
+               side+'ArmRaise':smooth(.04,1.065,s*arm_rot.as_euler('xyz')[2])}
+    check(side+' armpit',(x*s>74)&(x*s<369)&(y>1100),pose,weights)
+
+
+for side,s in [('left',1),('right',-1)]:
+    for a in np.radians([0,45,90,106,117,125]):
+        check(side+' elbow',(x*s>281)&(x*s<574),{side+'LowerArm':[0,-s*a,0]},
+              {'ArmContours':1,side+'ElbowFlex':smooth(.08,2.042,a)})
+        check(side+' knee',(y>310)&(y<740)&(x*s>0),{side+'LowerLeg':[a,0,0]},
+              {side+'KneeFlex':smooth(0,1.937,a)})
+    for down in [1.27,1.29,1.3,1.301,1.302,1.303,1.304,1.305,1.306,1.31,1.32,1.36]:
+        arm(side,s,down,-.093,0,.245,1)
+    for down,reach,roll in [(1.303,-.093,0),(1.303,-.105,0),(1.303,-.083,0),
+                            (1.303,-.077,0),(1.303,-.061,0),(1.303,-.119,0),
+                            (1.303,-.093,.15),(1.303,-.08,.18),(1.29,-.13,.1),
+                            (1.36,.42,1),(.632,.29,1),(-1.15,0,0)]:
+        arm(side,s,down,reach,roll,2.,0)
+    for direction in [-1,1]:
+        label = 'Flex' if direction<0 else 'Extend'
+        check(side+' wrist',(x*s>570)&(x*s<740),{side+'Hand':[0,0,s*direction*.63]},
+              {side+'Wrist'+label:1})
+        check(side+' ankle',(y<230)&(x*s>45),{side+'Foot':[-.419 if direction<0 else .559,0,0]},
+              {side+'Ankle'+label:1})
+
+for a in np.linspace(0,.07,15):
+    legs(0,0,0,-a)
+for hip in [.15,.48,.8,1.15,1.34]:
+    for opening in [0,.17,.39]:
+        legs(hip,hip,min(1.83,hip*1.4),opening)
+        legs(hip,0,min(1.83,hip*1.4),opening)
+for ad in [-.07,-.04]:
+    for hip in [0,.01,.02,.04,.07,.19,.32]:
+        legs(hip,hip,.14,max(ad,-.07+.036*smooth(0,.074,hip))*(1-smooth(.05,.48,hip)))
+for s in [-1,1]:
+    torso = {n:[s*.45*w,-.8*w,.5*s*w] for n,w in [('spine',.32),('chest',.38),('upperChest',.3)]}
+    direction = 'Forward' if s>0 else 'Back'
+    check('waist',(y>890)&(y<1330),torso,{'Waist'+direction:1,'WaistLeft' if s>0 else 'WaistRight':1})
+    check('neck',(y>1320)&(abs(x)<150),{'neck':[s*.28,.10,.11]},{'Neck'+direction:1})
+print(f'{checks} regional pose samples without non-adjacent triangle intersections')

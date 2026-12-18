@@ -4,6 +4,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {VRMLoaderPlugin,VRMUtils} from './vendor/three-vrm.module.min.js'
 import {poseArm,relaxedArm,axillaWeight} from './elbow.js'
 import {createStudio,fitStudioMaterials} from './studio.mjs'
+import {flexDriver,legDriver} from './flex.mjs'
 import {bindMotion} from './motion.js'
 
 // The standalone player and the homepage both mount this scene.
@@ -34,6 +35,7 @@ scene.add(vrm.scene)
 const bone=name=>vrm.humanoid.getNormalizedBoneNode(name)
 const expr=(name,val)=>vrm.expressionManager.setValue(name,val)
 const suit=vrm.scene.getObjectByName('Suit')
+const flex=flexDriver(suit,bone), setLegs=legDriver(bone)
 function setArm(side,sign,down,forward,...args){
  poseArm(bone,side,sign,down,forward,...args)
  const index=suit?.morphTargetDictionary?.[side+'Axilla']
@@ -64,6 +66,7 @@ function pose(mode='stand',t=0){
  if(vrm.meta.metaVersion==='0') {
    for (const b of Object.values(vrm.humanoid.normalizedHumanBones)){b.node.quaternion.x*=-1;b.node.quaternion.z*=-1}
  }
+ flex()
  vrm.update(0)
 }
 function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0){
@@ -74,7 +77,7 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0){
  camera.position.set(d*Math.sin(y)*Math.cos(pitch),cy+d*Math.sin(pitch),cz+d*Math.cos(y)*Math.cos(pitch));controls.update()
  renderer.render(scene,camera)
 }
-const view={renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview}
+const view={renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview,flex,setLegs}
 bindMotion(root, view, readTracking, signal)
 root.querySelector('#loading').hidden=true
 return view
