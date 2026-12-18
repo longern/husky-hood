@@ -33,7 +33,10 @@ for (const [, , name] of page.matchAll(asset)) {
   if (!hashes.has(name)) {
     const bytes = await readFile('docs/' + name)
     sizes.set(name, (bytes.length / 1e6).toFixed(1) + ' MB')
-    hashes.set(name, createHash('sha256').update(bytes).digest('hex').slice(0, 12))
+    // Use a new cache key for the HMR loader after its pre-deploy 404.
+    // Preserve existing URLs for the larger, already cached assets.
+    const length = name === 'Live-HMR.bin' ? 16 : 12
+    hashes.set(name, createHash('sha256').update(bytes).digest('hex').slice(0, length))
   }
 }
 page = page.replace(asset, (_, attr, file) => `${attr}="${file}?v=${hashes.get(file)}"`)

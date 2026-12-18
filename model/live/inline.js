@@ -4,7 +4,14 @@ import stage from './stage.html'
 // Each tracker is fetched only when enabled. Each entry is an
 // independent gzip stream from the verified offline bundle (see pack.py).
 async function readTracking(url, signal) {
-  const response = await fetch(url, {signal, cache: 'force-cache'})
+  let response = await fetch(url, {signal, cache: 'force-cache'})
+  // A CDN edge can cache a 404 while Pages is switching releases. Retry
+  // that case once under a fresh key, still tied to this asset version.
+  if (response.status === 404) {
+    const retry = new URL(url, document.baseURI)
+    retry.searchParams.set('retry', '1')
+    response = await fetch(retry, {signal, cache: 'reload'})
+  }
   if (!response.ok) throw new Error('Tracking assets: HTTP ' + response.status)
   const bytes = await response.arrayBuffer()
   const header = new DataView(bytes)

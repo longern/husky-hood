@@ -107,9 +107,16 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const download = await downloading
     await page.selectOption('#bodyModel','lite')
     await download.abort()
-    await page.route('**/Live-HMR.bin*', r => r.abort(), {times:1})
+    const missing = []
+    await page.route('**/Live-HMR.bin*', r => {
+      missing.push(new URL(r.request().url()))
+      return r.fulfill({status:404, body:'Not Found'})
+    }, {times:2})
     await page.selectOption('#bodyModel','hmr')
     await page.getByText(/已用原版/).waitFor()
+    assert.equal(missing.length, 2)
+    assert.equal(missing[1].searchParams.get('retry'), '1')
+    assert.equal(missing[1].searchParams.get('v'), missing[0].searchParams.get('v'))
     assert.equal(await page.inputValue('#bodyModel'), 'lite')
     assert.equal(await page.getAttribute('.studio','data-body-model'), 'lite')
     assert.equal(await page.evaluate(() => window.testStream.getTracks()[0].readyState), 'live')
