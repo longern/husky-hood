@@ -38,16 +38,16 @@ export function lightStudio(scene, renderer) {
 
   // A broad key and bounce keep the ivory paint readable. Tall stripboxes
   // draw out the satin surface across the ears, temple and outside of the jaw.
-  panel(new Vector3(-.42,.75,.79), .75, .84, 0xffecdc, 2.36)
-  panel(new Vector3(.66,.29,.86), .96, .94, 0xfff6f1, 1.08)
-  panel(new Vector3(-.80,.53,-.44), .22, .90, 0xf5f6ff, 13.2)
-  panel(new Vector3(.27,.38,-.96), .26, .78, 0xf1f5ff, 3.35)
-  scene.add(new HemisphereLight(0xfffdfb,0xffdabb,.67))
+  panel(new Vector3(-.44,.82,.84), 1.03, 1.02, 0xfff3ea, 2.14)
+  panel(new Vector3(.72,.26,.85), 1.22, 1.14, 0xfff8f3, 1.18)
+  panel(new Vector3(-.81,.53,-.54), .47, 1.11, 0xf5f6ff, 3.25)
+  panel(new Vector3(.53,.54,-.96), .70, .98, 0xf1f5ff, 2.75)
+  scene.add(new HemisphereLight(0xfffdfb,0xffe2d0,.72))
   beam(new Vector3(-3,2,-5), 0xf8f8ff, .13)
 
   // RectAreaLight does not generate a depth map. The key's directional
   // component supplies real-time occlusion at the eye rims and under the jaw.
-  const key = beam(new Vector3(-4.6,5.8,6.1), 0xfff8f3, .61)
+  const key = beam(new Vector3(-4.6,5.8,6.1), 0xfff8f3, .34)
   key.castShadow=true
   Object.assign(key.shadow.camera,{left:-.245,right:.245,top:.245,bottom:-.245,near:8.75,far:10.15})
   key.shadow.camera.updateProjectionMatrix()

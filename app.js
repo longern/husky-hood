@@ -133,7 +133,11 @@ renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
 
 const headGeometry=model.getObjectByProperty('isMesh',true).geometry
-const mat=shadeHead(headGeometry,occlusion,mask,shell)
+// Both maps follow the original AM-056 vertex order. Only the shading
+// changes when the perforated PVC and its frame are removed.
+const count=headGeometry.attributes.position.count
+const shadows=occlusion?.byteLength===2*count ? new Uint8Array(occlusion) : null
+const mat=shadeHead(headGeometry,shadows?.subarray(0,count),mask,shell)
 model.traverse(o=>{if(o.isMesh){o.material=mat;o.receiveShadow=true}})
 const setEyePaint=createEyePaint(headGeometry)
 scene.add(model)
@@ -144,7 +148,7 @@ const camera=new T.PerspectiveCamera(13.35,1,.005,5),ctl=new OrbitControls(camer
 ctl.enablePan=false;ctl.autoRotateSpeed=1.2
 const views=[...document.querySelectorAll('#presets button')]
 const angles={
- front:[0,0,1], '30':[.5,0,.8660254], '45':[1,0,1],
+ front:[0,0,1], '30':[.5,0,.8660254], '32':[.52991926,0,.84804810], '45':[1,0,1],
  side:[1,0,0], back:[0,0,-1], top:[0,1,.0001], eyes:[0,0,1], zipper:[0,0,-1]
 }
 let W,H,D,dirty=true
@@ -252,6 +256,12 @@ toggle('#eyePaint',on=>{
 const eyeMesh=$('#eyeMesh'), insertInfo=$('#eyeMeshInfo'), insertError=$('#eyeMeshError')
 function showInserts(on){
  inserts.visible=on
+ if(shadows){
+   const attribute=headGeometry.getAttribute('hoodShadow')
+   const start=on ? count : 0
+   for(let i=0;i<count;i++)attribute.array[i]=shadows[start+i]/255
+   attribute.needsUpdate=true
+ }
  setPressed(eyeMesh,on)
  insertInfo.hidden=!on
  dirty=true

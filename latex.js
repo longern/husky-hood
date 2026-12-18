@@ -11,7 +11,7 @@ export function shadeLatex(shell, map) {
   map.colorSpace=NoColorSpace
   map.anisotropy=4
   const material=new MeshStandardNodeMaterial({
-    name:shell.material.name, vertexColors:true, roughness:.35, metalness:0,
+    name:shell.material.name, vertexColors:true, roughness:.514, metalness:0,
     side:shell.material.side
   })
   const amount=uniform(1)
@@ -30,9 +30,9 @@ export function shadeLatex(shell, map) {
   const tangent=grad.sub(n.mul(grad.dot(n)))
   // Restrict the stronger, glossier grain to dark paint at the tip of the muzzle.
   const nose=smoothstep(.161,.176,positionLocal.z).mul(smoothstep(.08,.38,vertexColor().r).oneMinus())
-  const strength=nose.mul(.46).add(.20).mul(amount)
+  const strength=nose.mul(.46).add(.34).mul(amount)
   material.normalNode=transformNormalToView(n.add(tangent.mul(strength))).normalize()
-  material.roughnessNode=materialRoughness.mul(nose.mul(-.115).add(1))
+  material.roughnessNode=materialRoughness.mul(nose.mul(-.12).add(1))
   material.outputNode=studioOutput()
   shell.material=material
   return enabled=>{amount.value=Number(enabled)}

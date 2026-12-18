@@ -21,7 +21,7 @@ function inkLayer(file, gltf, inks) {
   if (inks.length !== block * names.length || count > half ||
       !(color.array instanceof Uint8Array) || color.itemSize !== 4 ||
       color.count !== acc.count || (view.byteStride || 4) !== 4) {
-    throw new Error('Incompatible S12 eye print data')
+    throw new Error('Incompatible S18 eye print data')
   }
 
   const jsonLength = new DataView(file).getUint32(12, true)

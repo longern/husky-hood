@@ -51,7 +51,7 @@ function crownPatch(buffer) {
   return g
 }
 
-// Back-S10.bin contains only the changed region. Read its perimeter's exact
+// Back-S18.bin contains only the changed region. Read its perimeter's exact
 // positions, normals and paint from the live GLB to avoid a crack or colour step.
 function backPatch(original, buffer) {
   const [vertices, removed, border, count, faces] = new Uint32Array(buffer, 0, 5)

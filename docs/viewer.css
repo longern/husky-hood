@@ -336,6 +336,7 @@ h2 {
   transform-origin:top right;
   padding:12px;
 }
+#downloads .fitNote { margin:8px 8px 4px;line-height:1.45 }
 #downloads h2 { font-size:13px;padding:3px 6px 4px 10px;color:var(--muted) }
 #downloads h2:not(:first-child) { padding-top:12px;margin-top:6px;border-top:1px solid var(--line) }
 #downloads a { padding:9px 10px;gap:14px;border-radius:14px;justify-content:flex-start;font-weight:500 }

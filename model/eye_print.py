@@ -1,4 +1,4 @@
-"""Repaint the two perforated eye inserts in place. All distances are in mm."""
+"""Alternate S18 inks and the original S17b live iris. All distances are in mm."""
 from pathlib import Path
 import hashlib, json, struct
 import numpy as np
@@ -77,9 +77,10 @@ def print_eye(positions, side, *, height_scale=1.0, iris_radius=7.13):
     return blend(iris,edge,soft(margin,-.20,.48))
 
 def print_ink(pos,side,style):
-    # Local coordinates relative to the printed pupil in millimetres.
-    u=pos[:,0]-32.55
-    v=pos[:,1]-176.60
+    # Match the S18 pupil line. Keep the irises circular when enlarging
+    # the three alternate prints to fit the taller, wider aperture.
+    u=(pos[:,0]-36.37)/1.24
+    v=(pos[:,1]-177.15)/1.24
     rng=np.random.default_rng(56+side)
     if style=='soft':
         half,center,offset,slope,upper,lower,exponent=9.38,.06,-.36,1.62,6.62,6.61,.64
@@ -160,45 +161,41 @@ def insert_data(path):
         start = 28+length+view['byteOffset']+acc.get('byteOffset',0)
         return np.ndarray((acc['count'],channels),typecode,buffer=data,offset=start)
     pos = array('POSITION','<f4',3)
-    colours = array('COLOR_0','u1',4)
-    if hashlib.sha256(pos.tobytes()).hexdigest() != "3a16884e177edde4af5021281be5cc399948bf3ef6950128ad10e369f3e9e8eb":
-        raise ValueError("Expected Husky-EyeMesh-S12 in its original vertex order")
+    if hashlib.sha256(pos.tobytes()).hexdigest() != "ae701cd030dd5aae32991bfc0fcc7cf02ca131bd2fbc8412e0c968eaca1041fa":
+        raise ValueError("Expected Husky-EyeMesh-S18 in its original vertex order")
     # Both halves share the same vertex order, mirrored across X.
-    n = len(pos)//2
     # Each solid consists of the printed face, black backing and hole walls.
     # Keep the ink on the front only, including when the palette is changed.
     count = mesh['extras']['frontVerticesPerEye']
-    return data, mesh, pos, colours, n, count
+    return pos, count, array("COLOR_0", "u1", 4)
 
 
 def write_prints(path, output):
     # Packed RGB8 for both printed faces per style. The original ink, backing,
     # hole walls, frame and all geometry remain in the shared GLB.
-    _, _, pos, _, _, count = insert_data(path)
+    pos, count, base = insert_data(path)
     half = pos[:count].astype(float) * 1000
+    # S18 extends farther into the inner corner. Continue the original
+    # tear duct up to the bead without painting over the pupil or iris.
+    x, y = half[:, :2].T
+    radius = np.hypot(x-36.37, y-177.15)
+    corner = soft(radius, 9.3, 12.6) * soft(x, 34.8, 27.5)
+    corner = np.maximum(corner, soft(y, 173, 166.7)*soft(x, 35, 26))
+
     packed = bytearray()
     for style in ('soft', 'balanced', 'keen'):
-        for side in (1, -1):
+        for side, start in [(1, 0), (-1, len(pos)//2)]:
             rgb = print_ink(half, side, style)
+            original = base[start:start+count, :3] / 255
+            rgb = blend(rgb, original, corner)
             packed.extend(np.rint(255 * rgb).clip(0, 255).astype('u1').tobytes())
     output.write_bytes(packed)
 
 
-def recolour(path):
-    data, mesh, pos, colours, n, count = insert_data(path)
-    half = pos[:count].astype(float) * 1000
-    for side, start in [(1, 0), (-1, n)]:
-        rgb = print_eye(half, side, height_scale=mesh['extras']['eyeHeightScale'], iris_radius=7.92)
-        colours[start+count:start+2*count,:3] = [3, 3, 4]
-        colours[start+2*count:start+n,:3] = [13, 13, 14]
-        colours[start:start+count,:3] = np.rint(255*rgb).clip(0,255).astype('u1')
-    path.write_bytes(data)
-
 if __name__ == '__main__':
     import argparse
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--prints-only', action='store_true', help='Keep the original GLB as published')
-    path = Path('docs/Husky-EyeMesh-S12.glb')
-    if not parser.parse_args().prints_only:
-        recolour(path)
-    write_prints(path, Path('docs/Eye-Prints-S12.bin'))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--prints-only', action='store_true', help='Accepted for older build scripts. The original S18 print is always preserved.')
+    parser.parse_args()
+    docs = Path(__file__).resolve().parents[1] / 'docs'
+    write_prints(docs / 'Husky-EyeMesh-S18.glb', docs / 'Eye-Prints-S18.bin')

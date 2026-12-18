@@ -1,4 +1,4 @@
-"""Build the removable rear closure preview from the S17b shell. Units are mm."""
+"""Build the removable rear closure preview from the S18 shell. Units are mm."""
 import hashlib
 import json
 from pathlib import Path
@@ -12,14 +12,14 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, cKDTree
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-SOURCE = "96427a27c94767a89a791a737451554b3d55291089b392dfcf033ecf16846b27"
+SOURCE = "c92b8e0728d22237fbb544e217de07a634610a4864835f6e101b015b99ace27f"
 
 
 def shell():
     # The replacement uses the original vertex numbers, including shared rim points.
-    raw = (DOCS / "Husky-S17b.glb").read_bytes()
+    raw = (DOCS / "Husky-S18.glb").read_bytes()
     if hashlib.sha256(raw).hexdigest() != SOURCE:
-        raise ValueError("Recheck S17b topology and clearances before rebuilding the preview")
+        raise ValueError("Recheck S18 topology and clearances before rebuilding the preview")
     size = struct.unpack_from("<I", raw, 12)[0]
     doc = json.loads(raw[20:20 + size])
     part = doc["meshes"][0]["primitives"][0]
@@ -182,7 +182,7 @@ def build():
     assert set(perimeter(triangles)) == set(range(len(ring)))
     assert np.array_equal(np.unique(faces[removed]), np.sort(np.r_[slots, ring]))
     assert len(ring) + len(q) < 65536
-    with (DOCS / "Back-S10.bin").open("wb") as f:
+    with (DOCS / "Back-S18.bin").open("wb") as f:
         f.write(struct.pack("<5I", len(v), len(slots), len(ring), len(q), len(triangles)))
         slots.astype("<u4").tofile(f)
         ring.astype("<u4").tofile(f)

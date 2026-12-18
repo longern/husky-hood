@@ -4,7 +4,7 @@ import numpy as np
 import trimesh as tr
 from scipy.spatial import cKDTree
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('hood',nargs='?',default='docs/Husky-S17b.glb',help='Hood-only GLB in metres')
+parser.add_argument('hood',nargs='?',default='docs/Husky-S18.glb',help='Hood-only GLB in metres')
 parser.add_argument('--eye-mesh',action='store_true',help='Also check the removable eye print against both surfaces')
 args=parser.parse_args()
 m=tr.load(args.hood,force='mesh',process=False)
@@ -50,9 +50,9 @@ head=tr.load('docs/AM-056-tinted.glb',force='mesh',process=False)
 if check(m,head):
  raise ValueError('Static intersection with AM-056')
 if args.eye_mesh:
- parts=tr.load_scene('docs/Husky-EyeMesh-S12.glb',process=False)
+ parts=tr.load_scene('docs/Husky-EyeMesh-S18.glb',process=False)
  pvc,frame=(parts.geometry[name] for name in ('EyeMesh','WarmWhiteFrame'))
- for part,holes in [(pvc,504),(frame,1)]:
+ for part,holes in [(pvc,647),(frame,1)]:
   if not part.is_volume or part.body_count!=2 or part.euler_number!=4-4*holes:
    raise ValueError('Expected two closed, perforated PVC inserts and two closed frame rings')
  print('eye mesh and frame')
