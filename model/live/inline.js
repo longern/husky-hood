@@ -1,7 +1,7 @@
 import { mountLive } from './view.mjs'
 import stage from './stage.html'
 
-// A single request, made only after camera permission. Each entry is an
+// Each tracker is fetched only when enabled. Each entry is an
 // independent gzip stream from the verified offline bundle (see pack.py).
 async function readTracking(url, signal) {
   const response = await fetch(url, {signal, cache: 'force-cache'})
@@ -22,10 +22,10 @@ async function readTracking(url, signal) {
   return files
 }
 
-export async function mount(host, avatar, trackingURL, signal) {
+export async function mount(host, avatar, trackingURL, signal, handsURL) {
   const shadow = host.shadowRoot || host.attachShadow({mode: 'open'})
   shadow.innerHTML = stage
   const root = shadow.querySelector('.studio')
   signal.addEventListener('abort', () => shadow.replaceChildren(), {once: true})
-  await mountLive(root, avatar, camera => readTracking(trackingURL, camera), signal)
+  await mountLive(root, avatar, (camera, hands) => readTracking(hands ? handsURL : trackingURL, camera), signal)
 }

@@ -27,7 +27,7 @@ export function setupMotionPanel() {
     retry.hidden = true
     message.textContent = '正在加载 S17b 动捕角色…'
     try {
-      const {module, avatar, tracking} = dialog.dataset
+      const {module, avatar, tracking, hands} = dialog.dataset
       const entry = new URL(module, document.baseURI)
       if (attempt) entry.searchParams.set('retry', attempt)
       const [player, model] = await Promise.all([
@@ -38,7 +38,7 @@ export function setupMotionPanel() {
         })
       ])
       if (signal.aborted) return
-      await player.mount(host, model, tracking, signal)
+      await player.mount(host, model, tracking, signal, hands)
       if (signal.aborted) return
       host.hidden = false
       notice.hidden = true
@@ -47,7 +47,7 @@ export function setupMotionPanel() {
       release()
       attempt++
       console.error('Motion preview failed', error)
-      message.textContent = '动捕加载失败，请检查网络和浏览器的 WebGL 2 支持。'
+      message.textContent = '动捕加载失败，请检查网络和浏览器的 WebGPU 支持。'
       retry.hidden = false
     }
   }

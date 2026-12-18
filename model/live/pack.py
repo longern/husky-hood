@@ -14,17 +14,13 @@ HERE = Path(__file__).resolve().parent
 LIVE = HERE.parents[1] / "live"
 PAGE = LIVE / "index.html"
 TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
-MP = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.20/"
+HANDS = TRACKING.with_name("Live-Hands.bin")
 MODELS = "https://storage.googleapis.com/mediapipe-models/"
 ASSETS = {
-    "vision": (MP + "vision_bundle.mjs",
-               "964e1a8ec2a3d1a662138cbe113a99f29de67714e9ee032cf61259a211041dfd"),
-    "loader": (MP + "wasm/vision_wasm_internal.js",
-               "4a97e2520ba506c680ecd6ba6acfb146888afa0e2746d57f205352bc6ebb82eb"),
-    "binary": (MP + "wasm/vision_wasm_internal.wasm",
-               "f00ec4731faa23b3e714d00e88d4d10e2df5c0a427d3a2b4ae6e3526fdd14ef7"),
     "face": (MODELS + "face_landmarker/face_landmarker/float16/1/face_landmarker.task",
              "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"),
+    "hand": (MODELS + "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+             "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"),
     "pose": (MODELS + "pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
              "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"),
 }
@@ -62,13 +58,15 @@ def build(check):
               re.findall(r'id="pkg-([a-z]+)">([^<]+)</script>', old)}
     validate_vrm(LIVE / "S17b-Live.vrm", 0)
     avatar = validate_vrm(LIVE / "S17b-Live-1.0.vrm", 1)
-    source = (HERE / "view.mjs").read_bytes()
-    js = subprocess.run(
-        ["npx", "--no-install", "esbuild", "--format=esm", "--bundle",
-         "--minify", "--legal-comments=inline", "--loader=js"],
-        cwd=HERE, input=source, stdout=subprocess.PIPE, check=True,
-    ).stdout
-    assets = {"avatar": avatar, "main": js, "track": (HERE / "track.js").read_bytes()}
+    def bundle(entry):
+        return subprocess.run(
+            ["npx", "--no-install", "esbuild", entry, "--format=esm", "--bundle",
+             "--minify", "--legal-comments=inline"],
+            cwd=HERE, stdout=subprocess.PIPE, check=True,
+        ).stdout
+    assets = {"avatar": avatar, "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
+              "track": (HERE / "track.js").read_bytes(),
+              "detector": (HERE / "hand-worker.js").read_bytes()}
     for name, (url, digest) in ASSETS.items():
         if name in cached:
             data = gzip.decompress(cached[name])
@@ -81,30 +79,34 @@ def build(check):
             raise ValueError(f"Unexpected content for {name}")
         assets[name] = data
     tags = []
-    tracking = {}
+    bundles = {TRACKING: {}, HANDS: {}}
     for key, data in assets.items():
         packed = cached.get(key)
         if not packed or gzip.decompress(packed) != data:
             if check:
                 raise ValueError(f"Outdated embedded asset: {key}")
             packed = gzip.compress(data, compresslevel=6, mtime=0)
-        if key == "track" or key in ASSETS:
-            tracking[key] = packed
+        if key in ("detector", "hand"):
+            bundles[HANDS][key] = packed
+        elif key in ("track", "vision") or key in ASSETS:
+            bundles[TRACKING][key] = packed
         encoded = base64.b64encode(packed).decode("ascii")
         tags.append(f'<script type="application/octet-stream" id="pkg-{key}">{encoded}</script>')
     html = (HERE / "shell.html").read_text().replace("<!--asset-->", "\n".join(tags))
     html = html.replace("<!--stage-->", (HERE / "stage.html").read_text())
     # The homepage loads only the avatar for demo mode. Keep the compressed
     # tracking assets separate so there is no embedded avatar in this file.
-    sizes = json.dumps([(key, len(data)) for key, data in tracking.items()]).encode()
-    bundle = struct.pack("<I", len(sizes)) + sizes + b"".join(tracking.values())
-    if check and (not TRACKING.exists() or bundle != TRACKING.read_bytes()):
-        raise ValueError("The homepage tracking assets need rebuilding")
+    for path, files in bundles.items():
+        sizes = json.dumps([(key, len(data)) for key, data in files.items()]).encode()
+        bundle = struct.pack("<I", len(sizes)) + sizes + b"".join(files.values())
+        if check and (not path.exists() or bundle != path.read_bytes()):
+            raise ValueError(f"{path.name} needs rebuilding")
+        if not check:
+            path.write_bytes(bundle)
     if check and html != old:
         raise ValueError("The release HTML needs rebuilding")
     if not check:
         PAGE.write_text(html)
-        TRACKING.write_bytes(bundle)
     print(f"{PAGE.name} verified, {len(assets)} embedded files")
 
 

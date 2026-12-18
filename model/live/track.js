@@ -1,5 +1,5 @@
-// A dedicated CPU worker for the two MediaPipe pipelines. No image leaves this browser.
-let face,pose,lastPose=-1000
+// One in-flight frame. Upload once for both WebGPU pipelines.
+let nets,lastPose=-1000
 const rad=Math.atan2
 const clamp=(x,lo=-1,hi=1)=>Math.min(hi,Math.max(lo,x))
 function measureFaces(res,aspect){
@@ -90,7 +90,9 @@ function measureBody(res){
   // measuring lateral spread so a forward knee doesn't splay the foot.
   return {hip:rad(f,Math.hypot(u,v)),open:rad(side*u,Math.hypot(v,f))-.09,knee,foot}
  }
- return {lean,yaw,pitch,
+ // Keep image-space wrists for assigning crossed hands to the pose.
+ const wrist=i=>p[i]?.visibility>.58?{x:p[i].x,y:p[i].y}:null
+ return {lean,yaw,pitch,wrists:{left:wrist(16),right:wrist(15)},
  left:arm(12,14,16,-1),right:arm(11,13,15,1),
  legs:[leg(24,26,28,32,-1),leg(23,25,27,31,1)]}
 }
@@ -98,16 +100,16 @@ self.onmessage=async e=>{
  const {init,frame,time}=e.data
  try{
   if(init){
-   const {FaceLandmarker,PoseLandmarker}=await import(init.vision)
-   const files={wasmLoaderPath:init.loader,wasmBinaryPath:init.binary}
-   const base=buf=>({baseOptions:{modelAssetBuffer:new Uint8Array(buf),delegate:'CPU'},runningMode:'VIDEO',minTrackingConfidence:.48})
-   face=await FaceLandmarker.createFromOptions(files,{...base(init.face),numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true,minFaceDetectionConfidence:.46})
-   pose=await PoseLandmarker.createFromOptions(files,{...base(init.pose),numPoses:1,minPoseDetectionConfidence:.46,outputSegmentationMasks:false})
+   const {createTrackers}=await import(init.vision)
+   nets=await createTrackers({face:init.face,pose:init.pose},error=>self.postMessage({error}))
    self.postMessage({ready:true})
   }else{
-   const f=measureFaces(face.detectForVideo(frame,time),frame.width/frame.height)
+   nets.upload(frame)
+   const face=await nets.face(frame,time)
+   const f=face?measureFaces(face,frame.width/frame.height):null
    const run=time-lastPose>72
-   const b=run?measureBody(pose.detectForVideo(frame,time)):undefined
+   const pose=run?await nets.pose(frame,time):null
+   const b=pose?measureBody(pose):run?null:undefined
    if(run)lastPose=time
    self.postMessage({f,b,time})
   }

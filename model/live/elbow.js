@@ -76,8 +76,11 @@ export function createArmDriver(bone,setArm){
   const t=clamp(offset.dot(dir)/dir.lengthSq(),0,max)
   return (r-offset.addScaledVector(dir,-t).length())/(base+t*dir.length())
  }
- return (side,s,down,forward,bend,plane,up,wave,rest,turn)=>{
-  const apply=()=>setArm(side,s,down,forward,bend,plane,up,wave,rest,turn)
+ return (side,s,down,forward,bend,plane,up,wave,rest,turn,wristPose)=>{
+  const apply=()=>{
+   setArm(side,s,down,forward,bend,plane,up,wave,rest,turn)
+   wristPose?.()
+  }
   // Leave room for the rotating inside seam when the elbow tucks in.
   down=Math.min(down,1.36-(.19*smoothstep(-turn,.17,.75)+.095*smoothstep(turn,.58,1.23))*(1-smoothstep(forward,.22,.55)))
   apply()

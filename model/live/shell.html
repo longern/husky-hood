@@ -4,9 +4,9 @@
 <!--asset-->
 <script type="module">
 const raw=async k=>{const s=document.getElementById('pkg-'+k).textContent.trim();const b=Uint8Array.fromBase64?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
-async function tracking(signal) {
+async function tracking(signal,hands=false) {
   const files = {}
-  for (const key of ['track','vision','loader','binary','face','pose']) {
+  for (const key of hands ? ['detector','hand'] : ['track','vision','face','pose']) {
     signal.throwIfAborted()
     files[key] = await raw(key)
   }
@@ -22,5 +22,5 @@ try {
   window.renderOnce = () => player.renderer.render(player.scene, player.camera)
   window.ready = true
 }
-catch(e){document.getElementById('loading').innerText='载入失败，请用新版 Chrome 或 Edge 开启 WebGL 2 后重试';console.error(e)}
+catch(e){document.getElementById('loading').innerText='载入失败，请用支持 WebGPU 的新版浏览器重试';console.error(e)}
 </script></body></html>

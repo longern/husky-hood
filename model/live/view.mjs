@@ -1,4 +1,4 @@
-import * as T from 'three'
+import * as T from 'three/webgpu'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {VRMLoaderPlugin,VRMUtils} from './vendor/three-vrm.module.min.js'
@@ -9,7 +9,22 @@ import {bindMotion} from './motion.js'
 
 // The standalone player and the homepage both mount this scene.
 export async function mountLive(root, avatar, readTracking, signal) {
-const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:false})
+const renderer=new T.WebGPURenderer({antialias:true,alpha:true})
+await renderer.init()
+// The preview owns its device. Three r180 disposes renderer resources
+// but does not destroy the device when closing and reopening the panel.
+function disposeRenderer(){
+ const {backend}=renderer
+ renderer.onDeviceLost=()=>{}
+ renderer.dispose()
+ if(backend.isWebGPUBackend){
+  backend.context.unconfigure()
+  backend.device.destroy()
+ }else backend.gl.getExtension('WEBGL_lose_context')?.loseContext()
+ renderer.domElement.remove()
+}
+if(signal.aborted){disposeRenderer();return}
+root.dataset.renderer=renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2'
 renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(innerWidth*innerHeight))))
 root.prepend(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(14,innerWidth/innerHeight,.01,100)
@@ -19,9 +34,7 @@ signal.addEventListener('abort',()=>{
  controls.dispose()
  VRMUtils.deepDispose(scene)
  disposeStudio()
- renderer.dispose()
- renderer.forceContextLoss()
- renderer.domElement.remove()
+ disposeRenderer()
 },{once:true})
 const tex=document.createElement('canvas');tex.width=tex.height=256;const ctx=tex.getContext('2d'),grad=ctx.createRadialGradient(128,128,0,128,128,128);grad.addColorStop(0,'#15142768');grad.addColorStop(.5,'#191b2a24');grad.addColorStop(1,'#191b2a00');ctx.fillStyle=grad;ctx.fillRect(0,0,256,256)
 const ground=new T.Mesh(new T.PlaneGeometry(.93,.59),new T.MeshBasicMaterial({map:new T.CanvasTexture(tex),transparent:true,depthWrite:false}));ground.rotation.x=-Math.PI/2;ground.position.y=.002;scene.add(ground)

@@ -185,6 +185,79 @@ def pad_region(rig, mask, pose, depth, compliance, *, midplane=0):
     return result
 
 
+def hand_graph(rig):
+    # Welded adjacency keeps the falloff continuous at glove UV seams.
+    i,j = rig.tri.ravel(),rig.tri[:,[1,2,0]].ravel()
+    graph = csr_matrix((np.ones(len(i)),(i,j)), shape=(len(rig.rest),)*2)
+    return (diags(1/np.maximum(1,graph.sum(1).A1))@graph).tocsr()
+
+
+def fit_gloves(rig, graph):
+    """Move S17b's phalanx hinges inside the padded glove, preserving rest shape."""
+    if rig.mesh['extras'].get('gloveFit'):
+        return
+    # The exported rest axes are world aligned. Move the node and its
+    # inverse bind together. The thumb's three raw names follow VRM 0.
+    shift = np.zeros(len(rig.names))
+    levels = ('Proximal','Intermediate','Distal')
+    for i,name in enumerate(rig.names):
+        for k,level in enumerate(levels):
+            if name.endswith(level):
+                target = (1411,1406,1405)[k] if 'Thumb' in name else (1411,1412,1412)[k]
+                shift[i] = target+rig.ib[i,1,3]
+                rig.ib[i,1,3] = -target
+    for i in np.flatnonzero(shift):
+        rig.nodes[i]['translation'][1] += float(shift[i]-shift[rig.parent[i]])*.001
+
+    # Redistribute abrupt changes of influence along the webbing. Do
+    # not diffuse through space between two closely spaced fingertips.
+    u = abs(rig.rest[:,0])
+    hand = u>659
+    band = (smooth(679,702,u[hand])*smooth(817,775,u[hand]))[:,None]
+    kernel = graph[hand][:,hand]
+    weights = np.zeros((hand.sum(),len(rig.names)))
+    np.add.at(weights,(np.arange(len(weights))[:,None],rig.j[hand]),rig.w[hand])
+    for _ in range(11):
+        weights += .66*band*(kernel@weights-weights)
+    ids = np.argsort(-weights,axis=1)[:,:4]
+    values = np.take_along_axis(weights,ids,axis=1)
+    changed = band[:,0]>0
+    rows = np.flatnonzero(hand)[changed]
+    rig.j[rows] = ids[changed]
+    rig.w[rows] = (values/values.sum(1,keepdims=True))[changed].astype('<f4')
+
+    data = bytearray(rig.body)
+    def block(key,dtype,n):
+        acc = rig.doc['accessors'][key]
+        view = rig.doc['bufferViews'][acc['bufferView']]
+        return np.frombuffer(data,dtype,acc['count']*n,view['byteOffset']).reshape(-1,n)
+    binds = block(rig.doc['skins'][0]['inverseBindMatrices'],'<f4',16)
+    binds[shift!=0,13] = rig.ib[shift!=0,1,3]*.001
+    attrs = rig.part['attributes']
+    kind = rig.doc['accessors'][attrs['JOINTS_0']]['componentType']
+    glove = np.isin(rig.back,rows)
+    block(attrs['JOINTS_0'],{5121:'u1',5123:'<u2'}[kind],4)[glove] = rig.j[rig.back[glove]]
+    block(attrs['WEIGHTS_0'],'<f4',4)[glove] = rig.w[rig.back[glove]]
+    rig.body = bytes(data)
+    rig.mesh['extras']['gloveFit'] = 1
+
+
+def finger_shapes(rig, graph, side, sign):
+    """Independent elastic patches, driven by each finger's local bend."""
+    for digit in ('Index','Middle','Ring','Little','Thumb'):
+        name = side+digit
+        influence = np.array([n.startswith(name) for n in rig.names])
+        mask = (influence[rig.j]*rig.w).sum(1)
+        for _ in range(4):
+            mask = np.maximum(mask,graph@mask)
+        angles = [[0,0,-a] for a in np.radians([70,88,50])]
+        if digit=='Thumb':
+            angles = [[.22,-.39,-1.08],[.22,.31,-.04],[0,.75,0]]
+        pose = {name+level:Rotation.from_euler('XYZ',[x,sign*y,sign*z]).as_rotvec()
+                for level,(x,y,z) in zip(('Proximal','Intermediate','Distal'),angles)}
+        yield name+'Curl',pad_region(rig,mask,pose,5,1)
+
+
 def shapes(rig, sign):
     side = 'left' if sign==1 else 'right'
     x,y,z = rig.rest.T
@@ -353,6 +426,10 @@ def write_shapes(rig, updates, path):
         extra['targetNames'].append(name)
     block.update(end=len(part['targets']),endAccessor=len(doc['accessors']))
     extra['flexBake'] = block
+    write_vrm(doc,data,path)
+
+
+def write_vrm(doc, data, path):
     doc['buffers'][0]['byteLength'] = len(data)
     encoded = json.dumps(doc,ensure_ascii=False,separators=(',',':')).encode()
     encoded += b' '*(-len(encoded)%4)
@@ -362,6 +439,8 @@ def write_shapes(rig, updates, path):
 
 
 def bake(rig, pressure):
+    graph = hand_graph(rig)
+    fit_gloves(rig,graph)
     updates = dict(pressure)
     contours = arm_relief(rig,1,False)+arm_relief(rig,-1,False)
     # Keep the proximal inward-facing patch unchanged where it touches the ribs.
@@ -373,6 +452,7 @@ def bake(rig, pressure):
     updates['ArmContours'] = contours
     for side, sign in [('left',1),('right',-1)]:
         updates.update(shapes(rig,sign))
+        updates.update(finger_shapes(rig,graph,side,sign))
         updates[side+'KneeFlex'] += knee_relief(rig,sign)
         updates[side+'KneePress'] = knee_press(rig,sign)
         updates[side+'ElbowFlex'] += arm_relief(rig,sign,True)
@@ -388,5 +468,12 @@ def bake(rig, pressure):
 
 if __name__=='__main__':
     from axillary import axillary_contact
+    # The compatibility export shares the same pivots and glove weights.
+    # Avoid adding pose-driven morphs that VRM 0.x players do not drive.
+    path = AVATAR.with_name('S17b-Live.vrm')
+    compat = Rig(path)
+    if not compat.mesh['extras'].get('gloveFit'):
+        fit_gloves(compat, hand_graph(compat))
+        write_vrm(compat.doc,compat.body,path)
     model = Rig()
     write_shapes(model,bake(model,axillary_contact(model)),AVATAR)

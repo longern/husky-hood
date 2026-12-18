@@ -26,7 +26,9 @@
 
 ### 动捕版关节修正
 
-VRM 1.0 的 `Suit` 在原有两个腋下形态键上增加了 30 个稀疏形态键。`ArmContours` 默认开启，勾勒肱二头肌、肱三头肌和肱肌。`flex.mjs` 按骨骼角度驱动其余修正，包括手臂贴身、屈肘、抬臂、屈腕、颈部前后倾、腰部前后和侧弯、屈髋、髋外展、并腿、屈膝与踝关节屈伸。上臂肌腹和肘尖用解剖轮廓控制，屈肘时前侧肌腹向肩侧移动。原有 Blender 控制笼和 VRM 0.x 仍保留基础绑定。外部 VRM 软件需要自行绑定新增形态键的驱动。
+VRM 1.0 的 `Suit` 在原有两个腋下形态键上增加了 40 个稀疏形态键。`ArmContours` 默认开启，勾勒肱二头肌、肱三头肌和肱肌。`flex.mjs` 按骨骼角度驱动其余修正，包括手臂贴身、屈肘、抬臂、屈腕、十指弯曲、颈部前后倾、腰部前后和侧弯、屈髋、髋外展、并腿、屈膝与踝关节屈伸。上臂肌腹和肘尖用解剖轮廓控制，屈肘时前侧肌腹向肩侧移动。Blender 控制笼保留原绑定。VRM 0.x 只同步手套蒙皮和指骨转轴。外部 VRM 软件需要自行绑定新增形态键的驱动。
+
+两份 VRM 导出后，`softbody.py` 的 `fit_gloves` 在绑定姿势中把指节转轴移进手套，同时更新逆绑定矩阵，沿网格连接关系平滑指根权重。手套处理过的网格会带 `gloveFit` 标记，重复构建会跳过这一步。若要调整转轴或平滑次数，请先从 Blender 重新导出两份 VRM。VRM 1.0 每根手指另有一组 `Curl` 形态键，网页按中间指关节的屈曲角驱动，拇指则按掌骨旋转驱动。独立掌垫跟随蒙皮。弹性位移在构建时求解，网页运行时只插值。
 
 每条腿使用两层屈膝修正。`KneeFlex` 在原有弹性层上加入髌骨和膝窝两侧的支撑。`KneePress` 控制大腿后侧和小腿肚之间的间距，约 82° 到 98° 时权重最大，约 119° 时卸载完毕，此时基础形变已使两侧靠近。调整 `softbody.py` 的 `knee_relief` 或 `knee_press` 后，检查侧面、后斜面和正背面。修改驱动曲线时同步更新 `flex.mjs` 及 `tests/live-contact.py` 的 `knee_weights`。
 
@@ -49,10 +51,11 @@ node --test tests/live-*.mjs
 | 操作 | 新加载的资源 |
 | --- | --- |
 | 浏览 S17b 头套 | 无动捕资源 |
-| 点「动捕」 | `docs/mocap.js` 及 `live/S17b-Live-1.0.vrm`，约 13.8 MB |
-| 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 11.3 MB，含识别代码、WebAssembly、人脸和姿态模型 |
+| 点「动捕」 | `docs/mocap.js` 及 `live/S17b-Live-1.0.vrm`，合计约 16.3 MB |
+| 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 8.3 MB，含 WebGPU 推理代码、人脸和姿态模型 |
+| 摄像头就绪且开启「跟踪双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
 
-`motion-panel.js` 负责切换模式和取消加载。`inline.js` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放 WebGL 资源。
+`motion-panel.js` 负责切换模式和取消加载。`inline.js` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
 
 在仓库根目录执行 `npm ci` 安装依赖。修改共用界面、渲染、跟踪逻辑或 VRM 后按以下顺序重建独立版和首页。
 
@@ -65,17 +68,33 @@ npm start
 
 访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，可在另一终端运行 `node --test tests/motion.mjs` 验证延迟加载、失败重试和摄像头关闭。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
-`pack.py` 生成可离线打开的 `live/index.html` 和首页按需加载的 `docs/Live-Tracking.bin`。离线页内嵌完整资源，首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 文件。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+`pack.py` 生成可离线打开的 `live/index.html` 和首页按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Hands.bin`。离线页内嵌完整资源，手部模型仍按开关解压。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+
+### WebGPU 动捕
+
+摄像头动捕要求页面和专用 Worker 都可以请求 WebGPU 设备。主页面负责 VRM 渲染。人脸和姿态共用一个 Worker、一个设备和一份相机纹理，手部开关控制另一个 Worker。渲染和每个 Worker 都限制在途帧数。只有 WebGL 2 的浏览器可预览角色，无法启动摄像头动捕。识别包不再包含 WebAssembly 或 CPU 推理后端。
+
+- `gpu-graph.mjs` 解析固定版本的三个模型包，为七个网络安排缓冲区和计算步骤，跳过未使用的分割输出。每个网络的权重只展开和上传一次。替换上游模型时要检查算子、形状、关键点顺序和输出含义。
+- `gpu-net.mjs` 和 `gpu-kernels.mjs` 用 WGSL 执行图像裁切、卷积、表情网络和身体热图细化等计算。使用 32 位浮点运算，无需设备支持 `shader-f16`。
+- `gpu-vision.mjs` 和 `gpu-face.mjs` 用 JavaScript 调度推理、合并检测框、跟踪区域、投影关键点和解算头部旋转。校准、时间平滑与骨骼驱动也保留在 JavaScript 中。
+
+运行 `node --test tests/live-webgpu.mjs` 可核对发布包组成、七个网络的输出尺寸、调度范围和姿态结果回读量。浏览器集成测试使用 Chromium 软件适配器，无法据此估算手机上的帧率或功耗。
 
 ### 实时棚光
 
 首页动捕和离线页都使用 `studio.mjs`。三个矩形面光源分别提供主光、补光和轮廓光。Three.js 通过 LTC 计算面光源反射，通过线性 HDR 环境贴图提供棚壁反射，输出采用 Neutral 色调映射。VRM 和 Blender 文件不包含这套网页灯光，导入其他软件后需在当地场景中布光。
 
-乳胶按非金属材质处理，折射率取估计值 1.52。连体服的 UV 横轴选择颜料，纵轴表示烘焙的环境可见度。网页单独采样原色和环境遮蔽，只用后者减弱间接光。胸腹粗糙度在绑定姿态的坐标中平滑过渡，随蒙皮运动。调整身体比例时可在 `lightMaterial` 中同步修改胸前区域的米制坐标。
+乳胶按非金属材质处理，折射率取估计值 1.52。连体服的 UV 横轴选择颜料，纵轴表示烘焙的环境可见度。网页单独采样原色和环境遮蔽，只用后者减弱间接光。胸腹粗糙度在绑定姿态的坐标中平滑过渡，随蒙皮运动。调整身体比例时可在 `latex` 中同步修改胸前区域的米制坐标。
 
-Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯提供深度，VSM 过滤后的可见度只作用于第一盏矩形灯。此处用单一视点近似柔光箱的遮挡，无法精确模拟半影随遮挡距离的变化。进入动捕时，视口宽度小于 720 像素采用 512² 阴影贴图，其余采用 768²。调整布光时保留主灯在矩形灯中的首位，并同步移动阴影相机。升级 Three.js 后运行 `tests/motion.mjs` 检查着色器注入与编译，再检查低头、抬臂时的投影。
+Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯提供深度，PCF 过滤后的可见度通过 TSL 阴影节点只作用于主灯。此处用单一视点近似柔光箱的遮挡，无法精确模拟半影随遮挡距离的变化。进入动捕时，视口宽度小于 720 像素采用 512² 阴影贴图，其余采用 768²。调整布光时同步移动阴影相机。乳胶法线按变形后的曲面和第二套 UV 重建切线方向，避开 r180 蒙皮切线退化的问题。升级 Three.js 后运行 `tests/motion.mjs` 检查 WebGPU 着色器与摄像头启停，再检查低头、抬臂时的投影。
 
 ## 动作和表情
+
+「跟踪双手与手指」默认关闭。`hand-capture.mjs` 在摄像头就绪且用户启用时，单独加载和停止 `hand-worker.js`。WebGPU 运行手掌检测和手部关键点两个网络，最多识别两只手，每只手 21 个关键点。手部识别每次只处理一帧，发帧间隔至少 55 毫秒，避免堆积。关闭开关会取消手部下载、终止对应 Worker，同时保留面部和躯干跟踪。
+
+`hand-motion.mjs` 用姿态模型的腕点、左右手标签和上一次的位置分配双手。在手掌坐标系里结合世界坐标和画面坐标，估计指节弯曲和张开角度。屈指时拇指绕开食指，再根据中指位置向掌心靠拢。启用手臂跟踪并有对应姿态时才驱动手腕。单手丢失约 290 毫秒后逐渐放松。单目摄像头看不到的指尖需要估计，手指交叠、手背朝向镜头或快速翻腕时可能有误差。
+
+`node tests/live-hands.mjs` 检查双手分配、手指屈伸、丢帧与取消下载。启动本地服务后，`node tests/motion.mjs` 用模拟摄像头检查加载和退出。设置环境变量 `HAND_FIXTURE` 为一张单手 JPEG 的本地路径还能验证实际识别结果。
 
 `track.js` 按图像宽高比换算特征点，在眼角连线和它的垂线上测量视线。镜头位置改变后，应重新正视镜头，睁眼、轻闭嘴、放松双肩，再点「校准」。丢失面部时表情逐渐回到中性，头部随仍可见的肩膀转动。
 
@@ -131,7 +150,7 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 - `mpfb-hm08.npz` 保存 [MPFB2 的 Rigify 模板权重](https://github.com/makehumancommunity/mpfb2/blob/232321450cb8f1090efb30dd70465c6749dc94d6/src/mpfb/data/rigs/rigify/weights.human_toes.json)中躯干、手臂、腿部和相关辅助骨的顶点编号与权重，按原组名存为两列 float32 数组。原文件标注为 CC0。
 - [three.js](https://github.com/mrdoob/three) 使用 [MIT 许可](../../THREE-LICENSE.txt)。
 - [@pixiv/three-vrm 3.6.1](https://github.com/pixiv/three-vrm) 的模块保存在 `vendor/`，使用 [MIT 许可](vendor/THREE-VRM-LICENSE.txt)。
-- [MediaPipe Tasks Vision 0.10.20](https://github.com/google-ai-edge/mediapipe) 使用 [Apache 2.0 许可](vendor/APACHE-2.0.txt)。[Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) 和 [Pose Landmarker Lite](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) 使用 Google 发布的 float16 模型。下载地址和校验值记录在 `pack.py` 中。
+- `gpu-face.mjs` 采用 [MediaPipe](https://github.com/google-ai-edge/mediapipe) 的人脸参考点、权重和表情输入顺序，使用 [Apache 2.0 许可](vendor/APACHE-2.0.txt)。[Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)、[Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) 和 [Pose Landmarker Lite](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) 使用 Google 发布的 float16 模型。下载地址和校验值记录在 `pack.py` 中。
 
 ## 可选的局部微调层
 

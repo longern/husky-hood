@@ -61,7 +61,32 @@ def arm(side,s,down,reach,roll,bend,rest):
     check(side+' armpit',(x*s>74)&(x*s<369)&(y>1100),pose,weights)
 
 
+def glove(side, s, raised, thumb):
+    # Gloved fist, thumbs up, pointing, V sign and open hand.
+    pose,weights = {},{}
+    levels = ('Proximal','Intermediate','Distal')
+    closed = [(69,88,51,-.6),(78,95,57,-.4),(80,95,57,1.6),(81,92,57,4.7)]
+    for i,digit in enumerate(('Index','Middle','Ring','Little')):
+        a,b,c,fan = closed[i] if i>=raised else (3,4,5,[12,0,-6,-10][i])
+        for level,bend,spread in zip(levels,(a,b,c),(fan,0,0)):
+            pose[side+digit+level] = Rotation.from_euler('ZYX',[-s*bend,-s*spread,0],degrees=True).as_rotvec()
+        weights[side+digit+'Curl'] = min(1,np.radians(b)/1.53)
+    reach = [0,.06,1,1,1][raised] if thumb else 0
+    angles = [[.22+.08*reach,-.39+.21*reach,-1.08+.36*reach],
+              [.22,.31+.13*reach,-.04],[0,.75,0]] if thumb else [[0,-.64,0],[0,0,0],[0,-.1,0]]
+    for level,(rx,ry,rz) in zip(levels,angles):
+        rotation = Rotation.from_euler('XYZ',[rx,s*ry,s*rz])
+        if level=='Distal' and thumb:
+            axis = np.array([1,-s*.1,s*.27])
+            rotation *= Rotation.from_rotvec(.73*axis/np.linalg.norm(axis))
+        pose[side+'Thumb'+level] = rotation.as_rotvec()
+    weights[side+'ThumbCurl'] = -angles[0][2]/1.08
+    check(side+' glove',x*s>645,pose,weights)
+
+
 for side,s in [('left',1),('right',-1)]:
+    for raised,thumb in [(0,True),(0,False),(1,True),(2,True),(4,False)]:
+        glove(side,s,raised,thumb)
     for a in np.radians([0,45,90,106,117,125]):
         check(side+' elbow',(x*s>281)&(x*s<574),{side+'LowerArm':[0,-s*a,0]},
               {'ArmContours':1,side+'ElbowFlex':smooth(.08,2.042,a)})

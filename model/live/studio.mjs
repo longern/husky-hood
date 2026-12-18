@@ -1,15 +1,31 @@
-import * as T from 'three'
-import {RectAreaLightUniformsLib} from 'three/addons/lights/RectAreaLightUniformsLib.js'
+import * as T from 'three/webgpu'
+import {positionGeometry, positionView, normalView, uv, texture, smoothstep, shadow as shadowNode} from 'three/tsl'
+import {RectAreaLightTexturesLib} from 'three/addons/lights/RectAreaLightTexturesLib.js'
+
+// Three r180's SkinningNode assigns the skinned normal to tangentLocal.
+// Build the tangent frame on the deformed surface instead, using the
+// grain UVs (UV1), not the pigment lookup (UV0). Keep seams finite.
+function grainNormal(map, scale) {
+  const st = uv(map.channel), n = normalView
+  const u = positionView.dFdy().cross(n), v = n.cross(positionView.dFdx())
+  const t = u.mul(st.dFdx().x).add(v.mul(st.dFdy().x))
+  const b = u.mul(st.dFdx().y).add(v.mul(st.dFdy().y))
+  const inv = t.dot(t).max(b.dot(b)).max(1e-20).inverseSqrt()
+  const sample = texture(map,st).xyz.mul(2).sub(1)
+  const tilt = t.mul(sample.x.mul(scale.x)).add(b.mul(sample.y.mul(scale.y)))
+  return n.mul(sample.z).add(tilt.mul(inv)).normalize()
+}
 
 // The VRM uses the horizontal paint coordinate for pigment and the vertical
 // coordinate for baked visibility. Sample the unshaded row for albedo, then
 // apply visibility only to indirect light. Roughness and IOR are independent.
 function latex(base, frontSign) {
-  const mat = new T.MeshPhysicalMaterial({
+  const mat = new T.MeshPhysicalNodeMaterial({
     name: base.name, map: base.map, side: base.side, normalMap: base.normalMap,
     normalScale: base.normalScale, color: base.color, metalness: 0,
     ior: 1.52, roughness: .31, specularIntensity: 1
   })
+  if (base.normalMap) mat.normalNode = grainNormal(base.normalMap, base.normalScale)
   mat.color.multiplyScalar(.85)
   if (base.name === 'Bicolor') {
     mat.map.repeat.y = 0
@@ -23,44 +39,16 @@ function latex(base, frontSign) {
     ao.magFilter = ao.minFilter = T.LinearFilter
     ao.needsUpdate = true
     mat.aoMap = ao
-    mat.defines.SUIT_FRONT = frontSign
+    // Evaluate the finish in bind space before morphing and skinning.
+    const p=positionGeometry, x=p.x.abs()
+    const chest=smoothstep(1.255,1.322,p.y).mul(smoothstep(1.377,1.46,p.y).oneMinus())
+    const bib=smoothstep(.115,.16,x).oneMinus().mul(smoothstep(.05,.105,p.z.mul(frontSign)))
+    const polish=chest.mul(bib).mul(smoothstep(.009,.044,x))
+    mat.roughnessNode=polish.oneMinus().mul(.105).add(.31)
   } else {
     mat.roughness = .43
   }
   return mat
-}
-
-// Three r180 has no shadow support for LTC lights. The only spotlight in
-// this scene is a zero-energy depth probe at the centre of the first panel.
-// Use its filtered visibility only on that panel, leaving the fill unblocked.
-const lookup = 'rectAreaLight = rectAreaLights[ i ];'
-const lights = T.ShaderChunk.lights_fragment_begin.replace(lookup, lookup + `
-  #if defined(USE_SHADOWMAP) && NUM_SPOT_LIGHT_SHADOWS > 0 && UNROLLED_LOOP_INDEX == 0
-    if (receiveShadow) {
-      rectAreaLight.color *= getShadow(spotShadowMap[0],
-        spotLightShadows[0].shadowMapSize, spotLightShadows[0].shadowIntensity,
-        spotLightShadows[0].shadowBias, spotLightShadows[0].shadowRadius, vSpotLightCoord[0]);
-    }
-  #endif
-`)
-
-// A softer finish on the abdomen and inner sleeves keeps the torso highlights
-// broad. Evaluate in the bind pose so the finish follows the suit during motion.
-function lightMaterial(shader) {
-  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', lights)
-  if (!shader.defines.SUIT_FRONT) return
-  shader.vertexShader = 'varying float vPolish;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
-    #include <begin_vertex>
-    vec3 p = position;
-    float chest = smoothstep(1.255,1.322,p.y) * (1.-smoothstep(1.377,1.46,p.y));
-    float bib = (1.-smoothstep(.115,.16,abs(p.x))) * smoothstep(.05,.105,p.z*float(SUIT_FRONT));
-    vPolish = chest * bib * smoothstep(.009,.044,abs(p.x));
-  `)
-  shader.fragmentShader = 'varying float vPolish;\n' + shader.fragmentShader.replace(
-    '#include <roughnessmap_fragment>', `
-    #include <roughnessmap_fragment>
-    roughnessFactor += .105 * (1. - vPolish);
-  `)
 }
 
 export function fitStudioMaterials(root, legacy = false) {
@@ -69,7 +57,6 @@ export function fitStudioMaterials(root, legacy = false) {
     if (replacements.has(base)) return replacements.get(base)
     const rubber = base.name === 'Bicolor' || base.name === 'Hood'
     const mat = rubber ? latex(base, legacy ? -1 : 1) : base
-    if (mat.isMeshStandardMaterial) mat.onBeforeCompile = lightMaterial
     replacements.set(base, mat)
     return mat
   }
@@ -96,7 +83,7 @@ function room(renderer) {
     walls.add(wall)
   }
   const pm = new T.PMREMGenerator(renderer)
-  const probe = pm.fromScene(walls,.04)
+  const probe = pm.fromScene(walls,.04,.1,100,{size:128})
   pm.dispose()
   for (const wall of walls.children) {
     wall.geometry.dispose()
@@ -106,7 +93,7 @@ function room(renderer) {
 }
 
 export function createStudio(renderer, scene) {
-  if (!T.UniformsLib.LTC_FLOAT_1) RectAreaLightUniformsLib.init()
+  T.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init())
   renderer.toneMapping = T.NeutralToneMapping
   renderer.toneMappingExposure = .985
   const probe = room(renderer)
@@ -135,15 +122,21 @@ export function createStudio(renderer, scene) {
   shadow.castShadow = true
   const size = innerWidth < 720 ? 512 : 768
   shadow.shadow.mapSize.set(size,size)
+  shadow.shadow.camera.coordinateSystem = renderer.coordinateSystem
   shadow.shadow.camera.near = .10
   shadow.shadow.bias = -.00065
   shadow.shadow.normalBias = .0022
-  shadow.shadow.radius = size / 100
-  shadow.shadow.blurSamples = 8
+  shadow.shadow.radius = size / 167
   shadow.shadow.intensity = .72
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.VSMShadowMap
-  scene.add(shadow, shadow.target)
+  renderer.shadowMap.type = T.PCFShadowMap
+  // The key is an LTC panel. Give only that panel the visibility
+  // computed from a perspective depth probe at its centre.
+  key.castShadow = true
+  key.shadow = shadow.shadow
+  key.shadow.shadowNode = shadowNode(shadow)
+  scene.add(shadow.target)
+  shadow.updateMatrixWorld()
   return () => {
     shadow.dispose()
     probe.dispose()

@@ -31,6 +31,15 @@ export function flexDriver(suit,bone){
    const bend=-s*e.setFromQuaternion(q('LowerArm'),'YZX').y
    put(side+'ElbowFlex',smoothstep(bend,.08,2.042))
    pair(side+'WristFlex',side+'WristExtend',-s*e.setFromQuaternion(q('Hand'),'ZYX').z/.628)
+   if(index[side+'IndexCurl']!==undefined){
+    for(const digit of ['Index','Middle','Ring','Little']){
+     const hinge=q(digit+'Intermediate')
+     put(side+digit+'Curl',-s*2*Math.atan2(hinge.z,hinge.w)/1.53)
+    }
+    // VRM 1.0 calls the first thumb bone Metacarpal.
+    const thumb=q('ThumbMetacarpal')
+    put(side+'ThumbCurl',-s*e.setFromQuaternion(thumb,'XYZ').z/1.08)
+   }
    const thigh=e.setFromQuaternion(q('UpperLeg'),'ZXY')
    const open=s*thigh.z,hip=-thigh.x
    close-=open

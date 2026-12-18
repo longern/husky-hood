@@ -19,7 +19,7 @@ function fixture(){
   if(n.translation)b.position.fromArray(n.translation)
   return b
  })
- const bone=key=>bones[doc.nodes.findIndex(n=>n.name===key)]
+ const bone=key=>bones[doc.extensions.VRMC_vrm.humanoid.humanBones[key].node]
  for(const [i,n] of doc.nodes.entries())for(const j of n.children||[])bones[i].add(bones[j])
  const values=mesh.weights.slice()
  const suit={morphTargetDictionary:dictionary,morphTargetInfluences:values}
@@ -236,5 +236,22 @@ test('the knee compression peaks before deep flexion and releases on extension',
    prev=value
   }
   bone(side+'LowerLeg').rotation.x=0
+ }
+})
+
+test('individual glove correctives follow normalized VRM finger joints and return to zero',()=>{
+ const {bone,flex,weight}=fixture()
+ for(const [side,s] of [['left',1],['right',-1]]){
+  for(const finger of ['Thumb','Index','Middle','Ring','Little']){
+   const thumb=finger==='Thumb'
+   const joint=bone(side+finger+(thumb?'Metacarpal':'Intermediate'))
+   joint.rotation.z=-s*(thumb?1.08:1.53)
+   flex()
+   assert.ok(weight(side+finger+'Curl')>.99)
+   assert.equal(weight((s===1?'right':'left')+finger+'Curl'),0)
+   joint.rotation.z=0
+   flex()
+   assert.equal(weight(side+finger+'Curl'),0)
+  }
  }
 })

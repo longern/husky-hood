@@ -1,5 +1,6 @@
 import * as T from 'three'
 
+import {handCapture} from './hand-capture.mjs'
 import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
 import {relaxedArm,trackedArm,createArmDriver} from './elbow.js'
 
@@ -74,19 +75,23 @@ $('motion').onclick=()=>{
  demo=!demo;$('motion').textContent=demo?'暂停演示':'动作演示'
  msg(demo?'自动演示 · 摄像头未开启':'静态查看 · 拖动旋转角色',80)
 }
+const hands=handCapture($,bone,readTracking,now=>body&&now-bt<bodyAge()?body.wrists:undefined)
 let session
 function stop(text){
+ hands.stop()
  session?.abort()
  session=null
+ delete root.dataset.inference
  cam=false;hot=false;busy=false;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;worker?.terminate();worker=null
  face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;count=0;prevResult=0;delay=150;demo=true
- $('readout').hidden=true;$('cam').classList.remove('on');$('cam').disabled=false;$('cam').querySelector('span').textContent='开启摄像头'
+ $('readout').hidden=true;$('fps').textContent='';$('cam').classList.remove('on');$('cam').disabled=!renderer.backend.isWebGPUBackend;$('cam').querySelector('span').textContent='开启摄像头'
  $('motion').textContent='暂停演示';$('zero').textContent='回正';$('mode').querySelector('i').classList.remove('active')
- msg(text||'自动演示 · 摄像头未开启',2600)
+ if(renderer.backend.isWebGPUBackend)msg(text||'自动演示 · 摄像头未开启',2600)
 }
 function fail(e){
  console.error(e)
  const tips={NotAllowedError:'没有摄像头权限，请在浏览器设置中允许访问',NotFoundError:'没有检测到摄像头',NotReadableError:'摄像头正在被占用，请关闭其他使用它的软件'}
+ if(/WebGPU/.test(e.message))return stop('WebGPU 跟踪不可用，请检查设备和浏览器支持')
  stop(tips[e.name]||'跟踪未能启动，请检查网络或用新版 Chrome、Edge 重试')
 }
 async function start(){
@@ -95,6 +100,7 @@ async function start(){
  const cameraSignal=session.signal
  $('cam').disabled=true;msg('等待摄像头授权 · 仅在本机处理',2500)
  try{
+  if(!renderer.backend.isWebGPUBackend){stop('摄像头动捕需要支持 WebGPU 的设备与浏览器');return}
   if(!navigator.mediaDevices?.getUserMedia){stop('请使用 HTTPS 或 localhost 打开摄像头');return}
   const input=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:30}},audio:false})
   if(cameraSignal.aborted){input.getTracks().forEach(t=>t.stop());return}
@@ -116,15 +122,19 @@ async function start(){
    return url
   }
   cameraSignal.addEventListener('abort',()=>urls.forEach(url=>URL.revokeObjectURL(url)),{once:true})
-  const init={face:files.face,pose:files.pose,vision:objectURL('vision'),
-   loader:objectURL('loader'),binary:objectURL('binary','application/wasm')}
+  const init={face:files.face,pose:files.pose,vision:objectURL('vision')}
   worker=new Worker(objectURL('track'))
   worker.onerror=e=>{if(!cameraSignal.aborted)fail(e)}
   worker.onmessage=e=>{
    if(cameraSignal.aborted)return
    const {ready,f,b,error}=e.data
    if(error){fail(Error(error));return}
-   if(ready){hot=true;frameStart=performance.now();msg('正视镜头，露出双肩，放松嘴巴后点校准',3000);return}
+   if(ready){
+    root.dataset.inference='WebGPU'
+    hot=true;hands.start(init);frameStart=performance.now()
+    msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
+    return
+   }
    busy=false;const time=performance.now()
    if(prevResult)delay=delay*.64+.36*Math.min(2200,time-prevResult)
    prevResult=time
@@ -146,25 +156,23 @@ async function start(){
 }
 $('cam').disabled=false;$('cam').onclick=start
 window.addEventListener('pagehide',()=>stop(),{signal})
-let frameId, pendingDraw
-const gl=renderer.getContext()
-function releaseDraw(){
- if(pendingDraw)gl.deleteSync(pendingDraw)
- pendingDraw=null
+let frameId,pendingDraw=false
+signal.addEventListener('abort',()=>{cancelAnimationFrame(frameId);stop()},{once:true})
+const queue=renderer.backend.device?.queue
+renderer.onDeviceLost=()=>{
+ if(signal.aborted)return
+ cancelAnimationFrame(frameId)
+ stop('WebGPU 设备已断开，请重新进入动捕')
+ $('cam').disabled=true
 }
-signal.addEventListener('abort',()=>{cancelAnimationFrame(frameId);releaseDraw();stop()},{once:true})
 function present(){
- // Leave the GPU free for the tracker while loading its models.
- if(cam&&!hot)return
- // Keep just one draw in flight while tracking. On a saturated GPU,
- // continue consuming camera samples and present the newest pose
- // instead of queuing obsolete frames behind the current one.
- if(pendingDraw){
-  if(cam && gl.clientWaitSync(pendingDraw,0,0)===gl.TIMEOUT_EXPIRED)return
-  releaseDraw()
- }
+ if(pendingDraw||(cam&&!hot))return
  renderer.render(scene,camera)
- if(cam)pendingDraw=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0)
+ // Share GPU time with inference without building a queue of stale poses.
+ if(queue){
+  pendingDraw=true
+  queue.onSubmittedWorkDone().then(()=>{pendingDraw=false},()=>{pendingDraw=false})
+ }
 }
 async function consume(now){
  if(busy||!hot||now-stamp<30||lastCapture===video.currentTime||video.readyState<2)return
@@ -192,7 +200,7 @@ function draw(){
    lowered=true
    renderer.setPixelRatio(Math.max(.52,Math.min(1,Math.sqrt(445000/(innerWidth*innerHeight)))))
  }
- if(cam)consume(now)
+ if(cam){consume(now);hands.capture(video,now)}
  elapsed+=dt
  const t=elapsed,ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
  // A long GPU frame can span the entire dropout grace period.
@@ -239,7 +247,8 @@ function draw(){
   const turn=mix('turn'+side,a?.turn??0,sm)
   const plane=mix('plane'+side,go,sm)
   for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
-  fitArm(side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t),rest,turn)
+  const wrist=hands.drive(side,s,now,dt,ease,up,a)
+  fitArm(side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t),rest,turn,wrist)
  }
  flex()
  for(const [name,value] of Object.entries(head.expressions))expr(name,value)
@@ -251,6 +260,12 @@ function draw(){
  frameId=requestAnimationFrame(draw)
 }
 framing()
+if(!queue){
+ $('handStatus').textContent='跟踪需要 WebGPU'
+ $('cam').disabled=true
+ $('hands').disabled=true
+ msg('当前为 WebGL 预览，摄像头动捕需要 WebGPU',Infinity)
+}
 draw()
 
 }

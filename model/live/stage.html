@@ -8,7 +8,7 @@ header{position:fixed;display:flex;align-items:center;justify-content:space-betw
 @media(max-height:530px){header{top:8px}#stage{bottom:6px;gap:5px}.panel{bottom:65px}#readout{top:53px}}@media(max-width:360px){#dock button{padding:0 7px}}
 .studio{color-scheme:light}
 #panel{max-height:calc(100dvh - 225px);overflow-y:auto}
-#mode{box-sizing:border-box}
+#mode{box-sizing:border-box}#handStatus{display:block;margin:-8px 0 12px;font-size:11px;line-height:1.5}
 button:focus-visible{outline:3px solid #3874e6;outline-offset:2px}
 :host .brand{display:none}
 :host header{justify-content:flex-end}
@@ -23,6 +23,7 @@ button:focus-visible{outline:3px solid #3874e6;outline-offset:2px}
 <div class="glass ui" id="readout" hidden><div class="line"><span><i id="fd" class="dot"></i>面部</span><span><i id="bd" class="dot"></i>躯干</span><small id="fps"></small></div><video class="off" id="input" autoplay playsinline muted></video>
 <div class="line">眨眼<meter id="mb" value="0" max="1"></meter></div>
 <div class="line">口型<meter id="mm" value="0" max="1"></meter></div>
+<div class="line" id="handLine" hidden><span><i id="hd" class="dot"></i>双手</span><span id="handCount">等待中</span></div>
 <div class="line">肩部<meter id="ms" value="0" max="1"></meter></div>
 <button id="self">查看摄像头</button></div>
 <section class="glass ui panel" hidden id="panel">
@@ -30,6 +31,8 @@ button:focus-visible{outline:3px solid #3874e6;outline-offset:2px}
 <label>口型幅度<input id="gain" type="range" min=".45" max="2.3" step=".05" value="1.2"></label>
 <label>动作平滑<input id="ease" type="range" min="0" max="1" step=".05" value=".38"></label>
 <label>跟踪手臂<input id="arms" type="checkbox" checked></label>
+<label>跟踪双手与手指<input id="hands" type="checkbox" aria-describedby="handStatus"></label>
+<small id="handStatus" role="status">WebGPU · 开启摄像头后按需加载</small>
 <label>跟踪双腿（双脚入镜）<input id="legs" type="checkbox" checked></label>
 <div class="row"><button data-bg="" class="selected">柔光</button><button data-bg="dark">深色</button><button data-bg="green">绿幕</button></div>
 <p>拖动旋转，滚轮或双指缩放。双击画面或按 Esc 恢复工具栏。视频仅在本机处理，不录制、不上传。</p></section>
