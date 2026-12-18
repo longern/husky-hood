@@ -79,13 +79,13 @@ function backPatch(original, buffer) {
   return {geometry:g, cut}
 }
 
-async function readPatch(url) {
-  const response = await fetch(url)
+async function readPatch(url, signal) {
+  const response = await fetch(url, {signal})
   if (!response.ok) throw new Error('Preview file unavailable')
   return response.arrayBuffer()
 }
 
-export function createShellPreview(group, addDepthLayer) {
+export function createShellPreview(group, addDepthLayer, assets, signal) {
   const shell = group.getObjectByName('Latex')
   const gear = group.children.filter(part => part.name.startsWith('Zipper'))
   const g = shell.geometry
@@ -100,7 +100,7 @@ export function createShellPreview(group, addDepthLayer) {
   }
   return async (hideEars, zipped) => {
     if (hideEars && !crown) {
-      crown = attach(crownPatch(await readPatch(group.userData.dome)))
+      crown = attach(crownPatch(await readPatch(assets.dome.url, signal)))
       const p = g.attributes.position
       const ear = new Uint8Array(p.count)
       for (let i=0; i<p.count; i++) {
@@ -110,7 +110,7 @@ export function createShellPreview(group, addDepthLayer) {
       start = partition(g, 0, end, (a,b,c) => ear[a] && ear[b] && ear[c])
     }
     if (!zipped && !back) {
-      const {geometry, cut} = backPatch(g, await readPatch(group.userData.back))
+      const {geometry, cut} = backPatch(g, await readPatch(assets.back.url, signal))
       back = attach(geometry)
       end = partition(g, start, end, (a,b,c) => !cut[a] && !cut[b] && !cut[c])
     }

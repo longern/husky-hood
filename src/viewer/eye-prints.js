@@ -1,11 +1,4 @@
-import { setPressed } from './toolbar.js'
-
 const names = ['soft', 'balanced', 'keen'] // RGB blocks in model/eye_print.py
-const download = document.querySelector('#eyeMeshFile')
-const original = { url: download.href, name: download.download }
-const picker = document.querySelector('#gazes')
-const buttons = [...picker.querySelectorAll('button')]
-let objectURL
 
 // GLTFLoader unpacks the colour attribute. Reuse its bytes in the download,
 // leaving the frame, backing, hole walls and other attributes untouched.
@@ -44,33 +37,25 @@ function inkLayer(file, gltf, inks) {
       }
     }
     color.needsUpdate = true
-    if (objectURL) URL.revokeObjectURL(objectURL)
-    objectURL = null
-    if (index >= 0) {
-      const glb = new Blob([before, color.array, after], {type: 'model/gltf-binary'})
-      objectURL = URL.createObjectURL(glb)
-    }
-    download.href = objectURL || original.url
-    const suffix = style[0].toUpperCase() + style.slice(1)
-    download.download = objectURL ? original.name.replace('.glb', '-' + suffix + '.glb') : original.name
+    if (index >= 0) return new Blob([before, color.array, after], {type: 'model/gltf-binary'})
   }
 }
 
-async function bytes(url) {
-  const response = await fetch(url)
-  if (!response.ok) throw new Error('HTTP ' + response.status)
-  return response.arrayBuffer()
-}
-
-export async function loadEyes(loader, preferred, redraw) {
+export async function loadEyes(loader, assets, signal) {
+  async function bytes(url) {
+    const response = await fetch(url, {signal})
+    if (!response.ok) throw new Error('HTTP ' + response.status)
+    return response.arrayBuffer()
+  }
   const [file, inks] = await Promise.all([
-    bytes(original.url),
-    bytes(picker.dataset.prints).catch(error => {
-      console.warn('Using original eye print', error)
+    bytes(assets.eyes.url),
+    bytes(assets.prints.url).catch(error => {
+      if (!signal.aborted) console.warn('Using original eye print', error)
       return null
     })
   ])
   const gltf = await loader.parseAsync(file, '')
+  signal.throwIfAborted()
   const part = gltf.scene
   if (!part.getObjectByName('EyeMesh')?.isMesh) throw new Error('Missing eye mesh')
   let apply
@@ -79,22 +64,21 @@ export async function loadEyes(loader, preferred, redraw) {
   } catch (error) {
     console.warn('Using original eye print', error)
   }
-  const select = button => {
-    const style = button.dataset.gaze
-    apply?.(style)
-    for (const option of buttons) setPressed(option, option === button)
-    document.querySelector('#printName').textContent = button.textContent
-    redraw()
+  let style, url
+  function release() {
+    if (url) URL.revokeObjectURL(url)
+    url = null
   }
-  for (const button of buttons) {
-    button.disabled = !apply && button.dataset.gaze !== 'original'
-    button.onclick = () => {
-      const mask = document.querySelector('#mask')
-      if (!mask.classList.contains('active')) mask.click()
-      select(button)
-    }
+  signal.addEventListener('abort', release, {once: true})
+  function select(next) {
+    if (next === style) return null
+    const blob = apply?.(next)
+    release()
+    style = next
+    if (!blob) return assets.eyes
+    url = URL.createObjectURL(blob)
+    const suffix = next[0].toUpperCase() + next.slice(1)
+    return {...assets.eyes, url, name: assets.eyes.name.replace('.glb', '-' + suffix + '.glb')}
   }
-  document.querySelector('#printError').hidden = !!apply
-  select(buttons.find(b => !b.disabled && b.dataset.gaze === preferred) || buttons.find(b => b.dataset.gaze === 'original'))
-  return part
+  return {part, select, hasPrints: !!apply}
 }

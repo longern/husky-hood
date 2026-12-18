@@ -22,7 +22,7 @@ function glb(file) {
 
 test('both Pages entry points share the same S18 downloads and content keys', () => {
   const root = read('../index.html').toString()
-  assert.equal(root.replace('\n<!-- Generated from docs/index.html by npm run build. -->\n<base href="./docs/">\n',''),html)
+  assert.equal(root.replace('<base href="./docs/">\n',''),html)
   const links = [...html.matchAll(/<a [^>]*href="([^"?]+)\?v=([a-f0-9]+)" download="([^"]+)"/g)]
   assert.equal(links.length,7)
   for (const [,name,key,download] of links) {
@@ -60,4 +60,17 @@ test('S18 preview patches, printed PVC faces and shadow layers match the meshes'
   const dome = preview('dome')
   assert.equal(dome.length,8 + dome.readUInt32LE(0)*dome.readUInt32LE(4)*36)
   assert.equal(preview('back').readUInt32LE(0),hood.vertices)
+})
+
+test('the asset catalog matches every published file, including the deferred player', () => {
+  const assets = JSON.parse(html.match(/<script type="application\/json" id="assets">([^<]+)<\/script>/)[1])
+  for (const [id, {name, url, size}] of Object.entries(assets)) {
+    const bytes = read(name)
+    assert.equal(size, (bytes.length / 1e6).toFixed(1) + ' MB')
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    assert.equal(url, name + '?v=' + hash.slice(0, id === 'hmr' ? 16 : 12))
+  }
+  assert.equal(assets.motion.name, 'mocap.js')
+  assert.equal(assets.avatar.name, '../live/S17b-Live-1.0.vrm')
+  assert.doesNotMatch(html, /rel="(?:module)?preload"[^>]+(?:mocap|Live-|\.vrm)/)
 })

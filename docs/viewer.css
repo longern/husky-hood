@@ -581,3 +581,5 @@ h2 {
   #download { padding-inline:10px }
   .brand { font-size:19px;gap:5px }
 }
+
+#surface { position:absolute; inset:0 }

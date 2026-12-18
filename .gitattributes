@@ -1,1 +1,9 @@
 docs/*.bin binary
+
+# Generated Pages files are checked in because Pages serves the repository root.
+/index.html linguist-generated=true
+docs/index.html linguist-generated=true
+docs/viewer.css linguist-generated=true
+docs/app.js linguist-generated=true
+docs/mocap.js linguist-generated=true
+docs/chunks/*.js linguist-generated=true

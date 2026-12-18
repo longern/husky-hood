@@ -40,7 +40,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const url = new URL('?view=45&gaze=keen', process.env.SITE_URL || 'http://127.0.0.1:3000/')
     await page.goto(url.href)
     await page.locator('#wait').waitFor({state:'hidden',timeout:90000})
-    assert.equal(requests.some(path => /mocap|Live-(Tracking|Hands)|\.vrm|\/live\//.test(path)), false)
+    assert.equal(requests.some(path => /mocap|Live-(Tracking|Hands|HMR)|\.vrm|\/live\//.test(path)), false)
 
     // A one-off network failure must offer an in-page retry.
     await page.route('**/mocap.js*', route => route.abort(), {times:1})
@@ -55,6 +55,15 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const avatars = requests.filter(path => path.endsWith('.vrm'))
     assert.deepEqual([...new Set(avatars)], ['/live/S17b-Live-1.0.vrm'])
     assert.equal(await page.innerText('.studio .brand b'), 'S17b 动捕')
+    // The production player and viewer must reuse a single Three.js module.
+    const engineRequests = requests.filter(path => /\/chunks\/three-.*\.js$/.test(path))
+    assert.equal(engineRequests.length, 1)
+    await page.click('#prefs')
+    await page.click('#clean')
+    await page.waitForSelector('#liveHost[data-clean]', {state:'attached'})
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#liveHost:not([data-clean])', {state:'attached'})
+    assert.equal(await page.isVisible('#liveDialog'), true)
     const handLoads = () => requests.filter(path => path.endsWith('Live-Hands.bin')).length
     assert.equal(await page.isChecked('#hands'), false)
     await page.click('#prefs')

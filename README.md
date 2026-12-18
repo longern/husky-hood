@@ -127,9 +127,42 @@ npm run build
 
 ## 本地运行
 
-在仓库根目录运行 `npm start`，访问 <http://localhost:3000/>。首页同时用到了 `docs/` 和 `live/`，本地预览服务会提供这两个目录。
+仓库已包含 GitHub Pages 的静态页面。在根目录运行 `npm start`，访问 <http://localhost:3000/> 或 <http://localhost:3000/docs/>。两个入口共用 `docs/` 下的模型和 `live/` 下的动捕角色。预览服务需要 Python 3。
 
-首次开发运行 `npm ci`。修改 `app.js`、`toolbar.js`、`motion-panel.js`、`docs/viewer.css`、`dome.js`、`eye-paint.js`、`eye-prints.js`、`studio.js`、`latex.js`、`canvas-renderer.js`、`docs/index.html` 或 `docs/` 中的下载文件和补面文件后运行 `npm run build`，将生成的 `docs/app.js`、`docs/mocap.js`、`docs/index.html` 和根目录 `index.html` 一起提交。GitHub Pages 当前从 `main` 分支根目录发布，首页通过相对路径读取 `docs/` 内的资源。
+### 前端开发
+
+使用 Node.js 22.18 以上版本，推荐 Node.js 24。首次安装依赖后，用 Vite 在 <http://localhost:5173/> 开发，支持热更新。
+
+```sh
+npm ci
+npm run dev
+```
+
+| 路径 | 职责 |
+| --- | --- |
+| `src/app/` | Preact 页面、Signals 状态、网址参数、图层联动和异步操作 |
+| `src/ui/` 和 `src/viewer.css` | 工具栏、下载、面板焦点和响应式样式 |
+| `src/viewer/` | Three.js 场景、相机、材质、补面、眼网导出和 WebGPU / WebGL 2 / CPU 后端 |
+| `src/motion/` | 动捕弹窗、按需加载、重试、会话释放和与独立播放器的接口 |
+| `model/live/` | 首页和独立版共用的动捕、绑定、渲染与模型构建代码 |
+| `src/assets.json` | 相对 `docs/` 的静态资源路径。更新模型时在这里切换文件名 |
+| `src/index.html`、`scripts/` 和 `vite.config.mjs` | HTML 模板、预渲染、版本校验值、开发服务和分包 |
+
+查看器直接处理每帧相机与材质变化。界面通过 `src/app/store.ts` 里的 `Scene` 接口发出操作。进入动捕时保留查看器并暂停绘制，返回时释放动捕会话。网页共用同一份 Three.js，动捕脚本和 VRM 在点「动捕」后加载，模型推理包继续按权限和开关加载。独立离线页保留原来的构建方式，详见[动捕说明](model/live/README.md)。
+
+### 构建与验证
+
+```sh
+npm run build
+npm test
+npm start
+# 在另一个终端运行
+npm run test:browser
+```
+
+`npm run build` 先检查 TypeScript，再生成带有初始界面和下载链接的静态页面。修改源码、下载文件或补面后重新构建。发布时一起提交根目录 `index.html`、`docs/index.html`、`docs/viewer.css`、`docs/app.js`、`docs/mocap.js`、`docs/chunks/` 和实际变动的资源。GitHub Pages 从 `main` 根目录直接发布。以上页面、脚本和样式由构建生成，`docs/chunks/` 专供分包文件，构建只清理该目录中过期的散列文件。
+
+`npm test` 检查状态、资源对应关系、模型装配数据、绑定和动捕算法。浏览器回归用 Chromium 测试工具栏、按需加载、眼网导出、失败重试和模拟摄像头释放。默认浏览器为 `/usr/bin/chromium`，可用 `CHROMIUM` 指定路径。测试其他已构建的本地站点时将 `SITE_URL` 设为带末尾斜杠的站点根地址。
 
 `python model/zipper_preview.py` 从 S18 生成无拉链补面 `docs/Back-S18.bin`。`python model/crown_preview.py` 生成去耳补面。两者依赖 S18 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 
@@ -146,4 +179,4 @@ python model/check_fit.py --eye-mesh
 
 ## 素材
 
-AM-056 使用 [MakeHuman](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data) 的 CC0 基础网格、亚洲男性形态和眼部资产。Three.js 采用 MIT 许可，详见 [THREE-LICENSE.txt](THREE-LICENSE.txt)。
+AM-056 使用 [MakeHuman](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data) 的 CC0 基础网格、亚洲男性形态和眼部资产。[Three.js](THREE-LICENSE.txt)、[Preact 与 Signals](PREACT-LICENSE.txt) 采用 MIT 许可。

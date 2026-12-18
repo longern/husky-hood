@@ -50,13 +50,13 @@ node --test tests/live-*.mjs
 
 | 操作 | 新加载的资源 |
 | --- | --- |
-| 浏览 S17b 头套 | 无动捕资源 |
-| 点「动捕」 | `docs/mocap.js` 及 `live/S17b-Live-1.0.vrm`，合计约 16.3 MB |
+| 浏览 S18 头套 | 无动捕资源 |
+| 点「动捕」 | `docs/mocap.js` 及 `live/S17b-Live-1.0.vrm`，共享首页已载入的 Three.js |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 8.3 MB，含 WebGPU 推理代码、人脸和姿态模型 |
 | 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.4 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
 | 摄像头就绪且开启「跟踪双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
 
-`motion-panel.js` 负责切换模式和取消加载。`inline.js` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
+`src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/player.ts` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
 
 在仓库根目录执行 `npm ci` 安装依赖。修改共用界面、渲染、跟踪逻辑或 VRM 后按以下顺序重建独立版和首页。
 
