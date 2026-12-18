@@ -1,12 +1,12 @@
-# S17b 直播角色
+# S18 直播角色
 
-仓库根目录的 `live/` 是静态发布目录。网页使用带异色瞳和连体服的 VRM 1.0 角色，另附 VRM 0.x、可编辑 Blender 工程和三视图。头部以 [S17b 唇线版](../../docs/Husky-S17b.glb) 为源模型，按全身设计图调整了头身比。
+仓库根目录的 `live/` 是静态发布目录。网页使用带异色瞳和连体服的 VRM 1.0 角色，另附 VRM 0.x、可编辑 Blender 工程和三视图。头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
 
 动捕版的开口、口腔边缘和唇线贴图共用 `oral.py` 中的 `LIP_PROFILE`。坐标取自静态头套外表面，单位为毫米。曲线最后一点控制嘴角位置。更换嘴部造型后需重新取样，重新烘焙贴图、切分上下唇并检查五个元音。只改动捕版，实物模型不切口。
 
 ### 尺寸与局部调整
 
-动捕模型以米为单位，耳间头顶到脚底约 181.5 cm，含耳尖约 186.8 cm。头顶到下颌约 26.3 cm，按不计耳朵的身高约为 6.9 头身。为配合全身图，`avatar.py` 的 `HOOD_FIT` 在领口基准上按宽、高、前后分别放大至实物头套的 119%、115%、116%。56 cm 头围对应静态实物头模。请勿用动捕模型作为翻模尺寸依据。
+动捕模型以米为单位，耳间头顶到脚底约 181.4 cm，含耳尖约 186.9 cm。头顶到下颌约 26.6 cm，按不计耳朵的身高约为 6.8 头身。为配合全身图，`avatar.py` 的 `HOOD_FIT` 在领口基准上按宽、高、前后分别放大至实物头套的 119%、115%、116%。56 cm 头围对应静态实物头模。请勿用动捕模型作为翻模尺寸依据。
 
 `blender_live.py` 在 `rig_fit.bind` 后运行一次 `torso.finish`。在原始控制网格上利用骨骼权重和足爪、腿部选区限定改动。Blender 中的 `FIT 07` 选中躯干和两臂，`FIT 08` 单独选中袖子与手套，均与蒙皮权重独立。调整肩宽时由脚本同步移动两侧肩关节、辅助骨、手掌垫及 VRM 的逆绑定矩阵。胸腹起伏来自控制网格，第一套 UV 同步处理凹处的明暗。导出前检查细分后的腿足和领口上缘是否移位。细调时可在对应选区内使用下文的形态键工作流。
 
@@ -51,7 +51,7 @@ node --test tests/live-*.mjs
 | 操作 | 新加载的资源 |
 | --- | --- |
 | 浏览 S18 头套 | 无动捕资源 |
-| 点「动捕」 | `docs/mocap.js` 及 `live/S17b-Live-1.0.vrm`，共享首页已载入的 Three.js |
+| 点「动捕」 | `docs/mocap.js` 及 `live/S18-Live-1.0.vrm`，共享首页已载入的 Three.js |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 8.3 MB，含 WebGPU 推理代码、人脸和姿态模型 |
 | 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.4 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
 | 摄像头就绪且开启「跟踪双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
@@ -109,7 +109,7 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 
 `landmarks.mjs` 按图像宽高比换算特征点，在眼角连线和它的垂线上测量视线。镜头位置改变后，应重新正视镜头，睁眼、轻闭嘴、放松双肩，再点「校准」。丢失面部时表情逐渐回到中性，头部随仍可见的肩膀转动。
 
-`landmarks.mjs` 用双肩连线和髋部到肩部的方向求出胸廓坐标系，在这个坐标系中测量上臂方向和手肘弯曲平面。髋部出画时仅由肩线恢复转身和侧倾。`face-motion.mjs` 将一次躯干旋转按比例分配到脊柱各节。`elbow.js` 的 `trackedArm` 补偿 S17b 的初始肘腕偏移，`createArmDriver` 根据胸、腰、髋和同侧大腿的位置为前臂和手部留出空间。避让可能使手臂略微外移，改变骨长或衣身厚度后须复测侧倾、转身挥手和手臂内收。此逻辑只在网页中运行。
+`landmarks.mjs` 用双肩连线和髋部到肩部的方向求出胸廓坐标系，在这个坐标系中测量上臂方向和手肘弯曲平面。髋部出画时仅由肩线恢复转身和侧倾。`face-motion.mjs` 将一次躯干旋转按比例分配到脊柱各节。`elbow.js` 的 `trackedArm` 补偿 S18 的初始肘腕偏移，`createArmDriver` 根据胸、腰、髋和同侧大腿的位置为前臂和手部留出空间。避让可能使手臂略微外移，改变骨长或衣身厚度后须复测侧倾、转身挥手和手臂内收。此逻辑只在网页中运行。
 
 `gpu-vision.mjs` 在人体检测和关键点跟踪之间保留稳定的裁剪区域，减少静止时反复偏移。身体关键点同时参考入镜概率、可见性和画面边界。髋部采用不同的进入与退出阈值，髋部短暂丢失时保留上次的躯干轴。`body-motion.mjs` 按采集时间更新滤波器，只在有新数据时更新一次。当前帧尚在推理时，最多暂留上次有效姿势 8 秒。已经收到识别失败的消息时，按较短的超时逐渐回正。面部横移不再驱动躯干侧倾。
 
@@ -121,7 +121,7 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 
 ## 角色重建
 
-需要 Python 3.12、Blender 4.3 和仓库中的 `docs/Husky-S17b.glb`。Blender 运行脚本时也需要能导入 NumPy 和 SciPy。若 Blender 自带独立 Python，请为其安装对应版本的依赖。下列命令在独立构建目录内生成模型。先检查姿势、眨眼、嘴部形变和颈部接缝，确认后再将两份 VRM 和 Blender 工程放进 `live/`，重新打包页面。
+需要 Python 3.12、Blender 4.3 和仓库中的 `docs/Husky-S18.glb`。Blender 运行脚本时也需要能导入 NumPy 和 SciPy。若 Blender 自带独立 Python，请为其安装对应版本的依赖。下列命令在独立构建目录内生成模型。先检查姿势、眨眼、嘴部形变和颈部接缝，确认后再将两份 VRM 和 Blender 工程放进 `live/`，重新打包页面。
 
 ```sh
 python -m pip install -r model/requirements.txt xatlas==0.0.11
@@ -144,11 +144,11 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 `collar.py` 使头套切口和连体服衣领共用一组截面。`grain.py` 生成独立的纹理坐标和微纹理法线贴图，衣服的第二套 UV 来自 Blender 的分岛展开。头套的适配比例、颈部修形与开口只在动捕导出中生效。
 
-`eyelids.py` 按眼孔截面生成上下眼睑。眼睛中央约 83% 的闭合行程来自上眼睑。Blender 中要同时调整 `Hood`、`Eyelids` 和 `Eyes` 上对应的 `blinkLeft` 或 `blinkRight` 形态键，VRM 预设已将三处绑定在一起。
+`iris.py` 按 S18 原版印花绘制蓝色和橙棕色虹膜，动捕版省略了 PVC 网孔。印花中心在头套局部坐标中相距 72.74 mm。为给上眼睑留出活动空间，`avatar.eye_surface` 将眼部组件沿前后方向向内移了 2.2 mm。`eyelids.py` 按 S18 眼孔截面生成上下眼睑。眼睛中央约 83% 的闭合行程来自上眼睑。Blender 中要同时调整 `Hood`、`Eyelids` 和 `Eyes` 上对应的 `blinkLeft` 或 `blinkRight` 形态键，VRM 预设已将三处绑定在一起。
 
 ## 下颌和口腔
 
-在 Blender 的大纲视图选择骨架 `S17b · Live`，打开对象属性中的自定义属性，将 `jawOpen` 从 0 拖到 1。下颌骨 `Jaw` 最多旋转 20.25°，下牙和牙龈随骨骼刚性转动。左右嘴角分别由 `LipCorner.L` 和 `LipCorner.R` 调整。舌头从根部到舌尖分别由 `TongueRoot`、`TongueMid`、`TongueTip` 控制。手动偏移这些骨骼后需重新检查间隙。源脚本构建 VRM 时不会读取手动调整的姿势。
+在 Blender 的大纲视图选择骨架 `S18 · Live`，打开对象属性中的自定义属性，将 `jawOpen` 从 0 拖到 1。下颌骨 `Jaw` 最多旋转 20.25°，下牙和牙龈随骨骼刚性转动。左右嘴角分别由 `LipCorner.L` 和 `LipCorner.R` 调整。舌头从根部到舌尖分别由 `TongueRoot`、`TongueMid`、`TongueTip` 控制。手动偏移这些骨骼后需重新检查间隙。源脚本构建 VRM 时不会读取手动调整的姿势。
 
 `jaw.py` 在角色适配后的尺寸下计算转轴，位于嘴角后方 14 mm。改动 `BACK_MM` 或 `ANGLE` 后，从 `export.py` 起重新构建。嘴角位置仍由 `oral.py` 的唇线决定。离线计算时，下颌、唇边和脸颊使用不同的附着强度和边长约束。下唇与内衬共用一条活动边缘，舌体的 `wide` 和 `round` 可叠加在张嘴动作上。该算法近似动画中的拉伸，未按实测乳胶力学参数标定。
 
@@ -158,12 +158,12 @@ VRM 0.x 和 1.0 都使用同一组开口形态键和法线。闭口是基础形�
 
 ```sh
 node tests/live-rig.mjs
-blender -b live/S17b-Live.blend --python-exit-code 1 -P tests/live-jaw.py
+blender -b live/S18-Live.blend --python-exit-code 1 -P tests/live-jaw.py
 ```
 
 ## 直接修改身体
 
-打开 `live/S17b-Live.blend`，选择 `Suit`。用 `FIT` 开头的顶点组选择颈部、肩、手套、足爪、胸或腿。可以直接用比例编辑、抓取和平滑笔刷微调。保留细分和骨架修改器，切换姿态模式检查弯肘。大幅移动手掌或背部时也要检查独立的掌垫和拉链。工程使用第一套 UV 控制象牙白和炭灰色过渡，第二套 UV 控制表面细纹。
+打开 `live/S18-Live.blend`，选择 `Suit`。用 `FIT` 开头的顶点组选择颈部、肩、手套、足爪、胸或腿。可以直接用比例编辑、抓取和平滑笔刷微调。保留细分和骨架修改器，切换姿态模式检查弯肘。大幅移动手掌或背部时也要检查独立的掌垫和拉链。工程使用第一套 UV 控制象牙白和炭灰色过渡，第二套 UV 控制表面细纹。
 
 手工编辑后请另存工程。脚本重建使用源网格，无法自动读取另存的手工改动。VRM 文件仍由导出流程单独生成。
 
@@ -187,20 +187,20 @@ blender -b live/S17b-Live.blend --python-exit-code 1 -P tests/live-jaw.py
 在仓库根目录用以下命令从直播角色生成工作副本，文件名应当尚未使用。复制工作副本到其他电脑也能编辑。
 
 ```sh
-blender -b live/S17b-Live.blend --python-exit-code 1 -P model/live/fit_layer.py -- prepare S17b-Fit.blend
+blender -b live/S18-Live.blend --python-exit-code 1 -P model/live/fit_layer.py -- prepare S18-Fit.blend
 ```
 
-打开 `S17b-Fit.blend`，在 `Hood` 或 `Suit` 的物体数据属性中选中 `S16 Fit`，数值设为 1。在编辑模式用比例编辑移动顶点，或用雕刻模式微调，关闭动态拓扑。把数值在 0 和 1 之间切换就能比较修改前后。保存文件前回到物体模式。增量文件记录形态键的完整偏移，不记录滑块数值、其他形态键、物体变换或权重修改。
+打开 `S18-Fit.blend`，在 `Hood` 或 `Suit` 的物体数据属性中选中 `S16 Fit`，数值设为 1。在编辑模式用比例编辑移动顶点，或用雕刻模式微调，关闭动态拓扑。把数值在 0 和 1 之间切换就能比较修改前后。保存文件前回到物体模式。增量文件记录形态键的完整偏移，不记录滑块数值、其他形态键、物体变换或权重修改。
 
 ```sh
-blender -b S17b-Fit.blend --python-exit-code 1 -P model/live/fit_layer.py -- save S17b-Fit.npz
+blender -b S18-Fit.blend --python-exit-code 1 -P model/live/fit_layer.py -- save S18-Fit.npz
 ```
 
-将 `S17b-Fit.npz` 和模型的源版本号一并保管。按上面的角色重建流程生成原版 GLB 和两份 `.base` 后，在同一构建目录里执行最后一步。需要保留原版时请用另一个构建目录。
+将 `S18-Fit.npz` 和模型的源版本号一并保管。按上面的角色重建流程生成原版 GLB 和两份 `.base` 后，在同一构建目录里执行最后一步。需要保留原版时请用另一个构建目录。
 
 ```sh
 cd build/live
-S16_FIT=../../S17b-Fit.npz blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_live.py
+S16_FIT=../../S18-Fit.npz blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_live.py
 ```
 
 两份 VRM 会把微调合入静止形状，Blender 工程保留可继续编辑的 `S16 Fit`。不设置 `S16_FIT` 即按原造型重建。网格连接、顶点顺序或基础坐标不匹配时，脚本拒绝套用增量。制作实物的头套和中间 GLB 保持原样。

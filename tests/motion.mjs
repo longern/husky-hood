@@ -53,8 +53,8 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.evaluate(() => window.cameraRequests), 0)
     // The failed module request can cancel a parallel VRM request before the retry.
     const avatars = requests.filter(path => path.endsWith('.vrm'))
-    assert.deepEqual([...new Set(avatars)], ['/live/S17b-Live-1.0.vrm'])
-    assert.equal(await page.innerText('.studio .brand b'), 'S17b 动捕')
+    assert.deepEqual([...new Set(avatars)], ['/live/S18-Live-1.0.vrm'])
+    assert.equal(await page.innerText('.studio .brand b'), 'S18 动捕')
     // The production player and viewer must reuse a single Three.js module.
     const engineRequests = requests.filter(path => /\/chunks\/three-.*\.js$/.test(path))
     assert.equal(engineRequests.length, 1)

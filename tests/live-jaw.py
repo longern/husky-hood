@@ -1,4 +1,4 @@
-"""blender -b live/S17b-Live.blend --python-exit-code 1 -P tests/live-jaw.py"""
+"""blender -b live/S18-Live.blend --python-exit-code 1 -P tests/live-jaw.py"""
 import json
 from pathlib import Path
 import struct
@@ -12,7 +12,7 @@ KEYS = ['jaw25', 'jaw50', 'jaw75', 'open']
 INSERTS = ['Lower teeth', 'Upper teeth', 'Lower gums', 'Upper gums', 'Tongue']
 
 
-def load(path):
+def load(path, eyes=False):
     raw = path.read_bytes()
     end = 20 + struct.unpack_from('<I', raw, 12)[0]
     doc = json.loads(raw[20:end])
@@ -37,14 +37,15 @@ def load(path):
         return values*axes
 
     model = {}
+    parts = ['Hood', 'Eyes', 'Eyelids'] if eyes else ['Hood', 'Mouth', *INSERTS]
     for mesh in doc['meshes']:
         name = mesh['name']
-        if name not in ['Hood', 'Mouth', *INSERTS]:
+        if name not in parts:
             continue
         p = mesh['primitives'][0]
         vertices = read(p['attributes']['POSITION'])*1000
         faces = read(p['indices'])
-        if name == 'Hood':
+        if name == 'Hood' and not eyes:
             # Test the external wall, not the backing inside the mask.
             normals = read(p['attributes']['NORMAL'])
             outside = ((vertices-[0,1580,141])*normals).sum(1) > 0
@@ -78,6 +79,19 @@ def clearance(model, t, **expression):
         assert not trees[a].overlap(trees[b]), (a, b, t, expression)
 
 
+def blink_clearance(model):
+    # Looking from the front, a visible lid must be inside the opening.
+    # Ignore rays through the eyes that only hit the back of the hood.
+    for t in (0, .25, .5, .75, 1):
+        points = evaluate(model, 0, blinkLeft=t, blinkRight=t)
+        shell = BVHTree.FromPolygons(points['Hood'], model['Hood'][1], all_triangles=True)
+        for name in ('Eyes', 'Eyelids'):
+            for x, y, z in points[name]:
+                hit, *_ = shell.ray_cast((x, y, 250), (0, 0, -1))
+                if hit is not None and hit.z > 90:
+                    assert z <= hit.z + .001, (name, t, x, y, z, hit.z)
+
+
 def blender_samples(model):
     rig = next(obj for obj in bpy.context.scene.objects if obj.type=='ARMATURE')
     assert rig.data.bones['Jaw'].parent.name == 'head'
@@ -95,7 +109,8 @@ def blender_samples(model):
             assert error < .001, (name, t, error)
 
 
-for path in [LIVE/'S17b-Live-1.0.vrm', LIVE/'S17b-Live.vrm']:
+for path in [LIVE/'S18-Live-1.0.vrm', LIVE/'S18-Live.vrm']:
+    blink_clearance(load(path, eyes=True))
     avatar = load(path)
     for opening in np.linspace(0,1,17):
         clearance(avatar, opening)

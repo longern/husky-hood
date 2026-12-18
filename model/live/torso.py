@@ -327,6 +327,6 @@ def finish(suit, src=Path('.'), dest=Path('.')):
     with np.load('body.npz') as body:
         ids = suit_indices(body)
     delta = {'Suit':shift[:,ids], 'Paw pads':np.stack([pads,np.zeros_like(pads)])}
-    for name in ('S17b-Live-1.0.vrm', 'S17b-Live.vrm'):
+    for name in ('S18-Live-1.0.vrm', 'S18-Live.vrm'):
         raw = (src/name).read_bytes()
         (dest/name).write_bytes(patch(raw,delta,move_nodes))

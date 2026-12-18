@@ -298,7 +298,7 @@ def finish(suit, src=Path('.'), dest=Path('.')):
     for side, sign in [('left',1), ('right',-1)]:
         drive_contact(mesh.shape_keys.key_blocks[side+'Axilla'],suit.parent,side,sign)
     bpy.context.view_layer.update()
-    for name in ('S17b-Live-1.0.vrm','S17b-Live.vrm'):
+    for name in ('S18-Live-1.0.vrm','S18-Live.vrm'):
         raw = (src/name).read_bytes()
         output = patch(raw, {'Suit':main-before},
                        lambda doc,attr,axes: write_correctives(doc,attr,axes,shapes))

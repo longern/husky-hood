@@ -44,7 +44,7 @@ export function MotionDialog({store}: {store: Store}) {
     }
   }, [open, attempt])
 
-  return <dialog id="liveDialog" ref={dialog} aria-label="S17b 直播动捕"
+  return <dialog id="liveDialog" ref={dialog} aria-label="S18 直播动捕"
     data-module={assets.motion.url} data-avatar={assets.avatar.url} data-hmr={assets.hmr.url}
     data-hands={assets.hands.url} data-tracking={assets.tracking.url}
     onCancel={e => { e.preventDefault(); close() }}>
@@ -53,7 +53,7 @@ export function MotionDialog({store}: {store: Store}) {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" /></svg>返回头套
     </button>
     <div id="liveNotice" role="status" hidden={state === 'ready'}>
-      <span id="liveMessage">{state === 'error' ? '动捕加载失败，请检查网络和浏览器的 WebGPU 支持。' : '正在加载 S17b 动捕角色…'}</span>
+      <span id="liveMessage">{state === 'error' ? '动捕加载失败，请检查网络和浏览器的 WebGPU 支持。' : '正在加载 S18 动捕角色…'}</span>
       <button id="liveRetry" hidden={state !== 'error'} onClick={() => retry(i => i + 1)}>重新加载</button>
     </div>
   </dialog>

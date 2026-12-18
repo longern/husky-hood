@@ -5,8 +5,7 @@ import oral, collar, eyelids
 from collections import OrderedDict
 from scipy.spatial.transform import Rotation
 from scipy.ndimage import gaussian_filter1d
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from eye_print import print_eye
+from iris import print_eye
 H=1488.
 # Fit the wearable hood to the character sheet about the front cut edge.
 # The input GLB, print measurements and all local lip/iris coordinates stay in mm.
@@ -306,17 +305,21 @@ def zipper():
   mesh('ZipTop' if top else 'ZipBack',np.vstack(V),np.vstack(F),'Metal')
 
 def eye_surface(x,y):
- # Same cylinder as the S12 PVC insert used by S17b. Extend the patch
- # behind the opening so the iris can move without exposing the interior.
- a,b,r=-.14,.278,22.45
- u=(x-32)*np.cos(a)+(y-176)*np.sin(a)+5.6
- h=(y-176)*np.cos(a)-(x-32)*np.sin(a)
- arc=np.sqrt(np.maximum(0,r*r-np.minimum(u,21)**2))-r
- return 100.69+b*h+np.hypot(1,b)*arc-2.65*np.maximum(0,u-21)
+ # Match the S18 sheet's outside cylinder. Continue along its tangent
+ # under the outer canthus, beyond the visible print.
+ a,b,r=-.135,.132,29.52
+ u=(x-25.1)*np.cos(a)+(y-175.03)*np.sin(a)
+ h=(y-175.03)*np.cos(a)-(x-25.1)*np.sin(a)
+ limit=27.2
+ arc=np.sqrt(r*r-np.minimum(u,limit)**2)-r
+ arc-=limit/np.sqrt(r*r-limit*limit)*np.maximum(u-limit,0)
+ # Recess the moving stack behind the bevel so the upper lid stays
+ # inside the shell at rest and through the full blink.
+ return 102.76-2.2+b*h+np.hypot(1,b)*arc
 
 def expression(v,eye=False):
  x,y,z=v.T;u=abs(x)
- dy=y-175.9-.14*(u-32)
+ dy=y-eyelids.axis(u)
  def sl(a,b,c):
   return np.column_stack(np.broadcast_arrays(a,b,c))
  d={}
@@ -329,27 +332,27 @@ def expression(v,eye=False):
    top,low,seam=eyelids.closure(u)
    a=smooth(abs(dy),35,10)*smooth(z,69,88)*(s*x>0)
    travel=lerp((seam-low)*.68,(seam-top)*.88,smooth(dy,-3,3))*a
-   d['blink'+side.title()]=sl(0,travel,.31*travel)
+   d['blink'+side.title()]=sl(0,travel,.18*travel)
  if eye:
-  center=smooth(abs(u-32.55),17.95,7.45)*smooth(abs(dy),13.5,6.25)
+  center=smooth(abs(u-eyelids.CENTER),19.1,8.6)*smooth(abs(dy),15,7)
   for label,dx,dy0 in [('Left',4.75,0),('Right',-4.75,0),('Up',0,3.15),('Down',0,-3.15)]:
    tx,ty=dx*center,dy0*center
    d['look'+label]=sl(tx,ty,eye_surface(abs(x+tx),y+ty)-eye_surface(u,y))
   return d
- brow=np.exp(-((y-194)/15)**2-((u-33)/19)**2)*smooth(z,60,90)*smooth(dy,7,17)
+ brow=np.exp(-((y-194)/15)**2-((u-eyelids.CENTER)/19)**2)*smooth(z,60,90)*smooth(dy,7,17)
  corner=np.exp(-((y-90)/12)**2-((z-100)/17)**2)*smooth(u,18,34)
  d['joy']=sl(x*.035*corner,6.3*corner+1.6*brow,1.3*corner)
  d['browsUp']=sl(0,6*brow,1.8*brow)
- d['frown']=sl(-x*.045*brow,(u-34)*.29*brow-4.8*corner,2.5*brow)
+ d['frown']=sl(-x*.045*brow,(u-eyelids.CENTER)*.29*brow-4.8*corner,2.5*brow)
  return d
 def face():
  a=np.load('hood.npz');v=a['v']
  nn=np.load('custom.npy')
  x,y,z=v.T
  axis=np.degrees(np.arctan2(abs(x),z+15))
- base=np.interp(axis,np.arange(0,181,15),[14.6,15.3,17.1,20.9,27.3,36.3,45.9,52.6,54.2,52.,48.8,46.2,45.])
+ base=np.interp(axis,np.arange(0,181,15),[10.24,10.6,13.5,18.9,26.9,38.3,49.2,56.,56.1,51.9,48.8,46.2,45.])
  r=np.hypot(x,z+15)
- rad=np.interp(axis,np.arange(0,181,15),[48.3,48.4,49.3,50.9,53.,55.7,60.,64.,64.8,65.1,62.9,59.4,59.4])
+ rad=np.interp(axis,np.arange(0,181,15),[45.2,45.5,47.2,49.4,52.2,54.1,57.3,61.6,64.7,65.6,63.8,59.8,59.4])
  iy=np.interp(axis,[0,55,90,125,180],[-.25,.045,.3,.39,.05])
  direct=np.c_[x/1.09,iy*r,z+15]
  direct/=np.linalg.norm(direct,axis=1)[:,None]
@@ -368,8 +371,8 @@ def face():
  def patch(n,m,s):
   row,col=np.mgrid[0:m,0:n]
   u=col.ravel()/(n-1);t=row.ravel()/(m-1)
-  x=32.55+36*(u-.5)
-  y=176+.14*(x-32)+27*(.5-t)
+  x=eyelids.CENTER+39*(u-.5)
+  y=eyelids.axis(x)+30*(.5-t)
   z=eye_surface(x,y)-.48
   return np.c_[x*s,y,z],np.c_[u*.5+(s>0)*.5,t]
  eye=[patch(41,25,s) for s in [-1,1]]
@@ -381,7 +384,7 @@ def face():
  colors=[]
  for s in [-1,1]:
   pts=patch(384,240,1)[0]
-  cols=print_eye(pts,s,height_scale=1.175,iris_radius=7.92)
+  cols=print_eye(pts,s)
   colors.append(linear(cols.reshape(240,384,3)))
  Path('Iris.png').write_bytes(png(np.hstack(colors)))
 def materials():

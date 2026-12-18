@@ -29,7 +29,7 @@ def finish():
   # Darken the cavity side of the two shell walls only.
   nn=bary@a['n'][fi]
   dot=nn[:,0]*uu+nn[:,2]*(zz-92)+nn[:,1]*(yy-87)
-  interior=smooth(dot,0,-14)*smooth(zz,85,108)*smooth(abs(yy-86),24,12)*smooth(abs(uu),45,33)
+  interior=smooth(dot,0,-14)*smooth(zz,85,108)*smooth(abs(yy-84),24,12)*smooth(abs(uu),45,33)
   tex[iy,ix]=lerp(tex[iy,ix],np.array([.066,.026,.032]),interior[:,None])
   texMask[iy,ix]=dark
   covered[iy,ix]=True

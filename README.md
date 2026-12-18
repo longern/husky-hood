@@ -2,7 +2,7 @@
 
 [打开 S18 头套](https://husky-hood.pupplay.men/)　·　[设计图视角 32°](https://husky-hood.pupplay.men/?view=32)　·　[45°](https://husky-hood.pupplay.men/?view=45)　·　[侧面](https://husky-hood.pupplay.men/?view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?view=back&ears=off)
 
-首页默认显示 **S18 哈士奇乳胶头套**，搭配头围 56 cm 的 AM-056 头模。眼孔贯通，异色瞳眼网和暖白软框可拆。点击「动捕」时才加载独立的 S17b 全身角色。
+首页默认显示 **S18 哈士奇乳胶头套**，搭配头围 56 cm 的 AM-056 头模。眼孔贯通，异色瞳眼网和暖白软框可拆。点击「动捕」时才加载独立的 S18 全身角色。
 
 [头套 GLB](https://husky-hood.pupplay.men/docs/Husky-S18.glb)　·　[Blender 工程](https://husky-hood.pupplay.men/docs/Husky-S18.blend)　·　[手工上色参考](docs/Paint-Guide-S18.pdf)　·　[设计图与尺寸剖面](docs/Husky-S18-design.pdf)　·　[三视图原图](docs/Husky-S18-design.png)
 
@@ -20,13 +20,13 @@
 
 [建模与校验源包](model/Husky-S18-source.zip)包含从 S17b 构建 S18 网格、眼网、工程、离线对照页和设计图册所需的脚本。使用独立目录，按压缩包内的 README 将[基准提交](https://github.com/longern/husky-hood/tree/a0326d27a8895f72a4fac38adda4359aea5f8ff1)检出到相邻的 `husky-hood` 目录。
 
-## S17b 直播动捕
+## S18 直播动捕
 
-[首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S17b-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S17b-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S17b-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S17b-Live.blend)
+[首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S18-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S18-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S18-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S18-Live.blend)
 
-[查看唇线开合对照图](review/S17b-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 50% 与完全张口。[新旧下颌对比](review/S17b-Jaw.jpg)使用相同机位，按半开和全开分别展示原版、新版。[观看 45° 开合动画](review/S17b-Jaw.mp4)。
+[查看唇线开合对照图](review/S18-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 50% 与完全张口。动捕版按 S18 的眼孔和唇线重做了眼睑、吻部开口与口腔内衬。[查看眨眼、视线和领口近景](review/S18-Eyes.png)。
 
-在直播版 Blender 工程中选择骨架 `S17b · Live`，在对象自定义属性中拖动 `jawOpen` 可预览开合。嘴角和舌头可单独调整。[查看下颌控制和检查方法](model/live/README.md#下颌和口腔)。
+在直播版 Blender 工程中选择骨架 `S18 · Live`，在对象自定义属性中拖动 `jawOpen` 可预览开合。嘴角和舌头可单独调整。[查看下颌控制和检查方法](model/live/README.md#下颌和口腔)。
 
 摄像头动捕需要浏览器在页面和独立 Worker 中都能使用 WebGPU。人脸、表情、身体和双手的模型推理以及角色渲染都使用 WebGPU。缺少 WebGPU 时，支持 WebGL 2 的设备仍可预览角色，摄像头动捕不可用。
 
@@ -38,7 +38,7 @@
 6. 直播时可在设置中选择绿幕和「纯净画面」，再用直播软件采集窗口。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
 7. 点「返回头套」退出动捕。网页会关闭摄像头、停止识别，并保留刚才的头套视角、缩放和眼网印花。
 
-页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和四肢跟踪。全身入镜时可跟踪双腿，双脚定点下蹲时骨盆会随屈膝后移。脚趾没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播角色沿用 S17b 唇线版头套，连体服基于 MakeHuman HM08 在 Blender 中重建。打开直播版工程的 `Suit` 可以直接编辑四边面、手套和四趾足爪。肩、肘、髋和膝采用 MPFB 的 Rigify 人体权重。建议使用支持节点约束的 VRM 1.0 播放器。VRM 0.x 兼容版将辅助骨权重合并到相邻骨骼，大幅屈肘时轮廓会有差异。
+页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和四肢跟踪。全身入镜时可跟踪双腿，双脚定点下蹲时骨盆会随屈膝后移。脚趾没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播角色沿用 S18 头套，连体服基于 MakeHuman HM08 在 Blender 中重建。打开直播版工程的 `Suit` 可以直接编辑四边面、手套和四趾足爪。肩、肘、髋和膝采用 MPFB 的 Rigify 人体权重。建议使用支持节点约束的 VRM 1.0 播放器。VRM 0.x 兼容版将辅助骨权重合并到相邻骨骼，大幅屈肘时轮廓会有差异。
 
 眼睛可独立眨动，闭合时以上眼睑下落为主。转头时上下颌一起随头骨转动。说话时下排牙齿、牙龈和舌头随下颌运动，舌面随元音略微抬起或后收。网页可单独抬眉和闭口噘唇，第三方播放器的噘唇效果取决于对自定义表情 `pucker` 的支持。动捕网格仅用于实时显示，制作实物请下载上方的头套模型。
 
@@ -80,7 +80,7 @@
 
 ## 旧版存档
 
-[S17b 唇线版、S12 眼网和可编辑工程](https://github.com/longern/husky-hood/tree/a0326d27a8895f72a4fac38adda4359aea5f8ff1/docs)可从 Git 历史恢复。`docs/Husky-S17b.glb` 同时是动捕角色的构建输入，继续保留。
+[S17b 唇线版、S12 眼网和可编辑工程](https://github.com/longern/husky-hood/tree/a0326d27a8895f72a4fac38adda4359aea5f8ff1/docs)可从 Git 历史恢复。动捕角色现在直接从 `docs/Husky-S18.glb` 构建。
 
 [S16 圆颊版头套与上色参考](https://github.com/longern/husky-hood/tree/d8cacc9164459553f2700f3870d98ea19cb46f2d/docs)和[S16 动捕角色](https://github.com/longern/husky-hood/tree/d8cacc9164459553f2700f3870d98ea19cb46f2d/live)保存在 Git 历史中。
 

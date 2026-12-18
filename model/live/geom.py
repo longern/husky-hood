@@ -6,7 +6,7 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import distance_transform_edt
 from PIL import Image
 
-def source(file='Husky-S17b',k=0):
+def source(file='Husky-S18',k=0):
  root=Path(__file__).resolve().parents[2]
  folder=root/'docs'
  b=(folder/(file+'.glb')).read_bytes()

@@ -6,7 +6,7 @@ matmap=makeall()
 def build(ver):
  rotate=np.array([-1,1,-1]) if ver==0 else np.ones(3)
  buf=bytearray()
- D={'asset':{'version':'2.0','generator':'S17b Live • custom fit 1.0'},'scene':0,'scenes':[{'nodes':[0]}],
+ D={'asset':{'version':'2.0','generator':'S18 Live • custom fit 1.0'},'scene':0,'scenes':[{'nodes':[0]}],
     'nodes':[],'meshes':[],'skins':[],'bufferViews':[],'accessors':[],'images':[],'materials':[],'textures':[],
     'samplers':[{'wrapS':33071,'wrapT':33071,'magFilter':9729,'minFilter':9987}]}
  def push(array,target=None):
@@ -52,7 +52,7 @@ def build(ver):
   if not name.startswith('Tail'):
    if ver==1:name=name.replace('ThumbProximal','ThumbMetacarpal').replace('ThumbIntermediate','ThumbProximal')
    humanoid[name]={'node':i}
- D['skins'].append({'name':'S17b Rig','inverseBindMatrices':acc(ib,'MAT4',target=None),'joints':list(range(len(names))),'skeleton':0})
+ D['skins'].append({'name':'S18 Rig','inverseBindMatrices':acc(ib,'MAT4',target=None),'joints':list(range(len(names))),'skeleton':0})
  # The small normal texture is shared by all rubber parts. Use a
  # repeating sampler, leaving paint and iris artwork clamp-to-edge.
  D['samplers'].append(dict(D['samplers'][0],wrapS=10497,wrapT=10497))
@@ -127,13 +127,13 @@ def build(ver):
   kind=mp.get(k,k)
   groups.append({'presetName':kind,'name':(k if kind=='unknown' else kind),'binds':old,'materialValues':[],'isBinary':False})
   preset[k]={'morphTargetBinds':new,'isBinary':False}
- metaTitle='S17b Husky • Live'
+ metaTitle='S18 Husky • Live'
  if ver==0:
   meta={'title':metaTitle,'version':'1.0','author':'longern','allowedUserName':'OnlyAuthor','violentUssageName':'Disallow','sexualUssageName':'Disallow','commercialUssageName':'Allow','licenseName':'Other'}
   fp={'firstPersonBone':names.index('head'),'firstPersonBoneOffset':{'x':0,'y':.085,'z':.095},'meshAnnotations':anno,'lookAtTypeName':'BlendShape'}
   for key in ['HorizontalInner','HorizontalOuter','VerticalDown','VerticalUp']:
    fp['lookAt'+key]={'curve':[0,0,0,1,1,1,1,0],'xRange':40,'yRange':1}
-  vr={'specVersion':'0.0','exporterVersion':'S17b','meta':meta,
+  vr={'specVersion':'0.0','exporterVersion':'S18','meta':meta,
       'humanoid':{'humanBones':[dict(bone=k,**n,useDefaultValues=True) for k,n in humanoid.items()],'armStretch':.05,'legStretch':.05,'upperArmTwist':.5,'lowerArmTwist':.5,'upperLegTwist':.5,'lowerLegTwist':.5,'feetSpacing':0.,'hasTranslationDoF':False},
       'firstPerson':fp,'blendShapeMaster':{'blendShapeGroups':groups},'materialProperties':props,
       'secondaryAnimation':{'boneGroups':[{'comment':'Tail','stiffiness':1.65,'gravityPower':.025,'gravityDir':{'x':0,'y':-1,'z':0},'dragForce':.49,'center':-1,'hitRadius':.015,'bones':[names.index('Tail00')],'colliderGroups':[]}],'colliderGroups':[]}}
@@ -151,7 +151,7 @@ def build(ver):
  js=json.dumps(D,separators=(',',':'),ensure_ascii=False).encode()
  js+=b' '*(-len(js)%4)
  raw=struct.pack('<4sIII4s',b'glTF',2,28+len(js)+len(buf),len(js),b'JSON')+js+struct.pack('<I4s',len(buf),b'BIN\0')+buf
- file=['S17b-Live.base','S17b-Live-1.0.base','S17b-Live.glb'][ver]
+ file=['S18-Live.base','S18-Live-1.0.base','S18-Live.glb'][ver]
  Path(file).write_bytes(raw)
  print(file,'MB',len(raw)/1e6,'verts',sum(D['accessors'][m['primitives'][0]['attributes']['POSITION']]['count'] for m in D['meshes']),'triangles',sum(len(i[2]) for i in parts))
 if __name__=='__main__':

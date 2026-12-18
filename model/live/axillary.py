@@ -1,4 +1,4 @@
-"""Quasi-static axillary compression for the relaxed S17b pose."""
+"""Quasi-static axillary compression for the relaxed S18 pose."""
 import numpy as np
 from scipy.optimize import minimize
 from scipy.sparse import csr_matrix, diags

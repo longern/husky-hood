@@ -1,8 +1,8 @@
-"""S17b jaw controls shared by the Blender rig and the two VRM bakes."""
+"""S18 jaw controls shared by the Blender rig and the two VRM bakes."""
 import math
 import numpy as np
 
-CORNER_Y, CORNER_Z = 91.2, 92.4
+CORNER_Y, CORNER_Z = 92., 92.4
 FIT = np.array([1.19, 1.15, 1.16])
 BACK_MM = 14.
 HINGE = np.array([0., CORNER_Y, CORNER_Z - BACK_MM / FIT[2]])

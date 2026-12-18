@@ -7,7 +7,7 @@ import { poseHead } from '../model/live/face-motion.mjs'
 import { poseArm, relaxedArm, trackedArm, createArmDriver } from '../model/live/elbow.js'
 import { flexDriver, legDriver } from '../model/live/flex.mjs'
 
-const raw=readFileSync(new URL('../live/S17b-Live-1.0.vrm',import.meta.url))
+const raw=readFileSync(new URL('../live/S18-Live-1.0.vrm',import.meta.url))
 const doc=JSON.parse(raw.subarray(20,20+raw.readUInt32LE(12)))
 const mesh=doc.meshes.find(m=>m.name==='Suit')
 const names=mesh.extras.targetNames

@@ -30,7 +30,7 @@ test('both Pages entry points share the same S18 downloads and content keys', ()
     assert.equal(name,download)
     assert.ok(createHash('sha256').update(read(name)).digest('hex').startsWith(key),name)
   }
-  assert.match(html, /data-avatar="\.\.\/live\/S17b-Live-1\.0\.vrm\?v=/)
+  assert.match(html, /data-avatar="\.\.\/live\/S18-Live-1\.0\.vrm\?v=/)
   assert.match(html, /rel="preload" as="fetch" href="Husky-S18\.glb\?v=/)
 })
 
@@ -71,6 +71,6 @@ test('the asset catalog matches every published file, including the deferred pla
     assert.equal(url, name + '?v=' + hash.slice(0, id === 'hmr' ? 16 : 12))
   }
   assert.equal(assets.motion.name, 'mocap.js')
-  assert.equal(assets.avatar.name, '../live/S17b-Live-1.0.vrm')
+  assert.equal(assets.avatar.name, '../live/S18-Live-1.0.vrm')
   assert.doesNotMatch(html, /rel="(?:module)?preload"[^>]+(?:mocap|Live-|\.vrm)/)
 })

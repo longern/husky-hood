@@ -26,7 +26,7 @@ def setup(rig, objects):
     x, y, z = objects['Lower teeth']['jawHinge']
     del objects['Lower teeth']['jawHinge']
     pivot = np.array([x, -z, y])
-    corner = np.array([.0418 * FIT[0], -z - BACK_MM * .001, y])
+    corner = np.array([.04187 * FIT[0], -z - BACK_MM * .001, y])
     tongue = objects['Tongue']
     points = read_points(tongue.data.vertices)
     base, tip = np.quantile(points[:, 1], [.96, .04])

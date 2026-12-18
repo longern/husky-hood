@@ -10,10 +10,10 @@ import torso
 import trunk
 p=Path.cwd()
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=str(p/'S17b-Live.glb'),bone_heuristic='TEMPERANCE',import_pack_images=True)
+bpy.ops.import_scene.gltf(filepath=str(p/'S18-Live.glb'),bone_heuristic='TEMPERANCE',import_pack_images=True)
 ob=bpy.context.scene.objects
 rig=next(m for m in ob if m.type=='ARMATURE')
-rig.name='S17b · Live'
+rig.name='S18 · Live'
 rig.show_in_front=False
 rig.data.display_type='STICK'
 assert len(rig.data.bones)==59
@@ -85,4 +85,4 @@ for sc in bpy.data.screens:
    sp.region_3d.view_perspective='ORTHO'
 bpy.ops.file.pack_all()
 bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(p/'S17b-Live.blend'),compress=False)
+bpy.ops.wm.save_as_mainfile(filepath=str(p/'S18-Live.blend'),compress=False)

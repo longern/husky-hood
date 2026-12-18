@@ -1,15 +1,15 @@
-"""Live mouth in local millimetres. The printable S17b shell stays intact."""
+"""Live mouth in local millimetres. The printable S18 shell stays intact."""
 import numpy as np
 from jaw import CORNER_Y, CORNER_Z, SAMPLES, travel
 from geom import smooth, lerp, spline, normal, tr, Path, png, linear
 
-# Outer crease sampled from the S17b shell about the mouth corners.
+# Outer crease sampled from the S18 shell about the mouth corners.
 LIP_PROFILE = [
- (0,84.4,148.9), (2.1,83.85,149), (4.8,82.7,148.5), (7.9,81.5,148.4),
- (12.2,80.1,148.8), (16.1,79.1,147.9), (20.9,78.35,142.5),
- (23.1,78.05,137.4), (25.1,78.7,132.9), (27.7,80.6,124.5),
- (29.9,83.5,115.6), (32.3,86.3,110.4), (35.1,88.0,106.9),
- (37.5,89.3,104.2), (40,90.6,98.7), (41.8,CORNER_Y,CORNER_Z)
+ (0,82.37,161.5), (2.1,82.12,161.67), (4.8,81.44,161.08), (7.9,80.98,159.97),
+ (12.15,80.29,157.96), (15.84,78.99,154.76), (20.31,77.06,147.96),
+ (22.33,76.37,142.83), (24.28,76.98,138.06), (26.96,79.15,128.33),
+ (29.20,82.36,117.58), (31.54,85.56,111.41), (34.46,87.72,107.46),
+ (37.17,89.43,104.53), (40.05,91.24,98.8), (41.87,CORNER_Y,CORNER_Z)
 ]
 LIP_AXIS = [(np.degrees(np.arctan2(u,z-92)),y) for u,y,z in LIP_PROFILE]
 
@@ -55,7 +55,7 @@ def split_lips(v,f,uv,n):
  normals/=np.linalg.norm(normals,axis=1)[:,None]
  # Slightly fuller jaw on the live version to house the lower arch.
  x,y,z=d[:,:3].T
- chin=smooth(y,79,64)*smooth(z,90,122)*smooth(z,155,145)*smooth(abs(x),31,19)
+ chin=smooth(y,79,64)*smooth(z,90,122)*smooth(z,165,154)*smooth(abs(x),31,19)
  d[:,1]-=2.8*chin
  d[:,0]+=x*.08*chin
  return d[:,:3],np.vstack([f[~crossing],tri]),d[:,3:5],normals,seam,outer
@@ -120,12 +120,12 @@ def lip_motion(v,f,seam):
  tension=smooth(abs(angle),68,25)
  # Roll the lower V into a rounded pad. Share the displacement with
  # the supporting tissue behind it, so only the free edge turns in.
- pad=np.exp(-(x/12.8)**2)*smooth(z,121,144)*smooth(y,51,78)
- roll=pad*smooth(y,69,84)
- dip=pad*np.exp(-(x/6.8)**2)*smooth(y,62,81)
+ pad=np.exp(-(x/12.8)**2)*smooth(z,126,151)*smooth(y,51,78)
+ roll=pad*smooth(y,68,82)
+ dip=pad*np.exp(-(x/6.8)**2)*smooth(y,62,80)
  # Round the front of the lower lip in profile. Keep the undercut
  # local to the rim, and support the pad just below it.
- front=lower*smooth(z,137,146)*smooth(abs(x),24,15)
+ front=lower*smooth(z,143,155)*smooth(abs(x),24,15)
  curve=front*(.85*np.exp(-((h+6)/4)**2)-1.55*smooth(h,-4,.55))
  keys={}
  for name,t in SAMPLES.items():
@@ -188,6 +188,10 @@ def lining(mesh,v,outer,keys):
    strength.append(np.full(len(edge),c))
    for key,delta in keys.items():
     motion=delta[ids]*(1-.8*t)
+    if sign<0 and key=="round":
+     # The lower roll follows the pout at the seam only. Keep the
+     # floor behind the chin even when the lips purse at rest.
+     motion[:,2]*=1-smooth(dep,1.45,5.1)*smooth(edge[:,2],136,151)
     if sign<0 and key in SAMPLES:
      # Only the outer edge stretches with the lip. The floor follows
      # the nearer jaw radius so it stays inside the chin at full gape.
@@ -227,11 +231,13 @@ def mouth_parts(mesh):
  tex=pal[:,None,:]*shades[None,:,None]
  Path('Oral.png').write_bytes(png(linear(np.repeat(tex,16,axis=0))))
  def emit(name,v,f,tone,band,lower=False,extra=None,shapes=None):
-  # Seat the oral parts behind the shallower S17b lip. The incisor
-  # line moves farther back than the molars. Rotate from the new rest pose.
+  # Follow the longer front fold without moving the rear molars. Apply
+  # the fit in rest space so each dental arch stays rigid in motion.
   v=v.copy()
-  v[:,1]+=5.1
-  v[:,2]-=2.2+3.5*smooth(v[:,2],111,142)
+  front=smooth(v[:,2],104,145)
+  v[:,1]+=5.1-1.25*front
+  v[:,2]+=2.5+1.9*front
+  v[:,0]*=.96
   uv=np.c_[np.clip(tone,0,1),np.full(len(v),band)]
   keys={}
   if lower:

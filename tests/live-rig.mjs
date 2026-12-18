@@ -54,8 +54,8 @@ function load(file){
  return {doc,parent,joints,influence,world,read}
 }
 
-test('S17b exports share pivots and use ten driven supports in VRM 1.0',()=>{
- const current=load('S17b-Live-1.0.vrm'),compat=load('S17b-Live.vrm')
+test('S18 exports share pivots and use ten driven supports in VRM 1.0',()=>{
+ const current=load('S18-Live-1.0.vrm'),compat=load('S18-Live.vrm')
  assert.equal(compat.joints.length,59)
  assert.equal(current.joints.length,69)
  for(const [i,n] of compat.joints.entries()){
@@ -78,7 +78,7 @@ test('S17b exports share pivots and use ten driven supports in VRM 1.0',()=>{
 })
 
 test('both live exports retain a welded boot rim and the fitted shoulder pivots',()=>{
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const {doc,read,joints,world}=load(file)
   const point=name=>read(doc.meshes.find(m=>m.name===name).primitives[0].attributes.POSITION)
   const suit=point('Suit'),sole=point('Outsole')
@@ -103,7 +103,7 @@ test('both live exports retain a welded boot rim and the fitted shoulder pivots'
 })
 
 test('the fitted front of the suit has no folded triangles in either export',()=>{
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const {doc,read}=load(file)
   const part=doc.meshes.find(m=>m.name==='Suit').primitives[0]
   const p=read(part.attributes.POSITION),idx=read(part.indices)
@@ -123,7 +123,7 @@ test('the fitted front of the suit has no folded triangles in either export',()=
 })
 
 test('the sternum opens into the upper abdomen and both lower chest curves survive subdivision',()=>{
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const {doc,read}=load(file)
   const part=doc.meshes.find(m=>m.name==='Suit').primitives[0]
   const p=read(part.attributes.POSITION),idx=read(part.indices)
@@ -213,7 +213,7 @@ function crosses(edges,face){
 }
 
 test('the inner upper arm clears the ribs during forward reach and internal rotation',()=>{
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const rig=load(file)
   for(const side of ['left','right'])for(const [down,lift,roll] of [
     [relaxedArm.swing,relaxedArm.lift,0],[1.31,-.03,0],[1.32,.05,.1],
@@ -233,7 +233,7 @@ test('the inner upper arm clears the ribs during forward reach and internal rota
 test('the sleeve meets the chest in projection, then opens gradually below the armpit',()=>{
  assert.equal(axillaWeight(.8,0),0)
  assert.ok(axillaWeight(relaxedArm.swing,relaxedArm.lift)>.99)
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const rig=load(file)
   for(const [side,sign] of [['left',1],['right',-1]]){
    const {bind,points,faces}=skinArm(rig,side,relaxedArm.swing,relaxedArm.lift,relaxedArm.flex,0,0,0,1)
@@ -301,7 +301,7 @@ test('the clavicle shares elevation without changing the upper arm aim',()=>{
 })
 
 test('the outer elbow stays supported in both sleeves at 90 and 120 degrees',()=>{
- const {doc,joints,world,read}=load('S17b-Live-1.0.vrm')
+ const {doc,joints,world,read}=load('S18-Live-1.0.vrm')
  const attrs=doc.meshes.find(m=>m.name==='Suit').primitives[0].attributes
  const p=read(attrs.POSITION),ids=read(attrs.JOINTS_0),w=read(attrs.WEIGHTS_0)
  for(const side of ['left','right']){
@@ -345,8 +345,8 @@ function skullDepth({doc,joints,world}){
  return z=>sign*(z-z0)
 }
 
-test('S17b jaw and inserts follow the skull, with independent overlapping lids',()=>{
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+test('S18 jaw and inserts follow the skull, with independent overlapping lids',()=>{
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const rig=load(file), {doc,joints,read}=rig
   const depth=skullDepth(rig)
   const head=joints.findIndex(n=>n.name==='head')
@@ -386,8 +386,8 @@ test('S17b jaw and inserts follow the skull, with independent overlapping lids',
  }
 })
 
-test('both VRMs open along the S17b fold right up to the painted corners',()=>{
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+test('both VRMs open along the S18 fold right up to the painted corners',()=>{
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const rig=load(file), {doc,read}=rig
   const depth=skullDepth(rig)
   function lipData(name){
@@ -421,7 +421,7 @@ test('both VRMs open along the S17b fold right up to the painted corners',()=>{
     assert.ok(current>=previous-1e-6,'lip contact must release monotonically')
     previous=current
    }
-   if(Math.abs(x)<.002 && depth(z)>.186 && Math.abs(y-1.5825)<.001 && gap>.03)apex=true
+   if(Math.abs(x)<.002 && depth(z)>.200 && Math.abs(y-1.580475)<.001 && gap>.03)apex=true
    // The former taper stopped moving about 12 mm ahead of the corner.
    if(depth(z)>.126 && depth(z)<.134 && gap>.0007)opening.add(Math.sign(x))
    if(depth(z)<.1226 && Math.abs(x)>.048){
@@ -436,7 +436,7 @@ test('both VRMs open along the S17b fold right up to the painted corners',()=>{
 })
 
 test('the nape sweeps forward above the shoulders in both rest poses',()=>{
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const {doc,joints,world,read}=load(file)
   const front=doc.extensions.VRM ? -1 : 1
   const z=key=>front*world(joints.find(n=>n.name===key)).z
@@ -459,10 +459,10 @@ test('the nape sweeps forward above the shoulders in both rest poses',()=>{
 
 test('both VRMs rotate the entire lower dental arch around the fitted hinge',()=>{
  const steps=['jaw25','jaw50','jaw75','open']
- for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+ for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const {doc,read}=load(file)
   const sign=doc.extensions.VRM ? -1 : 1
-  const hingeY=1.59063,hingeZ=.127584
+  const hingeY=1.59155,hingeZ=.127584
   for(const name of ['Lower teeth','Lower gums']){
    const mesh=doc.meshes.find(m=>m.name===name),p=mesh.primitives[0]
    for(const [index,key] of steps.entries()){

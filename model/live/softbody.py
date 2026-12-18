@@ -1,4 +1,4 @@
-"""Bake local garment correctives in mm on the evaluated S17b VRM 1.0 surface."""
+"""Bake local garment correctives in mm on the evaluated S18 VRM 1.0 surface."""
 import json
 import struct
 from pathlib import Path
@@ -8,7 +8,7 @@ from scipy.optimize import minimize
 from scipy.sparse import csr_matrix, diags, eye
 from scipy.spatial.transform import Rotation
 
-AVATAR = Path(__file__).resolve().parents[2] / 'live/S17b-Live-1.0.vrm'
+AVATAR = Path(__file__).resolve().parents[2] / 'live/S18-Live-1.0.vrm'
 
 
 def smooth(lo, hi, x):
@@ -193,7 +193,7 @@ def hand_graph(rig):
 
 
 def fit_gloves(rig, graph):
-    """Move S17b's phalanx hinges inside the padded glove, preserving rest shape."""
+    """Move S18's phalanx hinges inside the padded glove, preserving rest shape."""
     if rig.mesh['extras'].get('gloveFit'):
         return
     # The exported rest axes are world aligned. Move the node and its
@@ -470,7 +470,7 @@ if __name__=='__main__':
     from axillary import axillary_contact
     # The compatibility export shares the same pivots and glove weights.
     # Avoid adding pose-driven morphs that VRM 0.x players do not drive.
-    path = AVATAR.with_name('S17b-Live.vrm')
+    path = AVATAR.with_name('S18-Live.vrm')
     compat = Rig(path)
     if not compat.mesh['extras'].get('gloveFit'):
         fit_gloves(compat, hand_graph(compat))
