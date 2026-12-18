@@ -28,6 +28,11 @@ def check(region,mask,pose,weights):
     checks += 1
 
 
+def knee_weights(side, angle):
+    return {side+'KneeFlex':smooth(0,1.937,angle),
+            side+'KneePress':smooth(.24,1.43,angle)*(1-smooth(1.71,2.076,angle))}
+
+
 def legs(hip,other,knee,opening):
     pose,weights = {},{}
     for s,n,angle in [(1,'left',hip),(-1,'right',other)]:
@@ -36,7 +41,7 @@ def legs(hip,other,knee,opening):
         pose[n+'LowerLeg'] = [k,0,0]
         weights[n+'HipFlex'] = smooth(0,1.309,angle)
         weights[n+'HipOpen'] = smooth(0,.471,opening)
-        weights[n+'KneeFlex'] = smooth(0,1.937,k)
+        weights.update(knee_weights(n,k))
     weights['ThighContact'] = max(0,-opening/.07)
     check('legs',(y>320)&(y<1100),pose,weights)
 
@@ -60,8 +65,10 @@ for side,s in [('left',1),('right',-1)]:
     for a in np.radians([0,45,90,106,117,125]):
         check(side+' elbow',(x*s>281)&(x*s<574),{side+'LowerArm':[0,-s*a,0]},
               {'ArmContours':1,side+'ElbowFlex':smooth(.08,2.042,a)})
+    # Include peak compression and the handoff to full flexion.
+    for a in np.radians([0,25,45,65,80,90,98,100,103,105,108,111,114,117,119,122,125]):
         check(side+' knee',(y>310)&(y<740)&(x*s>0),{side+'LowerLeg':[a,0,0]},
-              {side+'KneeFlex':smooth(0,1.937,a)})
+              knee_weights(side,a))
     for down in [1.27,1.29,1.3,1.301,1.302,1.303,1.304,1.305,1.306,1.31,1.32,1.36]:
         arm(side,s,down,-.093,0,.245,1)
     for down,reach,roll in [(1.303,-.093,0),(1.303,-.105,0),(1.303,-.083,0),

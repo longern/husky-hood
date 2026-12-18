@@ -41,6 +41,7 @@ export function flexDriver(suit,bone){
    const shin=q('LowerLeg')
    const knee=2*Math.atan2(shin.x*Math.sign(shin.w),Math.abs(shin.w))
    put(side+'KneeFlex',smoothstep(knee,0,1.937))
+   if(index[side+'KneePress']!==undefined)put(side+'KneePress',smoothstep(knee,.24,1.43)*(1-smoothstep(knee,1.71,2.076)))
    const ankle=e.setFromQuaternion(q('Foot'),'XZY').x
    pair(side+'AnkleFlex',side+'AnkleExtend',-ankle/(ankle<0 ? .419 : .559))
   }

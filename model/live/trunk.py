@@ -88,6 +88,23 @@ def pectoral_relief(v):
     return front*(lower + smooth(r, 125, 95)*(bridge + groove + upper + inner))
 
 
+def abdominal_relief(v):
+    """Broad rectus bellies and shallow tendinous lines beneath the latex."""
+    x, y, z = v.T
+    r = abs(x)
+    front = smooth(z, 58, 98)*smooth(r, 110, 75)*smooth(y, 1010, 1080)*smooth(y, 1280, 1245)
+    # The intersections slope towards the linea alba. Shorten the bottom
+    # one around the navel and keep the transitions out of the side seam.
+    span = np.exp(-((r-35)/39)**2)
+    arc = y-.115*(r-35)
+    ridge = 4.2*np.exp(-((arc-1228)/25)**2) + 5.4*np.exp(-((arc-1167)/24)**2)
+    ridge += 3.5*np.exp(-((arc-1113)/24)**2)
+    seams = 4.6*np.exp(-((arc-1197)/14)**2)+3.8*np.exp(-((arc-1138)/14)**2)
+    seams += 2*np.exp(-((arc-1089)/15)**2)*smooth(r, 14, 37)
+    outer = 2.7*np.exp(-((r-75-.07*(y-1155))/16)**2-((y-1160)/90)**2)
+    return front*((ridge-seams)*span-outer)
+
+
 def build(v):
     """Sculpt the chest, abdomen and back without changing arm length or the hood."""
     x,y,z=v.T
@@ -95,7 +112,7 @@ def build(v):
     def mound(cx,cy,rx,ry):
         return np.exp(-((u-cx)/rx)**2-((y-cy)/ry)**2)
     d = front_panel(v)
-    d[:,2] += pectoral_relief(v+d)
+    d[:,2] += pectoral_relief(v+d) + abdominal_relief(v+d)
     # Soften the high-contrast hollow below the shoulder blades.
     d[:,2] -= smooth(z,-30,-80)*(-4*mound(80,1400,50,65)+4.5*mound(97,1316,73,63)+6*mound(60,1140,70,90))*smooth(u,18,56)
     rear = smooth(z,-32,-78)*smooth(u,13,45)*smooth(u,165,122)

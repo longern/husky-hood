@@ -225,6 +225,55 @@ def centre_shapes(rig):
         yield 'Waist'+('Left' if sign==1 else 'Right'), pad_region(rig,waist,tilt,30,5)
 
 
+def knee_relief(rig, sign):
+    """Posterior folds and patellar support in the knee's bisecting plane."""
+    side = 'left' if sign == 1 else 'right'
+    x,y,z = rig.rest.T
+    h = y-542
+    u = sign*x - (117-.08*h)
+    mask = smooth(166,111,abs(h))*smooth(15,57,sign*x)
+    def g(a, width):
+        return np.exp(-(a/width)**2)
+    back = smooth(20,-51,z)
+    cap = smooth(31,75,z)*g(u,40)
+    tendon = g(abs(u)-39-.065*h,18)
+    # Shorten the hollow behind the knee. The paired hamstring tendons
+    # flank the softer centre above the two heads of the calf.
+    channel = h - 9 + .13*u
+    fill = 12*g(channel,70)+6.5*tendon*g(channel,96)+5*g(h-65,52)
+    crease = 2.6*g(channel,18)*g(u,31)
+    front = 4.6*g(h-1,45) - 1.7*g(h+48,27)
+    move = np.zeros_like(rig.rest)
+    move[:,2] = cap*front - back*(fill-crease)
+    move[:,1] = back*(3*np.tanh(channel/34)*g(channel,94) - 1.3*g(h-82,42))
+    move[:,0] = sign*(5*g(h-10,40) + 4*g(h+93,54) - 2.5*g(h+40,25))*np.tanh(u/42)
+    move[:,2] += back*(5*g(h+75,49) - 4*g(h+149,52))
+    angle = np.radians(111)
+    delta = Rotation.from_rotvec([angle/2,0,0]).apply(move*mask[:,None])
+    m = rig.skin({side+'LowerLeg':[angle,0,0]})
+    return np.linalg.solve(m[:,:,:3],delta[:,:,None])[:,:,0]
+
+
+def knee_press(rig, sign):
+    """Transient compression where the hamstrings meet the upper calf."""
+    x,y,z = rig.rest.T
+    h = y-542
+    # In the bisector frame compress the two facing surfaces axially.
+    # Keep a narrow free fold between them. At full flexion the base
+    # elastic solve already brings them together, so release this field.
+    band = smooth(10,60,sign*x)*smooth(14,-50,z)*smooth(206,153,abs(h))
+    thigh = np.exp(-((h-85)/67)**2)*smooth(10,60,h)
+    calf = np.exp(-((h+79)/56)**2)*smooth(-12,-65,h)
+    motion = np.zeros_like(rig.rest)
+    motion[:,1] = band*(-11*thigh + 2.5*calf)
+    motion[:,2] = -band*(6*np.exp(-((h-15)/79)**2) + 2*thigh)
+    angle = np.radians(90)
+    side = 'left' if sign == 1 else 'right'
+    delta = Rotation.from_rotvec([angle/2,0,0]).apply(motion)
+    m = rig.skin({side+'LowerLeg':[angle,0,0]})
+    return np.linalg.solve(m[:,:,:3],delta[:,:,None])[:,:,0]
+
+
 def arm_relief(rig, sign, flex):
     """Broad, oblique envelopes under the suit; forearm bends towards +Z."""
     x, y, z = rig.rest.T
@@ -324,6 +373,8 @@ def bake(rig, pressure):
     updates['ArmContours'] = contours
     for side, sign in [('left',1),('right',-1)]:
         updates.update(shapes(rig,sign))
+        updates[side+'KneeFlex'] += knee_relief(rig,sign)
+        updates[side+'KneePress'] = knee_press(rig,sign)
         updates[side+'ElbowFlex'] += arm_relief(rig,sign,True)
         # The underside shares a contact zone with the ribs. Do not push
         # that patch inwards when the flexor belly shortens.

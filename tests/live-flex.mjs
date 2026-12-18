@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import vm from 'node:vm'
-import { Bone } from 'three'
-import { poseArm, relaxedArm } from '../model/live/elbow.js'
+import { Bone, Euler, Vector3 } from 'three'
+import { poseHead } from '../model/live/face-motion.mjs'
+import { poseArm, relaxedArm, trackedArm, createArmDriver } from '../model/live/elbow.js'
 import { flexDriver, legDriver } from '../model/live/flex.mjs'
 
 const raw=readFileSync(new URL('../live/S17b-Live-1.0.vrm',import.meta.url))
@@ -159,5 +160,81 @@ test('bending forward without lateral motion preserves measured thigh spread',()
   w[28]={x:-.063,y:.812,z:0}
   const [leg]=context.measureBody({landmarks:[p],worldLandmarks:[w]}).legs
   assert.ok(Math.abs(leg.open)<.002)
+ }
+})
+
+test('a rotating chest carries a wave exactly once, including in a half-body shot',()=>{
+ const context={self:{}}
+ vm.runInNewContext(readFileSync(new URL('../model/live/track.js',import.meta.url),'utf8'),context)
+ const {bone}=fixture()
+ const fit=createArmDriver(bone,(...args)=>poseArm(bone,...args))
+ for(const [pitch,yaw,lean,hips] of [[0,0,0,true],[.24,.62,-.2,true],[0,-.61,.21,false]]){
+  const rot=new Euler(pitch,yaw,lean,'YXZ')
+  const p=Array.from({length:33},()=>({x:.5,y:.5,visibility:1}))
+  const w=p.map(()=>new Vector3())
+  const pose=()=>context.measureBody({landmarks:[p],worldLandmarks:[w]})
+  for(const [side,s,i] of [['left',1,12],['right',-1,11]]){
+   const shoulder=new Vector3(.18*s,.48,0).applyEuler(rot)
+   w[i]=shoulder.negate()
+   w[i+12].x=-.086*s
+   p[i+12].visibility=Number(hips)
+  }
+  const body=pose()
+  for(const [v,t] of [[body.pitch,pitch],[body.yaw,yaw],[body.lean,lean]])assert.ok(Math.abs(v-t)<1e-6)
+  poseHead(bone,{yaw,pitch,roll:lean},body.lean,body.yaw,body.pitch)
+  for(const [side,s,i] of [['left',1,12],['right',-1,11]]){
+   const arm=new Euler(-1.32,-s*.19,-s*.43,'ZYX')
+   const d=new Vector3(s,0,0).applyEuler(arm).applyEuler(rot)
+   const f=new Vector3(s*Math.cos(1.78),0,Math.sin(1.78)).applyEuler(arm).applyEuler(rot)
+   w[i+2]=w[i].clone().addScaledVector(d,-.25)
+   w[i+4]=w[i+2].clone().addScaledVector(f,-.24)
+   const a=trackedArm(pose()[side])
+   fit(side,s,a.swing,a.lift,a.flex,0,a.up,0,0,a.turn)
+   const [shoulder,elbow,wrist]=['UpperArm','LowerArm','Hand'].map(n=>bone(side+n).getWorldPosition(new Vector3()))
+   assert.ok(wrist.sub(elbow).angleTo(f)<.11)
+   assert.ok(elbow.sub(shoulder).angleTo(d)<.02)
+   p[i+4].visibility=.2
+   assert.equal(pose()[side].turn,0)
+   w[i+2]=w[i]
+   assert.equal(pose()[side],null)
+  }
+ }
+})
+
+test('inside hand stays beside the thigh in a lean and returns to neutral',()=>{
+ const {bone}=fixture()
+ const fit=createArmDriver(bone,(...args)=>poseArm(bone,...args))
+ const a=trackedArm({swing:1.365,lift:-.08,flex:.2,turn:0,up:0})
+ for(const [side,s] of [['left',1],['right',-1]]){
+  let last,rest
+  for(let i=0;i<=80;i++){
+   const lean=-s*.49*Math.sin(Math.PI*i/80)
+   poseHead(bone,{pitch:0,yaw:0,roll:lean},lean,0,0)
+   fit(side,s,a.swing,a.lift,a.flex,0,a.up,0,0,a.turn)
+   const tip=bone(side+'MiddleDistal').getWorldPosition(new Vector3())
+   assert.ok(s*tip.x>.235)
+   if(last)assert.ok(tip.distanceTo(last)<.02)
+   else rest=tip
+   last=tip
+  }
+  assert.ok(rest.distanceTo(last)<1e-6)
+ }
+})
+
+test('the knee compression peaks before deep flexion and releases on extension',()=>{
+ const {bone,flex,weight}=fixture()
+ for(const [side,other] of [['left','right'],['right','left']]){
+  let prev=0
+  for(let deg=0;deg<=125;deg++){
+   bone(side+'LowerLeg').rotation.x=deg*Math.PI/180
+   flex()
+   const value=weight(side+'KneePress')
+   assert.ok(Math.abs(value-prev)<.08)
+   if(deg===90)assert.equal(value,1)
+   if(deg<=10||deg>=120)assert.equal(value,0)
+   assert.equal(weight(other+'KneePress'),0)
+   prev=value
+  }
+  bone(side+'LowerLeg').rotation.x=0
  }
 })

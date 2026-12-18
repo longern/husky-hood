@@ -1,7 +1,7 @@
 import * as T from 'three'
 
 import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
-import {relaxedArm} from './elbow.js'
+import {relaxedArm,trackedArm,createArmDriver} from './elbow.js'
 
 export function bindMotion(root, view, readTracking, signal) {
 const {renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview,flex,setLegs}=view
@@ -175,6 +175,7 @@ async function consume(now){
  }catch(e){if(source===worker)fail(e)}
 }
 const drive=createFaceDriver()
+const fitArm=createArmDriver(bone,setArm)
 let elapsed=0,lastDraw=0
 vrm.lookAt.autoUpdate=false
 if(vrm.lookAt.applier)vrm.lookAt.applier.applyYawPitch=()=>{}
@@ -206,24 +207,11 @@ function draw(){
  }
  vrm.humanoid.resetNormalizedPose();vrm.expressionManager.resetValues()
  const head=drive(f,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
- const lean=mix('lean',b?b.lean-(base.sl??0):f?-(f.x-(base.x??.5))*.48:demo?.03*Math.sin(t*Math.PI/3):0,sm)
- const sy=mix('sy',b?b.yaw-(base.sy??0):demo?.32*head.yaw:0,sm)
- const sp=mix('sp',b?b.pitch-(base.sp??0):0,sm)
+ const lean=mix('lean',b?sat(b.lean-(base.sl??0),-.5,.5):f?-(f.x-(base.x??.5))*.48:demo?.03*Math.sin(t*Math.PI/3):0,sm)
+ const sy=mix('sy',b?sat(b.yaw-(base.sy??0),-.8,.8):demo?.32*head.yaw:0,sm)
+ const sp=mix('sp',b?sat(b.pitch-(base.sp??0),-.45,.5):0,sm)
  const follow=mix('follow',(!f&&b) ? .9 : 0,sm)
  poseHead(bone,head,lean,sy,sp,follow)
- const wave=demo&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
- for(const [side,s] of [['left',1],['right',-1]]){
-  // Ignore one or two dropped arm detections before relaxing the hand.
-  const last=arms[side]
-  const a=b&&$('arms').checked&&last&&fresh(last.time,bodyAge())?last.pose:null,go=s===1?wave:0
-  const down=mix('down'+side,a?sat(a.swing,-1.3,1.36):T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
-  const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
-  const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)
-  const up=mix('up'+side,a?a.up:go,sm)
-  const rest=mix('rest'+side,a?0:1-go,sm)
-  setArm(side,s,down,forward,bend,up,up,go*.28*Math.sin(6*t),rest)
-  for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
- }
  // Both ankles must be in view. Half-body tracking and dropouts ease
  // back to neutral instead of extrapolating occluded legs.
  const tracked=$('legs').checked&&b?.legs?.every(Boolean)?b.legs:null
@@ -238,6 +226,21 @@ function draw(){
   return {hip,knee,open,ankle:sat(hip-knee+foot,-.419,.559)}
  })
  setLegs(legs)
+ const wave=demo&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
+ for(const [side,s] of [['left',1],['right',-1]]){
+  // Ignore one or two dropped arm detections before relaxing the hand.
+  const last=arms[side]
+  const a=b&&$('arms').checked&&last&&fresh(last.time,bodyAge())?trackedArm(last.pose):null,go=s===1?wave:0
+  const down=mix('down'+side,a?a.swing:T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
+  const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
+  const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)
+  const up=mix('up'+side,a?a.up:go,sm)
+  const rest=mix('rest'+side,a?0:1-go,sm)
+  const turn=mix('turn'+side,a?.turn??0,sm)
+  const plane=mix('plane'+side,go,sm)
+  for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
+  fitArm(side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t),rest,turn)
+ }
  flex()
  for(const [name,value] of Object.entries(head.expressions))expr(name,value)
  if(cam){$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}

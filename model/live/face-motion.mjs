@@ -124,11 +124,12 @@ export function createFaceDriver() {
 // rotation on top of the tracked head. Limit only near the end of travel.
 const torso=new Quaternion(), relative=new Quaternion(), neutral=new Quaternion(), euler=new Euler()
 export function poseHead(bone, face, lean, sy, sp, follow=0) {
- torso.identity()
+ // Split one rotation along the spine. Three independently scaled
+ // Euler rotations change the aiming direction in a combined turn.
+ torso.setFromEuler(euler.set(sp,sy,lean,'YXZ'))
  for(const [n,w] of [['spine',.32],['chest',.38],['upperChest',.3]]){
   const joint=bone(n)
-  joint.rotation.set(sp*w,sy*w,lean*w,'YXZ')
-  torso.multiply(joint.quaternion)
+  joint.quaternion.slerpQuaternions(neutral,torso,w)
  }
  relative.setFromEuler(euler.set(face.pitch,face.yaw,face.roll,'YXZ'))
  relative.premultiply(torso.invert()).slerp(neutral,follow)
