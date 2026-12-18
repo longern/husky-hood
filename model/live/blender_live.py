@@ -5,6 +5,8 @@ import sys
 import os
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import rig_fit
+import torso
+import trunk
 p=Path.cwd()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=str(p/'S17b-Live.glb'),bone_heuristic='TEMPERANCE',import_pack_images=True)
@@ -51,6 +53,8 @@ arm=suit.modifiers.new('Live • 69 bones','ARMATURE')
 arm.object=rig
 # Match linear blend skinning in the VRM viewer.
 arm.use_deform_preserve_volume=False
+torso.finish(suit)
+trunk.finish(suit)
 if os.environ.get("S16_FIT"):
     import fit_layer
     fit_layer.apply(os.environ["S16_FIT"])

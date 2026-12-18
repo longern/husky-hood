@@ -112,7 +112,7 @@ def corrections(path):
     return changes
 
 
-def patch(raw, changes):
+def patch(raw, changes, edit_rig=None):
     # Preserve skin weights, expression deltas, animation bindings and UVs.
     size = struct.unpack_from('<I', raw, 12)[0]
     doc = json.loads(raw[20:20+size])
@@ -143,6 +143,11 @@ def patch(raw, changes):
         if 'TANGENT' in ids:
             t = attr(ids['TANGENT'], 4)[:, :3]
             t[mask] = unit((t-n*(t*n).sum(1,keepdims=True))[mask])
+    if edit_rig is not None:
+        # Keep the original buffer size fixed while NumPy views exist.
+        extra = edit_rig(doc,attr,axes)
+        if extra:
+            buf = buf + extra
     js = json.dumps(doc, ensure_ascii=False, separators=(',',':'), allow_nan=False).encode()
     js += b' ' * (-len(js)%4)
     return (struct.pack('<4sIII4s',b'glTF',2,28+len(js)+len(buf),len(js),b'JSON') +

@@ -2,7 +2,8 @@ import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {VRMLoaderPlugin,VRMUtils} from './vendor/three-vrm.module.min.js'
-import {poseArm} from './elbow.js'
+import {poseArm,relaxedArm,axillaWeight} from './elbow.js'
+import {createStudio,fitStudioMaterials} from './studio.mjs'
 import {bindMotion} from './motion.js'
 
 // The standalone player and the homepage both mount this scene.
@@ -10,26 +11,13 @@ export async function mountLive(root, avatar, readTracking, signal) {
 const renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:false})
 renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(innerWidth*innerHeight))))
 root.prepend(renderer.domElement)
-renderer.toneMapping=T.NeutralToneMapping;renderer.toneMappingExposure=1.03
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(14,innerWidth/innerHeight,.01,100)
 const controls=new OrbitControls(camera,renderer.domElement);controls.enablePan=true
-const light=(x,y,z,c,i)=>{let a=new T.DirectionalLight(c,i);a.position.set(x,y,z);scene.add(a)}
-light(3,5,4,0xfff5ec,1.18);light(-4,2,3,0xf4f4ff,.62);light(-3,4,-3,0xf4f5ff,1.85)
-scene.add(new T.HemisphereLight(0xfffaff,0xe9e3de,.67))
-const studio=new T.Scene()
-for(const [x,y,z,w,h,i] of [[-1.9,1.45,2.45,1.8,2.65,6.5],[1.95,1.9,2.35,1.5,2.5,5.3],[.24,.77,3.24,1.35,.92,2.85],[0,3,-.5,3,1,2.2],[1,1,-2,.6,2,5],[-1,1,-2,.3,2,4]]){
- const panel=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(i,i,i)}))
- panel.position.set(x,y,z);panel.lookAt(0,0,0);studio.add(panel)
-}
-const pm=new T.PMREMGenerator(renderer)
-const environment=pm.fromScene(studio,.04)
-scene.environment=environment.texture;scene.environmentIntensity=.56
-pm.dispose()
-VRMUtils.deepDispose(studio)
+const disposeStudio=createStudio(renderer,scene)
 signal.addEventListener('abort',()=>{
  controls.dispose()
  VRMUtils.deepDispose(scene)
- environment.dispose()
+ disposeStudio()
  renderer.dispose()
  renderer.forceContextLoss()
  renderer.domElement.remove()
@@ -41,15 +29,29 @@ const obj=await loader.parseAsync(avatar,'')
 if(signal.aborted){VRMUtils.deepDispose(obj.scene);return}
 const vrm=obj.userData.vrm
 VRMUtils.rotateVRM0(vrm)
+fitStudioMaterials(vrm.scene,vrm.meta.metaVersion==='0')
 scene.add(vrm.scene)
 const bone=name=>vrm.humanoid.getNormalizedBoneNode(name)
 const expr=(name,val)=>vrm.expressionManager.setValue(name,val)
+const suit=vrm.scene.getObjectByName('Suit')
+function setArm(side,sign,down,forward,...args){
+ poseArm(bone,side,sign,down,forward,...args)
+ const index=suit?.morphTargetDictionary?.[side+'Axilla']
+ if(index!==undefined)suit.morphTargetInfluences[index]=axillaWeight(down,forward)
+}
 function pose(mode='stand',t=0){
  vrm.humanoid.resetNormalizedPose();vrm.expressionManager.resetValues()
+ if(mode==='T' && suit?.morphTargetInfluences){
+  for(const key of ['leftAxilla','rightAxilla']){
+   const index=suit.morphTargetDictionary[key]
+   if(index!==undefined)suit.morphTargetInfluences[index]=0
+  }
+ }
  if(mode!=='T'){
   for (const [l,s] of [['left',1],['right',-1]]){
    let lift=mode==='wave'&&s===1
-   poseArm(bone,l,s,lift?.632:1.242,lift?.33:.025,lift?1.91:.141,lift?1:0,lift?1:0,lift?.3*Math.sin(t*6):0)
+   setArm(l,s,lift?.632:relaxedArm.swing,lift?.33:relaxedArm.lift,
+           lift?1.91:relaxedArm.flex,lift?1:0,lift?1:0,lift?.3*Math.sin(t*6):0,lift?0:1)
    for(let fn of ['Index','Middle','Ring','Little']){
     for(let seg of ['Proximal','Intermediate','Distal'])bone(l+fn+seg).rotation.z=-s*(lift?.05:.19)
    }
@@ -72,7 +74,7 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0){
  camera.position.set(d*Math.sin(y)*Math.cos(pitch),cy+d*Math.sin(pitch),cz+d*Math.cos(y)*Math.cos(pitch));controls.update()
  renderer.render(scene,camera)
 }
-const view={renderer,scene,camera,controls,ground,vrm,bone,expr,setview}
+const view={renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview}
 bindMotion(root, view, readTracking, signal)
 root.querySelector('#loading').hidden=true
 return view

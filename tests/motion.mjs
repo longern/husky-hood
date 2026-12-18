@@ -14,7 +14,21 @@ test('motion loads in stages and releases the camera on return', {timeout: 18000
     const errors = []
     page.on('request', r => requests.push(new URL(r.url()).pathname))
     page.on('pageerror', e => errors.push(e.message))
+    page.on('console', message => {
+      if (message.type() === 'error' && /THREE.WebGLProgram|Shader Error|VALIDATE_STATUS|GL_INVALID/.test(message.text())) {
+        errors.push(message.text())
+      }
+    })
     await page.addInitScript(() => {
+      // A Three.js upgrade can silently change the shader chunk we patch.
+      const gl = WebGL2RenderingContext.prototype
+      const shaderSource = gl.shaderSource
+      gl.shaderSource = function(shader, source) {
+        if (source.includes('rectAreaLight.color *= getShadow') && source.includes('vPolish')) {
+          window.suitShaderSeen = true
+        }
+        return shaderSource.call(this, shader, source)
+      }
       window.cameraRequests = 0
       navigator.mediaDevices.getUserMedia = async options => {
         window.cameraRequests++
@@ -32,6 +46,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 18000
     await page.click('#liveOpen')
     await page.click('#liveRetry')
     await page.waitForSelector('#cam:enabled')
+    await page.waitForFunction(() => window.suitShaderSeen)
     assert.equal(page.url(), url.href)
     assert.equal(await page.evaluate(() => window.cameraRequests), 0)
     // The failed module request can cancel a parallel VRM request before the retry.

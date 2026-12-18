@@ -1,10 +1,10 @@
 import * as T from 'three'
 
 import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
-import {poseArm} from './elbow.js'
+import {relaxedArm} from './elbow.js'
 
 export function bindMotion(root, view, readTracking, signal) {
-const {renderer,scene,camera,controls,ground,vrm,bone,expr,setview}=view
+const {renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview}=view
 const $=id=>root.querySelector('#'+id)
 let shot=0,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
 let arms={}
@@ -216,12 +216,12 @@ function draw(){
   // Ignore one or two dropped arm detections before relaxing the hand.
   const last=arms[side]
   const a=b&&$('arms').checked&&last&&fresh(last.time,bodyAge())?last.pose:null,go=s===1?wave:0
-  const down=mix('down'+side,a?sat(a.swing,-1.3,1.36):1.242-go*.61,sm)
-  const forward=mix('fwd'+side,a?a.lift:.04+go*.25,sm)
-  const bend=mix('bend'+side,a?a.flex:.141+go*1.769,sm)
+  const down=mix('down'+side,a?sat(a.swing,-1.3,1.36):T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
+  const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
+  const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)
   const up=mix('up'+side,a?a.up:go,sm)
-  const plane=mix('plane'+side,a?a.up:.55+.45*go,sm)
-  poseArm(bone,side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t))
+  const rest=mix('rest'+side,a?0:1-go,sm)
+  setArm(side,s,down,forward,bend,up,up,go*.28*Math.sin(6*t),rest)
   for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
  }
  for(const [name,value] of Object.entries(head.expressions))expr(name,value)

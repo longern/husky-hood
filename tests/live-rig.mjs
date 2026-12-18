@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
-import {poseArm} from '../model/live/elbow.js'
+import {poseArm,relaxedArm,axillaWeight} from '../model/live/elbow.js'
 
 function load(file){
  const raw=readFileSync(new URL('../live/'+file,import.meta.url))
@@ -11,9 +11,23 @@ function load(file){
  const bytes=raw.subarray(end+8)
  const read=index=>{
   const a=doc.accessors[index],view=doc.bufferViews[a.bufferView]
+  if(a.sparse){
+   const {indices,values,count}=a.sparse
+   assert.equal(a.type,'VEC3')
+   assert.equal(a.componentType,5126)
+   const offset=x=>bytes.byteOffset+doc.bufferViews[x.bufferView].byteOffset+(x.byteOffset||0)
+   const ids=indices.componentType===5123?new Uint16Array(bytes.buffer,offset(indices),count)
+                                      :new Uint32Array(bytes.buffer,offset(indices),count)
+   const delta=new Float32Array(bytes.buffer,offset(values),count*3)
+   const data=new Float32Array(a.count*3)
+   for(let i=0;i<count;i++)data.set(delta.subarray(3*i,3*i+3),ids[i]*3)
+   return data
+  }
   const offset=view.byteOffset+(a.byteOffset||0)
   const data=bytes.slice(offset,offset+view.byteLength)
   if(a.componentType===5121)return data
+  if(a.componentType===5123)return new Uint16Array(data.buffer,data.byteOffset,a.count)
+  if(a.componentType===5125)return new Uint32Array(data.buffer,data.byteOffset,a.count)
   assert.equal(a.componentType,5126)
   return new Float32Array(data.buffer,data.byteOffset,data.byteLength/4)
  }
@@ -59,6 +73,160 @@ test('S17b exports share pivots and use ten driven supports in VRM 1.0',()=>{
    assert.equal(current.parent.get(node),current.parent.get(target))
    assert.deepEqual(node.translation,target.translation)
    assert.ok(rotation.weight>0 && rotation.weight<1 && current.influence[i]>0)
+  }
+ }
+})
+
+test('both live exports retain a welded boot rim and the fitted shoulder pivots',()=>{
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const {doc,read,joints,world}=load(file)
+  const point=name=>read(doc.meshes.find(m=>m.name===name).primitives[0].attributes.POSITION)
+  const suit=point('Suit'),sole=point('Outsole')
+  const rim=new Set()
+  for(let i=0;i<suit.length;i+=3){
+   if(suit[i+1]<.025)rim.add(suit.subarray(i,i+3).join(','))
+  }
+  const shared=[new Set(),new Set()]
+  for(let i=0;i<sole.length;i+=3){
+   const xyz=sole.subarray(i,i+3).join(',')
+   if(rim.has(xyz))shared[Number(sole[i]>0)].add(xyz)
+  }
+  assert.deepEqual(shared.map(a=>a.size),[200,200],file)
+  const pivot=side=>world(joints.find(n=>n.name===side+'UpperArm'))
+  assert.ok(Math.abs(pivot('left').distanceTo(pivot('right'))-.374)<.0001)
+  for(const side of ['left','right']){
+   const clavicle=world(joints.find(n=>n.name===side+'Shoulder'))
+   assert.ok(Math.abs(clavicle.y-1.41605)<.0001,side+' clavicle height')
+   assert.ok(Math.abs(pivot(side).y-1.394)<.0001,side+' humerus height')
+  }
+ }
+})
+
+test('the fitted front of the suit has no folded triangles in either export',()=>{
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const {doc,read}=load(file)
+  const part=doc.meshes.find(m=>m.name==='Suit').primitives[0]
+  const p=read(part.attributes.POSITION),idx=read(part.indices)
+  const forward=doc.extensions.VRM?-1:1
+  const inside=i=>Math.abs(p[i])<.119 && p[i+1]>1.04 && p[i+1]<1.40 && forward*p[i+2]>.08
+  let checked=0
+  for(let t=0;t<idx.length;t+=3){
+   const i=3*idx[t],j=3*idx[t+1],k=3*idx[t+2]
+   if(!inside(i)||!inside(j)||!inside(k))continue
+   // The chest and abdominal panel must stay single-valued when seen from the front.
+   const area=(p[j]-p[i])*(p[k+1]-p[i+1])-(p[k]-p[i])*(p[j+1]-p[i+1])
+   assert.ok(forward*area>0,file+' front face '+t/3)
+   checked++
+  }
+  assert.ok(checked>1000,file+' missing front panel')
+ }
+})
+
+function skinArm(rig,side,...angles){
+ const sign=side==='left'?1:-1
+ const {doc,read,joints,parent,world}=rig
+ const suit=doc.meshes.find(m=>m.name==='Suit')
+ const part=suit.primitives[0]
+ const target=part.targets[suit.extras.targetNames.indexOf(side+'Axilla')]
+ const delta=read(target.POSITION),weight=axillaWeight(angles[0],angles[1])
+ const p=read(part.attributes.POSITION),idx=read(part.attributes.JOINTS_0)
+ const w=read(part.attributes.WEIGHTS_0),faces=read(part.indices)
+ const basis=doc.extensions.VRM?new T.Vector3(-1,1,-1):new T.Vector3(1,1,1)
+ const bones={},get=name=>bones[name]??=new T.Object3D()
+ poseArm(get,side,sign,...angles)
+ // Apply the same local rotation constraints as the VRM 1.0 viewer.
+ function posed(n){
+  if(!n)return new T.Matrix4()
+  const q=get(n.name).quaternion.clone()
+  const c=n.extensions?.VRMC_node_constraint.constraint.rotation
+  if(c)q.slerp(get(doc.nodes[c.source].name).quaternion,c.weight)
+  const t=new T.Vector3(...n.translation).multiply(basis)
+  return posed(parent.get(n)).multiply(new T.Matrix4().makeRotationFromQuaternion(q).setPosition(t))
+ }
+ const skin=joints.map(n=>posed(n).multiply(new T.Matrix4().makeTranslation(world(n).multiply(basis).negate())))
+ const points=[],bind=[]
+ for(let i=0;i<p.length/3;i++){
+  const rest=new T.Vector3().fromArray(p,i*3).multiply(basis)
+  if(rest.x*sign<.07 || rest.x*sign>.41 || rest.y<1.1)continue
+  bind[i]=rest.clone()
+  rest.addScaledVector(new T.Vector3().fromArray(delta,i*3).multiply(basis),weight)
+  const v=new T.Vector3()
+  for(let k=i*4;k<i*4+4;k++)v.addScaledVector(rest.clone().applyMatrix4(skin[idx[k]]),w[k])
+  points[i]=v.multiplyScalar(1000)
+ }
+ return {points,bind,faces}
+}
+
+// Each test patch is chosen in bind space, before the arm turns towards the chest.
+function patchTriangles({points,bind,faces},select){
+ const patch=[]
+ for(let i=0;i<faces.length;i+=3){
+  const a=faces[i],b=faces[i+1],c=faces[i+2]
+  if(!bind[a] || !bind[b] || !bind[c])continue
+  if(!select(bind[a]) || !select(bind[b]) || !select(bind[c]))continue
+  const triangle=[points[a],points[b],points[c]]
+  patch.push({triangle,box:new T.Box3().setFromPoints(triangle)})
+ }
+ assert.ok(patch.length>10)
+ return patch
+}
+
+function crosses(edges,face){
+ const ray=new T.Ray(),hit=new T.Vector3()
+ for(let i=0;i<3;i++){
+  const a=edges[i],b=edges[(i+1)%3]
+  ray.origin.copy(a)
+  ray.direction.subVectors(b,a).normalize()
+  if(ray.intersectTriangle(...face,false,hit) && a.distanceToSquared(hit)<=a.distanceToSquared(b))return true
+ }
+ return false
+}
+
+test('the inner upper arm clears the ribs during forward reach and internal rotation',()=>{
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const rig=load(file)
+  for(const side of ['left','right'])for(const [down,lift,roll] of [
+    [relaxedArm.swing,relaxedArm.lift,0],[1.31,-.03,0],[1.32,.05,.1],
+    [1.36,.42,1],[1.36,.47,1],[1.36,.52,1]
+  ]){
+   const pose=skinArm(rig,side,down,lift,T.MathUtils.degToRad(79),roll,1,0)
+   const ribs=patchTriangles(pose,p=>Math.abs(p.x)<.217 && p.y>1.25 && p.y<1.35 && Math.abs(p.z)<.07)
+   const arm=patchTriangles(pose,p=>Math.abs(p.x)>.238 && p.y<1.425 && p.z<0)
+   for(const a of arm)for(const b of ribs){
+    if(!a.box.intersectsBox(b.box))continue
+    assert.ok(!crosses(a.triangle,b.triangle) && !crosses(b.triangle,a.triangle),[file,side,lift].join(' '))
+   }
+  }
+ }
+})
+
+test('the sleeve meets the chest in projection, then opens gradually below the armpit',()=>{
+ assert.equal(axillaWeight(.8,0),0)
+ assert.ok(axillaWeight(relaxedArm.swing,relaxedArm.lift)>.99)
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const rig=load(file)
+  for(const [side,sign] of [['left',1],['right',-1]]){
+   const {bind,points,faces}=skinArm(rig,side,relaxedArm.swing,relaxedArm.lift,relaxedArm.flex,0,0,0,1)
+   // Separate the sleeve and ribs in bind space. Their front projections
+   // may overlap even though the true surfaces must remain separate.
+   function gap(y){
+    let flank=-Infinity,sleeve=Infinity
+    for(let i=0;i<faces.length;i+=3){
+     for(let k=0;k<3;k++){
+      const j=faces[i+k],l=faces[i+(k+1)%3]
+      const a=points[j],b=points[l]
+      if(!a || !b || a.y>y || b.y<=y)continue
+      const t=(y-a.y)/(b.y-a.y)
+      const x=sign*T.MathUtils.lerp(a.x,b.x,t)
+      if(sign*T.MathUtils.lerp(bind[j].x,bind[l].x,t)<.22)flank=Math.max(flank,x)
+      else sleeve=Math.min(sleeve,x)
+     }
+    }
+    return sleeve-flank
+   }
+   const upper=gap(1278),lower=gap(1255),opening=gap(1230),mid=gap(1210)
+   assert.ok(upper>=-6 && upper<1 && lower>=-5 && lower<1,file)
+   assert.ok(opening>2 && opening<12 && mid>opening && mid<28,file)
   }
  }
 })
