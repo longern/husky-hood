@@ -5,6 +5,7 @@ import sys
 import os
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import rig_fit
+import jaw_blender
 import torso
 import trunk
 p=Path.cwd()
@@ -58,6 +59,7 @@ trunk.finish(suit)
 if os.environ.get("S16_FIT"):
     import fit_layer
     fit_layer.apply(os.environ["S16_FIT"])
+jaw_blender.setup(rig,ob)
 suit['edit']='Edit / Sculpt the cage. FIT groups select local regions. Rig weights are separate.'
 for mat in bpy.data.materials:
     if not mat.use_nodes:continue

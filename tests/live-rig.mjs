@@ -393,15 +393,16 @@ test('both VRMs open along the S17b fold right up to the painted corners',()=>{
   function lipData(name){
    const mesh=doc.meshes.find(m=>m.name===name),part=mesh.primitives[0]
    const position=read(part.attributes.POSITION)
-   const open=read(part.targets[mesh.extras.targetNames.indexOf('open')].POSITION)
-   return {position,open}
+   const samples=['jaw25','jaw50','jaw75','open'].map(key=>
+    read(part.targets[mesh.extras.targetNames.indexOf(key)].POSITION))
+   return {position,samples,open:samples.at(-1)}
   }
   const hood=lipData('Hood'),mouth=lipData('Mouth')
   // The liner runs from the upper edge to the lower edge in 18 rows.
   // Both edges must stay welded to the moving shell, even across UV seams.
   const row=mouth.position.length/18
   assert.ok(Number.isInteger(row/3))
-  const point=(data,i)=>[...data.position.subarray(i,i+3),...data.open.subarray(i,i+3)].join(',')
+  const point=(data,i)=>[data.position,...data.samples].map(a=>a.subarray(i,i+3).join(',')).join(',')
   const shell=new Set()
   for(let i=0;i<hood.position.length;i+=3){
    if(hood.position[i+1]<1.61 && depth(hood.position[i+2])>.103)shell.add(point(hood,i))
@@ -414,7 +415,12 @@ test('both VRMs open along the S17b fold right up to the painted corners',()=>{
    assert.ok(shell.has(point(mouth,i)) && shell.has(point(mouth,j)),file)
    const [x,y,z]=mouth.position.subarray(i,i+3)
    const gap=mouth.open[i+1]-mouth.open[j+1]
-   assert.ok(gap>=-1e-6)
+   let previous=0
+   for(const pose of mouth.samples){
+    const current=pose[i+1]-pose[j+1]
+    assert.ok(current>=previous-1e-6,'lip contact must release monotonically')
+    previous=current
+   }
    if(Math.abs(x)<.002 && depth(z)>.186 && Math.abs(y-1.5825)<.001 && gap>.03)apex=true
    // The former taper stopped moving about 12 mm ahead of the corner.
    if(depth(z)>.126 && depth(z)<.134 && gap>.0007)opening.add(Math.sign(x))
@@ -448,5 +454,48 @@ test('the nape sweeps forward above the shoulders in both rest poses',()=>{
   }
   const sweep=back(1.53)-back(1.4)
   assert.ok(sweep>.021 && sweep<.038, file+' nape sweep '+sweep)
+ }
+})
+
+test('both VRMs rotate the entire lower dental arch around the fitted hinge',()=>{
+ const steps=['jaw25','jaw50','jaw75','open']
+ for(const file of ['S17b-Live-1.0.vrm','S17b-Live.vrm']){
+  const {doc,read}=load(file)
+  const sign=doc.extensions.VRM ? -1 : 1
+  const hingeY=1.59063,hingeZ=.127584
+  for(const name of ['Lower teeth','Lower gums']){
+   const mesh=doc.meshes.find(m=>m.name===name),p=mesh.primitives[0]
+   for(const [index,key] of steps.entries()){
+    const target=p.targets[mesh.extras.targetNames.indexOf(key)]
+    const a=(index+1)*20.25*Math.PI/720
+    for(const channel of ['POSITION','NORMAL']){
+     const rest=read(p.attributes[channel]),move=read(target[channel])
+     let error=0
+     for(let i=0;i<rest.length;i+=3){
+      const y=rest[i+1]-(channel==='POSITION'?hingeY:0)
+      const z=rest[i+2]*sign-(channel==='POSITION'?hingeZ:0)
+      const dy=y*(Math.cos(a)-1)-z*Math.sin(a)
+      const dz=y*Math.sin(a)+z*(Math.cos(a)-1)
+      error=Math.max(error,Math.hypot(move[i],move[i+1]-dy,move[i+2]*sign-dz))
+     }
+     assert.ok(error<1e-6,[file,name,key,channel,error].join(' '))
+    }
+   }
+  }
+  const legacy=doc.extensions.VRM
+  for(const [preset,aperture] of Object.entries({aa:1,ih:.26,ee:.53,ou:.46,oh:.86})){
+   const binds=legacy
+    ? legacy.blendShapeMaster.blendShapeGroups.find(g=>g.name===(preset==='ou'?'u':preset[0])).binds
+    : doc.extensions.VRMC_vrm.expressions.preset[preset].morphTargetBinds
+   for(const name of ['Hood','Mouth','Lower teeth','Lower gums','Tongue']){
+    const mesh=doc.meshes.findIndex(m=>m.name===name)
+    const actual=new Map(binds.filter(b=>(b.mesh??doc.nodes[b.node].mesh)===mesh)
+     .map(b=>[doc.meshes[mesh].extras.targetNames[b.index],b.weight/(legacy?100:1)]))
+    for(const [i,key] of steps.entries()){
+     const wanted=Math.max(0,1-Math.abs(4*aperture-i-1))
+     assert.ok(Math.abs((actual.get(key)??0)-wanted)<1e-6,[file,preset,name,key].join(' '))
+    }
+   }
+  }
  }
 })

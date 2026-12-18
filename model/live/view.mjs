@@ -5,6 +5,7 @@ import {VRMLoaderPlugin,VRMUtils} from './vendor/three-vrm.module.min.js'
 import {poseArm,relaxedArm,axillaWeight} from './elbow.js'
 import {createStudio,fitStudioMaterials} from './studio.mjs'
 import {flexDriver,legDriver} from './flex.mjs'
+import {jawDriver} from './face-motion.mjs'
 import {bindMotion} from './motion.js'
 
 // The standalone player and the homepage both mount this scene.
@@ -45,6 +46,7 @@ const vrm=obj.userData.vrm
 VRMUtils.rotateVRM0(vrm)
 fitStudioMaterials(vrm.scene,vrm.meta.metaVersion==='0')
 scene.add(vrm.scene)
+const sampleJaw=jawDriver(vrm.scene)
 const bone=name=>vrm.humanoid.getNormalizedBoneNode(name)
 const expr=(name,val)=>vrm.expressionManager.setValue(name,val)
 const suit=vrm.scene.getObjectByName('Suit')
@@ -81,6 +83,7 @@ function pose(mode='stand',t=0){
  }
  flex()
  vrm.update(0)
+ sampleJaw()
 }
 function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0){
  pose(mode)
@@ -90,7 +93,7 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0){
  camera.position.set(d*Math.sin(y)*Math.cos(pitch),cy+d*Math.sin(pitch),cz+d*Math.cos(y)*Math.cos(pitch));controls.update()
  renderer.render(scene,camera)
 }
-const view={renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview,flex,setLegs}
+const view={renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview,flex,setLegs,sampleJaw}
 bindMotion(root, view, readTracking, signal)
 root.querySelector('#loading').hidden=true
 return view

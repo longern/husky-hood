@@ -1,0 +1,108 @@
+"""blender -b live/S17b-Live.blend --python-exit-code 1 -P tests/live-jaw.py"""
+import json
+from pathlib import Path
+import struct
+
+import bpy
+from mathutils.bvhtree import BVHTree
+import numpy as np
+
+LIVE = Path(__file__).resolve().parents[1] / 'live'
+KEYS = ['jaw25', 'jaw50', 'jaw75', 'open']
+INSERTS = ['Lower teeth', 'Upper teeth', 'Lower gums', 'Upper gums', 'Tongue']
+
+
+def load(path):
+    raw = path.read_bytes()
+    end = 20 + struct.unpack_from('<I', raw, 12)[0]
+    doc = json.loads(raw[20:end])
+    axes = np.array([-1, 1, -1]) if 'VRM' in doc['extensions'] else np.ones(3)
+
+    def block(info, kind, size):
+        offset = end+8 + doc['bufferViews'][info['bufferView']]['byteOffset']
+        dtype = {5123: '<u2', 5125: '<u4', 5126: '<f4'}[kind]
+        return np.frombuffer(raw, dtype, size, offset+info.get('byteOffset', 0))
+
+    def read(index):
+        a = doc['accessors'][index]
+        if a['type'] == 'SCALAR':
+            return block(a, a['componentType'], a['count']).reshape(-1, 3)
+        if 'sparse' in a:
+            s = a['sparse']
+            ids = block(s['indices'], s['indices']['componentType'], s['count'])
+            values = np.zeros((a['count'], 3))
+            values[ids] = block(s['values'], 5126, 3*s['count']).reshape(-1, 3)
+        else:
+            values = block(a, 5126, 3*a['count']).reshape(-1, 3)
+        return values*axes
+
+    model = {}
+    for mesh in doc['meshes']:
+        name = mesh['name']
+        if name not in ['Hood', 'Mouth', *INSERTS]:
+            continue
+        p = mesh['primitives'][0]
+        vertices = read(p['attributes']['POSITION'])*1000
+        faces = read(p['indices'])
+        if name == 'Hood':
+            # Test the external wall, not the backing inside the mask.
+            normals = read(p['attributes']['NORMAL'])
+            outside = ((vertices-[0,1580,141])*normals).sum(1) > 0
+            _, y, z = vertices.T
+            faces = faces[((y<1620) & (y>1540) & (z>115))[faces].all(1)]
+            faces = faces[outside[faces].sum(1)>=2]
+        if name == 'Mouth':
+            # The two rim rows deliberately coincide with the shell.
+            row = len(vertices)//18
+            faces = faces[(faces.min(1)>=row) & (faces.max(1)<len(vertices)-row)]
+        names = mesh.get('extras', {}).get('targetNames', [])
+        shapes = {k:read(t['POSITION'])*1000 for k,t in zip(names, p.get('targets', []))}
+        model[name] = vertices, faces, shapes
+    return model
+
+
+def evaluate(model, t, **expression):
+    expression.update({k:max(0,1-abs(4*t-i)) for i,k in enumerate(KEYS, 1)})
+    return {name:v+sum(w*keys[k] for k,w in expression.items() if k in keys and w)
+            for name,(v,_,keys) in model.items()}
+
+
+def clearance(model, t, **expression):
+    points = evaluate(model, t, **expression)
+    trees = {k:BVHTree.FromPolygons(v, model[k][1], all_triangles=True) for k,v in points.items()}
+    # The underside of the tongue is seated in the oral floor.
+    pairs = [('Hood', part) for part in ['Mouth', *INSERTS]]
+    pairs += [('Tongue', part) for part in INSERTS if part != 'Tongue']
+    pairs.append(('Upper teeth', 'Lower teeth'))
+    for a,b in pairs:
+        assert not trees[a].overlap(trees[b]), (a, b, t, expression)
+
+
+def blender_samples(model):
+    rig = next(obj for obj in bpy.context.scene.objects if obj.type=='ARMATURE')
+    assert rig.data.bones['Jaw'].parent.name == 'head'
+    for t in [0, .25, .5, .75, 1, 0]:
+        rig['jawOpen'] = t
+        rig.update_tag()
+        bpy.context.view_layer.update()
+        deps = bpy.context.evaluated_depsgraph_get()
+        for name, expected in evaluate(model,t).items():
+            obj = bpy.data.objects[name].evaluated_get(deps)
+            xyz = np.empty((len(obj.data.vertices), 3), dtype='f')
+            obj.data.vertices.foreach_get('co', xyz.ravel())
+            actual = xyz[:,[0,2,1]]*[1000,1000,-1000]
+            error = np.linalg.norm(actual-expected, axis=1).max()
+            assert error < .001, (name, t, error)
+
+
+for path in [LIVE/'S17b-Live-1.0.vrm', LIVE/'S17b-Live.vrm']:
+    avatar = load(path)
+    for opening in np.linspace(0,1,17):
+        clearance(avatar, opening)
+    for opening, expression in [(0,dict(round=1)), (.26,dict(wide=1)), (.46,dict(round=1)),
+                                (.53,dict(wide=.85)), (.86,dict(round=.78)),
+                                (.65,dict(joy=.85,wide=.7)), (1,dict(joy=.85,wide=.204))]:
+        clearance(avatar, opening, **expression)
+    print(path.name, 'clearance checks passed')
+blender_samples(avatar)
+print('Blender matches the five baked jaw poses and closes again')

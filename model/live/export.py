@@ -1,5 +1,6 @@
 from avatar import *
 import grain
+import jaw
 import posture
 matmap=makeall()
 def build(ver):
@@ -22,6 +23,21 @@ def build(ver):
   if bounds:
    d.update(min=ar.min(0).tolist(),max=ar.max(0).tolist())
   D['accessors'].append(d)
+  return len(D['accessors'])-1
+ def morph(delta,position=False):
+  # Sparse float deltas keep local jaw controls and the high resolution
+  # hood inexpensive. Blender's temporary import GLB uses dense arrays.
+  ar=np.ascontiguousarray(delta*rotate,dtype='<f4')
+  assert np.isfinite(ar).all()
+  ids=np.flatnonzero(np.any(ar!=0,axis=1))
+  if ver==2 or not len(ids) or len(ids)*14>=len(ar)*12:
+   return acc(ar,bounds=position)
+  assert len(ar)<65536
+  sp=dict(count=len(ids), indices=dict(bufferView=push(ids.astype('<u2').tobytes()),componentType=5123),
+          values=dict(bufferView=push(ar[ids].tobytes())))
+  item=dict(componentType=5126,type='VEC3',count=len(ar),sparse=sp)
+  if position:item.update(min=ar.min(0).tolist(),max=ar.max(0).tolist())
+  D['accessors'].append(item)
   return len(D['accessors'])-1
  ib=[];humanoid={}
  rest=dict(zip(names,align_landmarks(np.array([p for _,p in bones.values()]))))
@@ -58,6 +74,10 @@ def build(ver):
  targets={};anno=[];anno1=[]
  for mi,(name,v,f,n,mat,uv,j,w,keys) in enumerate(parts):
   node=len(D['nodes']);D['nodes'].append({'name':name,'mesh':mi,'skin':0});D['scenes'][0]['nodes'].append(node)
+  if ver==2 and name=='Lower teeth':
+   pivot=fit_hood(jaw.HINGE+[0,H,0])
+   pivot[2]+=posture.forward(pivot[1])
+   D['nodes'][node]['extras']={'jawHinge':(pivot*.001).tolist()}
   ann='thirdPersonOnly' if name in ['Eyes','Eyelids','Hood','Mouth','ZipTop'] or mat in ('Enamel','Oral') else 'both'
   anno1.append({'node':node,'type':ann})
   anno.append({'mesh':mi,'firstPersonFlag':ann[0].upper()+ann[1:]})
@@ -81,14 +101,17 @@ def build(ver):
   if keys:
    mesh.update(weights=[0.]*len(keys),extras={'targetNames':list(keys)})
    tri['targets']=[]
+   turns=jaw.normal_motion(name,v,f,n,keys) if 'open' in keys and ver!=2 else {}
    for ii,(key,delta) in enumerate(keys.items()):
     targets.setdefault(key,[]).append((mi,node,ii))
-    tri['targets'].append({'POSITION':acc(delta*rotate*.001,bounds=True)})
+    change={'POSITION':morph(delta*.001,True) if 'open' in keys else acc(delta*rotate*.001,bounds=True)}
+    if key in turns:change['NORMAL']=morph(turns[key])
+    tri['targets'].append(change)
   D['meshes'].append(mesh)
  expressions={
   'lookLeft':{'lookLeft':1},'lookRight':{'lookRight':1},'lookUp':{'lookUp':1},'lookDown':{'lookDown':1},
-  'aa':{'open':1},'ih':{'open':.26,'wide':1},'ou':{'open':.46,'round':1},
-  'ee':{'open':.53,'wide':.85},'oh':{'open':.86,'round':.78},
+  'aa':jaw.weights(1),'ih':{**jaw.weights(.26),'wide':1},'ou':{**jaw.weights(.46),'round':1},
+  'ee':{**jaw.weights(.53),'wide':.85},'oh':{**jaw.weights(.86),'round':.78},
   'blink':{'blinkLeft':1,'blinkRight':1},'blinkLeft':{'blinkLeft':1},'blinkRight':{'blinkRight':1},
   'happy':{'joy':1,'browsUp':.24,'wide':.24},'angry':{'frown':1},'sad':{'frown':.5,'browsUp':.64},
   'relaxed':{'joy':.55,'blinkLeft':.29,'blinkRight':.29},'surprised':{'browsUp':1},

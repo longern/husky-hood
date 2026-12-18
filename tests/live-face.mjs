@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
 import {Euler,Object3D,Quaternion} from 'three'
-import {createFaceDriver,poseHead,rehearsal,vowels} from '../model/live/face-motion.mjs'
+import {createFaceDriver,poseHead,rehearsal,vowels,jawDriver} from '../model/live/face-motion.mjs'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+' vs '+b)
 
@@ -116,5 +116,33 @@ test('a nod articulates the lower neck and preserves the tracked pitch',()=>{
   const neck=joints.neck.rotation.x
   near(neck+joints.head.rotation.x,pitch)
   if(pitch)assert.ok(neck/pitch>.36 && neck/pitch<.45)
+ }
+})
+
+test('the jaw follows neighboring samples across mixed vowels and returns to rest',()=>{
+ const root=new Object3D()
+ const keys=['wide','jaw50','open','jaw25','jaw75','round']
+ const mesh=new Object3D()
+ const values=mesh.morphTargetInfluences=keys.map(()=>0)
+ mesh.morphTargetDictionary=Object.fromEntries(keys.map((key,i)=>[key,i]))
+ root.add(mesh)
+ const sample=jawDriver(root)
+ const knots={ih:.26,ee:.53,ou:.46,oh:.86,aa:1}
+ const indices=[3,1,4,2]
+ const tent=(j,x)=>Math.max(0,1-Math.abs(j+1-4*x))
+ for(let i=200;i>=0;i--){
+  const aperture=i/200
+  for(const [round,wide] of [[0,0],[1,0],[.23,.64],[0,1]]){
+   const w=vowels(aperture,round,wide)
+   values[0]=wide
+   values[5]=round
+   for(const [j,k] of indices.entries()){
+    values[k]=Object.entries(knots).reduce((s,[name,x])=>s+w[name]*tent(j,x),0)
+   }
+   sample()
+   for(const [j,k] of indices.entries())near(values[k],tent(j,aperture))
+   near(values[0],wide)
+   near(values[5],round)
+  }
  }
 })

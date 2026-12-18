@@ -1,5 +1,6 @@
 """Live mouth in local millimetres. The printable S17b shell stays intact."""
 import numpy as np
+from jaw import CORNER_Y, CORNER_Z, SAMPLES, travel
 from geom import smooth, lerp, spline, normal, tr, Path, png, linear
 
 # Outer crease sampled from the S17b shell about the mouth corners.
@@ -8,9 +9,8 @@ LIP_PROFILE = [
  (12.2,80.1,148.8), (16.1,79.1,147.9), (20.9,78.35,142.5),
  (23.1,78.05,137.4), (25.1,78.7,132.9), (27.7,80.6,124.5),
  (29.9,83.5,115.6), (32.3,86.3,110.4), (35.1,88.0,106.9),
- (37.5,89.3,104.2), (40,90.6,98.7), (41.8,91.2,92.4)
+ (37.5,89.3,104.2), (40,90.6,98.7), (41.8,CORNER_Y,CORNER_Z)
 ]
-CORNER_Y, CORNER_Z = LIP_PROFILE[-1][1:]
 LIP_AXIS = [(np.degrees(np.arctan2(u,z-92)),y) for u,y,z in LIP_PROFILE]
 
 def lip_coords(v):
@@ -60,15 +60,7 @@ def split_lips(v,f,uv,n):
  d[:,0]+=x*.08*chin
  return d[:,:3],np.vstack([f[~crossing],tri]),d[:,3:5],normals,seam,outer
 
-def rotate_jaw(v):
- # Rotation about the mandibular hinge. The same rigid transform is
- # applied to the dentition, gums, and the underside of the muzzle.
- x,y,z=v.T
- theta=.44
- c=np.cos(theta);s=np.sin(theta)
- return np.c_[0*x,(c-1)*(y-CORNER_Y)-s*(z-CORNER_Z),s*(y-CORNER_Y)+(c-1)*(z-CORNER_Z)]
-
-def relax(v,f,d,side,seam):
+def membrane(v,f,side,seam):
  # Offline position-based membrane solve. Weld the UV copies on each
  # side before projecting edge length constraints. Soft attachment to
  # the jaw allows local strain to spread into the cheeks. The two sides
@@ -84,51 +76,75 @@ def relax(v,f,d,side,seam):
  a,b=edges.T
  rest=np.linalg.norm(v[q[a]]-v[q[b]],axis=1)
  count=np.maximum(1,np.bincount(edges.ravel(),minlength=len(q)))[:,None]
- follow=np.where(abs(seam[q])==1,.23,.037)[:,None]
- amount=(smooth(v[q,2],68,104)*smooth(v[q,1],136,110))[:,None]
- target=v[q]+d[q]
- p=target.copy()
- for _ in range(32):
-  e=p[b]-p[a]
-  correction=e*(1-rest/np.maximum(1e-8,np.linalg.norm(e,axis=1)))[:,None]
-  residual=np.zeros_like(p)
-  np.add.at(residual,a,correction)
-  np.add.at(residual,b,-correction)
-  p=target+amount*((p-target)*(1-follow)+.72*residual/count)
- d[ids]=(p-v[q])[join]
- return d
+ x,y,z=v[q].T
+ # High attachment on the chin, lower at the cheek. A stiffer edge
+ # band keeps the latex from thinning at the underside of the lip.
+ chin=smooth(z,87,120)*smooth(abs(x),46,24)*smooth(y,82,59)
+ rim=smooth(abs(lip_coords(v[q])[1]),11,2)
+ follow=(.025+.30*chin+.17*(abs(seam[q])==1))[:,None]
+ stiffness=.54+.23*rim+.13*chin
+ stiffness=.5*(stiffness[a]+stiffness[b])[:,None]
+ amount=(smooth(z,68,104)*smooth(y,136,110))[:,None]
+ def solve(d):
+  target=v[q]+d[q]
+  p=target.copy()
+  for _ in range(32):
+   e=p[b]-p[a]
+   correction=stiffness*e*(1-rest/np.maximum(1e-8,np.linalg.norm(e,axis=1)))[:,None]
+   residual=np.zeros_like(p)
+   np.add.at(residual,a,correction)
+   np.add.at(residual,b,-correction)
+   p=target+amount*((p-target)*(1-follow)+residual/count)
+  out=d.copy()
+  out[ids]=(p-v[q])[join]
+  return out
+ return solve
+
 
 def lip_motion(v,f,seam):
  x,y,z=v.T
  angle,h=lip_coords(v)
- side=np.sign(seam)
- lower=side<0
- # The load is carried by both corners and the front of the chin.
- jaw=smooth(z,51,116)*smooth(abs(x),60,32)
- tension=smooth(abs(angle),68,25)
- hinge=np.where(lower,jaw,0.)
+ lower=(seam<0)
+ solve=membrane(v,f,np.sign(seam),seam)
+ # Keep the visible end of the cut together, independently of the
+ # mechanical pivot. Both rims take the same small cheek displacement.
+ corner=np.exp(-((y-91)/15)**2-((z-96)/18)**2)*smooth(abs(x),20,38)
+ cheek=np.c_[.018*x*corner,-1.25*corner,-1.35*corner]
+ # Use the original surface, not a newly posed position, to locate
+ # the lip/chin bands. Fade out the hinge behind the mouth corner.
+ edge=smooth(abs(h),15,2)
+ anchor=smooth(z,CORNER_Z,CORNER_Z+17)
+ support=smooth(z,68,111)*smooth(abs(x),62,30)
+ follow=lower*lerp(support,anchor,edge)
  lift=np.exp(-((y-83)/16)**2)*smooth(z,102,141)
- open_delta=rotate_jaw(v)*hinge[:,None]
- open_delta[:,1]+=np.where(lower,0,2.35*lift)
- open_delta[:,0]-=x*.049*lift*tension
- open_delta[:,2]-=1.65*lift
- # Release the central V as the lower lip rolls away from the upper
- # pads. Retain the central peak only on the upper lip during speech.
- release=np.maximum(1-(np.hypot(x,1.5)-1.5)/21,0)**1.6*smooth(z,125,144)*smooth(y,56,79)
- open_delta[:,1]-=5.55*lower*release
- # Interpolated cuts create sliver triangles. Drive those analytically
- # and only blend toward the membrane solution away from the lip edge.
- relaxed=relax(v,f,open_delta.copy(),side,seam)
- move=lerp(open_delta,relaxed,.48*smooth(abs(h),3,13)[:,None])
- # Both sides of the cut must meet at the *painted* corner. Let the
- # decreasing lever arm taper the opening, then pin the final few mm.
- # Apply this after relaxation so the solver cannot open the endpoints.
- edge=smooth(abs(h),14,3)
- move*=lerp(1.,smooth(z,CORNER_Z,CORNER_Z+3.5),edge)[:,None]
+ tension=smooth(abs(angle),68,25)
+ # Roll the lower V into a rounded pad. Share the displacement with
+ # the supporting tissue behind it, so only the free edge turns in.
+ pad=np.exp(-(x/12.8)**2)*smooth(z,121,144)*smooth(y,51,78)
+ roll=pad*smooth(y,69,84)
+ dip=pad*np.exp(-(x/6.8)**2)*smooth(y,62,81)
+ # Round the front of the lower lip in profile. Keep the undercut
+ # local to the rim, and support the pad just below it.
+ front=lower*smooth(z,137,146)*smooth(abs(x),24,15)
+ curve=front*(.85*np.exp(-((h+6)/4)**2)-1.55*smooth(h,-4,.55))
+ keys={}
+ for name,t in SAMPLES.items():
+  d=travel(v,t)*follow[:,None] + cheek*t
+  d[:,1]+=2.18*t*lift*(~lower)
+  d[:,0]-=x*.045*t*lift*tension
+  d[:,2]-=1.48*t*lift
+  d[:,1]-=lower*pad*(4.4*t+2.4*t*(1-t))
+  # Let the centre of the lower rim unfold first. Otherwise the
+  # closed philtrum leaves a pointed triangular flap at half gape.
+  d[:,1]-=lower*dip*(2.2*t+7.4*t*(1-t))
+  d[:,2]+=curve*t*(1.85-.85*t)-lower*roll*1.8*t
+  # Keep the cut exact even on the tiny triangles made by the split.
+  keys[name]=lerp(d,solve(d),.65*smooth(abs(h),2.2,11)[:,None])
  lips=smooth(z,102,147)*np.exp(-((y-83)/15)**2)*smooth(abs(x),44,24)
  corner=np.exp(-((y-92)/13)**2-((z-100)/21)**2)*smooth(abs(x),18,34)
- return {'open':move,'round':np.c_[-.135*x*lips,0*x,4.6*lips],
-         'wide':np.c_[.095*x*lips,3*corner,-lips]}
+ keys.update(round=np.c_[-.135*x*lips,0*x,4.6*lips],
+             wide=np.c_[.095*x*lips,3*corner,-lips])
+ return keys
 
 def surface(rows,cols):
  i=np.arange((rows-1)*cols)
@@ -148,7 +164,10 @@ def lining(mesh,v,outer,keys):
  edge=v[hi]
  a=np.radians(angle[hi])
  inward=-np.c_[np.sin(a),a*0,np.cos(a)]
- apex=np.c_[edge[:,0]*.42,86+0*edge[:,0],93+2*np.cos(a)]
+ # Side walls return around the molars. Keep the inside of the
+ # cheeks between the tooth rows and the outer hood when seen in profile.
+ side=smooth(abs(a),.6,1.12)
+ apex=np.c_[lerp(edge[:,0]*.42,np.sign(a)*18+edge[:,0]*.145,side),86-2*side,95+side*(12+5*np.cos(a))]
  lines=[];strength=[]
  offsets={k:[] for k in keys}
  steps=[(0,0,0,.24),(.55,.25,0,.39),(1.45,.42,0,.35),
@@ -169,20 +188,31 @@ def lining(mesh,v,outer,keys):
    strength.append(np.full(len(edge),c))
    for key,delta in keys.items():
     motion=delta[ids]*(1-.8*t)
-    if sign<0 and key=='open':
+    if sign<0 and key in SAMPLES:
      # Only the outer edge stretches with the lip. The floor follows
      # the nearer jaw radius so it stays inside the chin at full gape.
      weight=smooth(dep,0,4.2)*smooth(edge[:,2],115,139)*(1-t)
-     motion=lerp(motion,rotate_jaw(line),weight[:,None])
+     motion=lerp(motion,travel(line,SAMPLES[key]),weight[:,None])
      # Blend the inner roll into the floor rather than leaving a
      # free-standing ridge when the V unfolds at the front.
      if t==0:
-      limit=edge[:,1]+delta[ids,1]+.9*smooth(dep,0,3.3)
+      limit=edge[:,1]+delta[ids,1]+.35*smooth(dep,0,1.4)-.5*smooth(dep,1.6,5.1)
+      depth=edge[:,2]+delta[ids,2]-dep
+      motion[:,2]-=smooth(edge[:,2],141,147)*np.maximum(line[:,2]+motion[:,2]-depth,0)
       motion[:,1]-=smooth(edge[:,2],141,147)*np.maximum(line[:,1]+motion[:,1]-limit,0)
     offsets[key].append(motion)
  n=len(lines);m=len(edge)
  xyz=np.vstack(lines)
  faces=surface(n,m)
+ # Seal the two ends of the liner behind the visible slit. Its first
+ # and last rim vertices coincide at each end, including in every pose.
+ cap=[]
+ for i in range(8):
+  j=n-1-i
+  if i:cap.append([i+1,i,j])
+  cap.append([i+1,j,j-1])
+ cap=np.array(cap)*m
+ faces=np.vstack([faces,cap,cap[:,::-1]+m-1])
  uv=np.c_[np.concatenate(strength),np.full(n*m,.1)]
  # Discard zero-displacement eye and brow keys after sampling the rim.
  deformations={k:np.vstack(w) for k,w in offsets.items()}
@@ -203,9 +233,14 @@ def mouth_parts(mesh):
   v[:,1]+=5.1
   v[:,2]-=2.2+3.5*smooth(v[:,2],111,142)
   uv=np.c_[np.clip(tone,0,1),np.full(len(v),band)]
-  delta=rotate_jaw(v) if lower else 0*v
-  if extra is not None:delta+=extra
-  mesh(name,v,f,'Enamel' if band==.7 else 'Oral',uv,keys={'open':delta,**(shapes or {})} if lower else None)
+  keys={}
+  if lower:
+   for name_key,t in SAMPLES.items():
+    delta=travel(v,t)
+    if extra is not None: delta+=extra(t)
+    keys[name_key]=delta
+   keys.update(shapes or {})
+  mesh(name,v,f,'Enamel' if band==.7 else 'Oral',uv,keys=keys)
  # Each tooth is a distinct rounded crown. The canines taper toward a
  # swept tip and overlap the shorter lower teeth in depth when shut.
  for lower in (False,True):
@@ -250,14 +285,18 @@ def mouth_parts(mesh):
  # follows the mandible while the mobile tip lifts slightly on opening.
  tongue=tr.creation.icosphere(subdivisions=4)
  u,h,t=tongue.vertices.T.copy()
- x=u*13.7*(1-.19*t)
- z=115+21.0*t
+ x=u*11.8*(1-.32*t)+u*1.25*smooth(t,.28,-.2)
+ z=110+21.0*t
  groove=1.17*np.exp(-(x/1.67)**2)*smooth(h,0,.7)*smooth(t,.97,.45)
- y=70.1+5.4*h-1.1*t-groove
+ y=71.3+5.25*h-.62*t-groove
  v=np.c_[x,y,z]
- lift=smooth(z,99,137)
- extra=np.c_[0*x,1.95*lift,3.2*lift]
- tone=(.23+.65*smooth(z,105,137))*(.55+.45*smooth(h,-.37,.59))*(1-.17*groove)
+ lift=smooth(z,94,131)
+ def extra(t):
+  # Root rides the mandible. Mid-body arches during speech and the
+  # free tip lifts progressively behind the lower incisors.
+  belly=np.exp(-((z-117)/12)**2)
+  return np.c_[0*x,2.8*t*lift+2.6*t*(1-t)*belly,.18*t*lift]
+ tone=(.23+.65*smooth(z,100,131))*(.55+.45*smooth(h,-.37,.59))*(1-.17*groove)
  # Tongue body raises for a front vowel and draws back for a rounded
  # one. Keep the mobile tip behind the mandibular incisors.
  arch=np.exp(-((z-118)/11)**2)*smooth(h,-.95,.48)

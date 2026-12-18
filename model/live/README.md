@@ -123,7 +123,7 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 `bake.py` 将头套顶点色投射到低面数模型。`avatar.py` 生成身体基础权重、掌垫、异色瞳、口型和表情。`export.py` 写出两份供构建使用的 `.base` 文件和用于 Blender 导入的 GLB。运行最后一步 `blender_live.py` 才会生成可播放的 VRM 和 Blender 工程。
 
-`rig_fit.py` 通过 HM08 原始顶点编号转移 MPFB 的 Rigify 人体权重，沿衣服边线平滑过渡，保留独立手套、脚爪和领口的绑定。左右各有肩、肘、前髋、后髋和膝盖五根辅助骨。Blender 使用局部旋转复制约束，VRM 1.0 使用 `VRMC_node_constraint`。两者都包含 52 根人形骨、7 根尾骨和 10 根辅助骨。工程只保留用于变形的骨骼，不包含整套 Rigify 动画控制器。VRM 0.x 使用 59 根骨骼。导出时先将辅助骨权重分配到父骨与活动骨，再单独加宽腋下和肘窝的权重过渡，减轻屈肘时的挤压。
+`rig_fit.py` 通过 HM08 原始顶点编号转移 MPFB 的 Rigify 人体权重，沿衣服边线平滑过渡，保留独立手套、脚爪和领口的绑定。左右各有肩、肘、前髋、后髋和膝盖五根辅助骨。Blender 使用局部旋转复制约束，VRM 1.0 使用 `VRMC_node_constraint`。两者都包含 52 根人形骨、7 根尾骨和 10 根辅助骨。Blender 还保留 6 根口部控制骨，共 75 根。VRM 0.x 使用 59 根骨骼。导出时先将辅助骨权重分配到父骨与活动骨，再单独加宽腋下和肘窝的权重过渡，减轻屈肘时的挤压。
 
 构建时在 Blender 中采样 45°、80°、105°、124° 四个屈肘姿势。用 Corrective Smooth 平滑袖子，在肘尖附近提高 Preserve Volume 的影响。SciPy 的非负最小二乘求解器将四组目标位置共同拟合到上臂、肘部辅助骨和前臂。采样结束后移除临时修改器，工程与 VRM 直接使用拟合后的蒙皮权重。VRM 1.0 播放器需要支持[节点旋转约束](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_node_constraint-1.0/README.md)才能还原辅助骨的效果。
 
@@ -131,7 +131,20 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 `eyelids.py` 按眼孔截面生成上下眼睑。眼睛中央约 83% 的闭合行程来自上眼睑。Blender 中要同时调整 `Hood`、`Eyelids` 和 `Eyes` 上对应的 `blinkLeft` 或 `blinkRight` 形态键，VRM 预设已将三处绑定在一起。
 
-`oral.py` 沿嘴缝分割内外层。下颌绕铰点旋转，唇缘以边长约束在构建时计算拉伸，再导出为形态键。下牙和舌头随开口一起运动，舌面另有 `wide` 和 `round` 两个形态键。该方法是实时动画近似，不用于预测实际乳胶受力或检测佩戴间隙。
+## 下颌和口腔
+
+在 Blender 的大纲视图选择骨架 `S17b · Live`，打开对象属性中的自定义属性，将 `jawOpen` 从 0 拖到 1。下颌骨 `Jaw` 最多旋转 20.25°，下牙和牙龈随骨骼刚性转动。左右嘴角分别由 `LipCorner.L` 和 `LipCorner.R` 调整。舌头从根部到舌尖分别由 `TongueRoot`、`TongueMid`、`TongueTip` 控制。手动偏移这些骨骼后需重新检查间隙。源脚本构建 VRM 时不会读取手动调整的姿势。
+
+`jaw.py` 在角色适配后的尺寸下计算转轴，位于嘴角后方 14 mm。改动 `BACK_MM` 或 `ANGLE` 后，从 `export.py` 起重新构建。嘴角位置仍由 `oral.py` 的唇线决定。离线计算时，下颌、唇边和脸颊使用不同的附着强度和边长约束。下唇与内衬共用一条活动边缘，舌体的 `wide` 和 `round` 可叠加在张嘴动作上。该算法近似动画中的拉伸，未按实测乳胶力学参数标定。
+
+VRM 0.x 和 1.0 都使用同一组开口形态键和法线。闭口是基础形状，`jaw25`、`jaw50`、`jaw75`、`open` 对应四个开度。两份模型均保留五个元音和闭口收唇预设。网页在每次 `vrm.update()` 之后按实际开度取相邻两档插值。外部播放器按自己的方式混合元音，单独拉动 `aa` 时可能只做首尾插值。
+
+在仓库根目录运行以下检查。第一项验证两份 VRM 的转轴、法线、表情绑定和唇缘贴合。第二项在 Blender 里比较五档开度与归零后的顶点位置，检查牙齿、舌头和口腔内衬是否穿出外表面，以及上下牙弓和舌头之间的穿插。
+
+```sh
+node tests/live-rig.mjs
+blender -b live/S17b-Live.blend --python-exit-code 1 -P tests/live-jaw.py
+```
 
 ## 直接修改身体
 

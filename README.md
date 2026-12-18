@@ -26,7 +26,9 @@
 
 [首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S17b-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S17b-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S17b-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S17b-Live.blend)
 
-[查看唇线开合对照图](review/S17b-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 40% 与完全张口。
+[查看唇线开合对照图](review/S17b-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 50% 与完全张口。[新旧下颌对比](review/S17b-Jaw.jpg)使用相同机位，按半开和全开分别展示原版、新版。[观看 45° 开合动画](review/S17b-Jaw.mp4)。
+
+在直播版 Blender 工程中选择骨架 `S17b · Live`，在对象自定义属性中拖动 `jawOpen` 可预览开合。嘴角和舌头可单独调整。[查看下颌控制和检查方法](model/live/README.md#下颌和口腔)。
 
 摄像头动捕需要浏览器在页面和独立 Worker 中都能使用 WebGPU。人脸、表情、身体和双手的模型推理以及角色渲染都使用 WebGPU。缺少 WebGPU 时，支持 WebGL 2 的设备仍可预览角色，摄像头动捕不可用。
 

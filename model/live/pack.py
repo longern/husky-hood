@@ -47,8 +47,11 @@ def validate_vrm(path, version):
         if not {"blinkLeft", "blinkRight"}.issubset(meshes[name]["extras"]["targetNames"]):
             raise ValueError(f"Missing eyelid movement on {name} in {path}")
     for name in ("Hood", "Mouth", "Lower teeth", "Lower gums", "Tongue"):
-        if "open" not in meshes[name]["extras"]["targetNames"]:
-            raise ValueError(f"Missing jaw movement on {name} in {path}")
+        keys = meshes[name]["extras"]["targetNames"]
+        targets = meshes[name]["primitives"][0]["targets"]
+        for key in ("jaw25", "jaw50", "jaw75", "open"):
+            if key not in keys or "NORMAL" not in targets[keys.index(key)]:
+                raise ValueError(f"Missing {key} movement or normals on {name} in {path}")
     return data
 
 

@@ -1,5 +1,6 @@
 from geom import *
 from hm_fit import fingers,thumb
+from jaw import FIT as HOOD_FIT
 import oral, collar, eyelids
 from collections import OrderedDict
 from scipy.spatial.transform import Rotation
@@ -9,7 +10,6 @@ from eye_print import print_eye
 H=1488.
 # Fit the wearable hood to the character sheet about the front cut edge.
 # The input GLB, print measurements and all local lip/iris coordinates stay in mm.
-HOOD_FIT=np.array([1.19,1.15,1.16])
 COLLAR=np.array([0,H+15,-15])
 def fit_hood(v):
  return COLLAR+(v-COLLAR)*HOOD_FIT

@@ -255,6 +255,7 @@ function draw(){
  if(cam){$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
  lastDraw=now
  vrm.update(dt)
+ view.sampleJaw()
  controls.update()
  present()
  frameId=requestAnimationFrame(draw)
