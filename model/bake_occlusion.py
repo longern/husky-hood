@@ -69,8 +69,8 @@ def bake(output=docs / "Hood-shadow.bin"):
     # The additional occluders affect only the front of the face.
     region = (head[:, 2] > .036) & (head[:, 1] > .118) & (head[:, 1] < .230)
     fitted = bare.copy()
-    inserts = [mesh("Husky-EyeMesh-S18.glb", i) for i in (1, 0)]
-    fitted[region] = visibility([hood, *inserts], head[region], normals[region], 272)
+    inserts = mesh("Husky-EyeMesh-S18.glb")
+    fitted[region] = visibility([hood, inserts], head[region], normals[region], 272)
     fitted = np.maximum(bare, smooth(fitted, triangles, 4))
     # Two contiguous arrays, both in AM-056 vertex order.
     np.rint(np.stack([bare, fitted])*255).astype("u1").tofile(output)

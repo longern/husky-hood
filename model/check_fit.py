@@ -51,14 +51,11 @@ if check(m,head):
  raise ValueError('Static intersection with AM-056')
 if args.eye_mesh:
  parts=tr.load_scene('docs/Husky-EyeMesh-S18.glb',process=False)
- pvc,frame=(parts.geometry[name] for name in ('EyeMesh','WarmWhiteFrame'))
- for part,holes in [(pvc,647),(frame,1)]:
-  if not part.is_volume or part.body_count!=2 or part.euler_number!=4-4*holes:
-   raise ValueError('Expected two closed, perforated PVC inserts and two closed frame rings')
- print('eye mesh and frame')
- if check(pvc,frame):
-  raise ValueError('Static eye mesh intersection with frame')
+ if set(parts.geometry) != {'EyeMesh'}:
+  raise ValueError('Expected a single EyeMesh without a separate frame')
  insert=parts.to_mesh()
+ if not insert.is_volume or insert.body_count!=2 or insert.euler_number!=4-4*647:
+  raise ValueError('Expected two closed PVC sheets with 647 holes per eye')
  for name,other in [('AM-056',head),('hood',m)]:
   print('eye mesh and',name)
   if check(insert,other):

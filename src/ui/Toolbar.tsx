@@ -74,7 +74,7 @@ function Accessories({store}: Props) {
   const {eyeMesh, gaze} = store.options.value
   return <Panel store={store} id="accessories" label="配件" icon="accessories">
     <PatchSwitch store={store} id="zipper" />
-    <Row store={store} id="eyeMesh" icon="insert" label="异色瞳眼网" controls="eyeMeshInfo" />
+    <Row store={store} id="eyeMesh" icon="insert" label="异色瞳眼片" controls="eyeMeshInfo" />
     <div id="eyeMeshInfo" hidden={!eyeMesh}>
       <div id="gazes" role="group" aria-label="眼神" data-prints={store.assets.prints.url}>
         {(Object.keys(gazes) as Gaze[]).map(key =>
@@ -84,7 +84,7 @@ function Accessories({store}: Props) {
       </div>
       <p id="printError" role="status" hidden={store.hasPrints.value}>其他印花加载失败，刷新页面可重试</p>
     </div>
-    <p id="eyeMeshError" role="status" hidden={store.eyeState.value !== 'error'}>眼网加载失败，请重试</p>
+    <p id="eyeMeshError" role="status" hidden={store.eyeState.value !== 'error'}>眼片加载失败，请重试</p>
     <Row store={store} id="eyePaint" icon="paint" label="头模眼周彩绘" />
   </Panel>
 }

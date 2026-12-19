@@ -1,7 +1,7 @@
 const names = ['soft', 'balanced', 'keen'] // RGB blocks in model/eye_print.py
 
 // GLTFLoader unpacks the colour attribute. Reuse its bytes in the download,
-// leaving the frame, backing, hole walls and other attributes untouched.
+// leaving the backing, hole walls and other attributes untouched.
 function inkLayer(file, gltf, inks) {
   const { meshes, accessors, bufferViews } = gltf.parser.json
   const mesh = meshes.find(m => m.name === 'EyeMesh')

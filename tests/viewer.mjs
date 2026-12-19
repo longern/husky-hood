@@ -94,7 +94,13 @@ test('Pages viewer hydrates, keeps links usable, and loads accessories on demand
       const file = await event
       const suffix = style === 'original' ? '' : '-' + style[0].toUpperCase() + style.slice(1)
       assert.equal(file.suggestedFilename(), 'Husky-EyeMesh-S18' + suffix + '.glb')
-      assert.equal(sha(readFileSync(await file.path())), expectedEyePrint(style))
+      const data = readFileSync(await file.path())
+      assert.equal(sha(data), expectedEyePrint(style))
+      const {meshes, nodes} = JSON.parse(data.subarray(20, 20 + data.readUInt32LE(12)))
+      assert.deepEqual(nodes.map(o => o.name), ['EyeMesh'])
+      assert.equal(meshes.length, 1)
+      assert.equal(meshes[0].extras.holesPerEye, 647)
+      assert.equal(meshes[0].extras.removableFrame, false)
       await file.delete()
     }
     assert.equal(paths.filter(path => /Back-S18|Dome-S18/.test(path)).length, 2)

@@ -82,7 +82,7 @@ export async function createModel(renderer, assets, invalidate, signal) {
 
   const headGeometry = model.getObjectByProperty('isMesh', true).geometry
   // Both maps follow the original AM-056 vertex order. Only the shading
-  // changes when the perforated PVC and its frame are removed.
+  // changes when the perforated PVC sheets are removed.
   const count = headGeometry.attributes.position.count
   const shadows = occlusion?.byteLength === 2 * count ? new Uint8Array(occlusion) : null
   const mat = shadeHead(headGeometry, shadows?.subarray(0, count), mask, shell)

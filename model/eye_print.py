@@ -1,4 +1,4 @@
-"""Alternate S18 inks and the original S17b live iris. All distances are in mm."""
+"""S18 single-sheet inks and the original S17b live iris. All distances are in mm."""
 from pathlib import Path
 import hashlib, json, struct
 import numpy as np
@@ -170,24 +170,50 @@ def insert_data(path):
     return pos, count, array("COLOR_0", "u1", 4)
 
 
+def surround_weight(pos):
+    # Inner edge of the S18 eyeliner in the front view, measured in mm.
+    # Reuse the master print outside this curve, including the warm white,
+    # without drawing a second lid or changing the perforations.
+    outline = np.array([
+        [48.79,176.40], [50.36,177.69], [50.08,179.02], [48.89,179.93],
+        [47.64,181.67], [45.77,183.03], [43.56,184.22], [42.18,184.68],
+        [40.60,184.91], [39.00,184.95], [36.09,184.69], [34.62,184.36],
+        [33.17,183.88], [31.79,183.24], [30.52,182.45], [29.33,181.52],
+        [27.46,179.55], [26.10,177.32], [25.10,174.54], [24.18,171.41],
+        [23.30,168.93], [24.17,167.31], [27.37,168.55], [29.15,168.60],
+        [32.14,168.30], [33.77,168.03], [35.53,167.87], [37.34,167.93],
+        [39.14,168.23], [40.84,168.72], [43.51,170.06], [45.69,171.85],
+        [46.76,172.90], [47.63,174.02], [48.21,175.22],
+    ])
+    origin = [34.55, 178.95]
+    x, y = (pos[:, :2] - origin).T
+    dx, dy = (outline - origin).T
+    radius = np.interp(np.arctan2(y, x), np.arctan2(dy, dx), np.hypot(dx, dy), period=2*np.pi)
+    return soft(np.hypot(x, y) - radius, -.30, .24)
+
+
 def write_prints(path, output):
     # Packed RGB8 for both printed faces per style. The original ink, backing,
-    # hole walls, frame and all geometry remain in the shared GLB.
+    # hole walls and all geometry remain in the shared GLB.
     pos, count, base = insert_data(path)
     half = pos[:count].astype(float) * 1000
     # S18 extends farther into the inner corner. Continue the original
-    # tear duct up to the bead without painting over the pupil or iris.
+    # tear duct into the printed edge without painting over the pupil or iris.
     x, y = half[:, :2].T
     radius = np.hypot(x-36.37, y-177.15)
     corner = soft(radius, 9.3, 12.6) * soft(x, 34.8, 27.5)
     corner = np.maximum(corner, soft(y, 173, 166.7)*soft(x, 35, 26))
 
+    surround = surround_weight(half)
     packed = bytearray()
     for style in ('soft', 'balanced', 'keen'):
         for side, start in [(1, 0), (-1, len(pos)//2)]:
             rgb = print_ink(half, side, style)
             original = base[start:start+count, :3] / 255
-            rgb = blend(rgb, original, corner)
+            # A narrower iris needs its own outline. Only transfer the pale
+            # portion of the outer print, otherwise a second black line shows.
+            pale = soft(original[:,0] - .70*rgb[:,0], .015, .28)
+            rgb = blend(rgb, original, np.maximum(corner, surround*pale))
             packed.extend(np.rint(255 * rgb).clip(0, 255).astype('u1').tobytes())
     output.write_bytes(packed)
 

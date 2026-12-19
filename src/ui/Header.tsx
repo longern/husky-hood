@@ -26,10 +26,10 @@ function Downloads({store}: {store: Store}) {
     <Download id="guide" file={files.guide} icon="paint" label="上色参考" />
     <Download id="design" file={files.design} icon="paper" label="设计图与尺寸剖面" />
     <Download id="designImage" file={files.designImage} icon="layers" label="三视图" />
-    <h2>S18 眼网与软框</h2>
-    <Download id="eyeMeshFile" file={store.eyeFile.value} icon="eye" label="眼网与软框" print={print} />
-    <Download id="pattern" file={files.pattern} icon="paper" label="眼网纸样（1∶1）" />
-    <p class="fitNote">仅供假人试装。口鼻封闭，眼网遮光。</p>
+    <h2>S18 单片式 PVC 眼片</h2>
+    <Download id="eyeMeshFile" file={store.eyeFile.value} icon="eye" label="冲孔眼片" print={print} />
+    <Download id="pattern" file={files.pattern} icon="paper" label="四款眼片纸样（1∶1）" />
+    <p class="fitNote">眼片需另做内侧固定。口鼻封闭，眼片遮光，仅供假人试装。</p>
   </Panel>
 }
 

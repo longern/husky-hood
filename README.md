@@ -2,7 +2,7 @@
 
 [打开 S18 头套](https://husky-hood.pupplay.men/)　·　[设计图视角 32°](https://husky-hood.pupplay.men/?view=32)　·　[45°](https://husky-hood.pupplay.men/?view=45)　·　[侧面](https://husky-hood.pupplay.men/?view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?view=back&ears=off)
 
-首页默认显示 **S18 哈士奇乳胶头套**，搭配头围 56 cm 的 AM-056 头模。眼孔贯通，异色瞳眼网和暖白软框可拆。点击「动捕」时才加载独立的 S18 全身角色。
+首页默认显示 **S18 哈士奇乳胶头套**，搭配头围 56 cm 的 AM-056 头模。眼孔贯通，每眼一片冲孔 PVC，暖白眼周也有孔。点击「动捕」时才加载独立的 S18 全身角色。
 
 [头套 GLB](https://husky-hood.pupplay.men/docs/Husky-S18.glb)　·　[Blender 工程](https://husky-hood.pupplay.men/docs/Husky-S18.blend)　·　[手工上色参考](docs/Paint-Guide-S18.pdf)　·　[设计图与尺寸剖面](docs/Husky-S18-design.pdf)　·　[三视图原图](docs/Husky-S18-design.png)
 
@@ -12,13 +12,13 @@
 
 [眼线与头顶的高度对照](review/Husky-S18-height.jpg)　·　[同距离四视图](review/Husky-S18-four.jpg)
 
-从眼网印花瞳心线量到两耳之间的正中头顶，实测 110.3 mm，约为正面最大脸宽 179.1 mm 的 61.6%。以 AM-056 自身的眼位估算，高度约为 110.9 mm。标称壳厚 3 mm，冠顶部约 3.09 mm。静态装配时头顶区域最小间隙约 1.49 mm，全壳与头模最小间隙约 1.15 mm。
+从眼片印花瞳心线量到两耳之间的正中头顶，实测 110.3 mm，约为正面最大脸宽 179.1 mm 的 61.6%。以 AM-056 自身的眼位估算，高度约为 110.9 mm。标称壳厚 3 mm，冠顶部约 3.09 mm。静态装配时头顶区域最小间隙约 1.49 mm，全壳与头模最小间隙约 1.15 mm。
 
-**仅供假人试装。** 口鼻为封闭造型，眼网显著遮光。真人使用前需独立设计通风、验证视野、眨眼净空及快速摘脱。静态检查无法预测乳胶变形、材料收缩或不同头型的松紧。
+**仅供假人试装。** 口鼻为封闭造型，眼片显著遮光。真人使用前需独立设计通风、验证视野、眨眼净空及快速摘脱。静态检查无法预测乳胶变形、材料收缩或不同头型的松紧。
 
-在 Blender 4.3.2 的 `S18 | Edit` 场景中选择 Hood。未压缩的工程约 82.4 MB，保留 15 个形态键。01–12 控制耳、颊、眉眼、吻部、颈部等局部形状，60–62 控制圆颊、吻垫与唇线。请保留拓扑、修改器顺序及隐藏的细节对象。修改后需复查眼网装配和间隙。具体操作见工程中的 `S18 - READ ME`。
+在 Blender 4.3.2 的 `S18 | Edit` 场景中选择 Hood。未压缩的工程约 80.0 MB，保留 15 个形态键。01–12 控制耳、颊、眉眼、吻部、颈部等局部形状，60–62 控制圆颊、吻垫与唇线。请保留拓扑、修改器顺序及隐藏的细节对象。修改后需复查眼片装配和间隙。具体操作见工程中的 `S18 - READ ME`。
 
-[建模与校验源包](model/Husky-S18-source.zip)包含从 S17b 构建 S18 网格、眼网、工程、离线对照页和设计图册所需的脚本。使用独立目录，按压缩包内的 README 将[基准提交](https://github.com/longern/husky-hood/tree/a0326d27a8895f72a4fac38adda4359aea5f8ff1)检出到相邻的 `husky-hood` 目录。
+[S18 基础建模源包](model/Husky-S18-source.zip)从 S17b 生成头套与带软框的中间版本。单片眼片的转换步骤见下文。使用独立目录，按压缩包内的 README 将[基准提交](https://github.com/longern/husky-hood/tree/a0326d27a8895f72a4fac38adda4359aea5f8ff1)检出到相邻的 `husky-hood` 目录。
 
 ## S18 直播动捕
 
@@ -42,7 +42,7 @@
 4. 想让画面跟随真人位置时，打开「设置 → 匹配摄像头视角」，站直看向镜头并点「校准」。虚拟相机会跟随左右位置和远近。长边视角默认按 68° 估计，已知镜头视角时可调整。改变手机朝向或机位后请重新校准。点任一景别或「回正」退出匹配。
 5. 需要做手势时，在「设置」勾选「跟踪双手与手指」。开启摄像头并勾选后，首页才会下载约 5.9 MB 的手部模型。保持手腕和手指完整入镜，想让手腕跟着转动时请同时开启手臂跟踪。
 6. 直播时可在设置中选择绿幕和「纯净画面」，再用直播软件采集窗口。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
-7. 点「返回头套」退出动捕。网页会关闭摄像头、停止识别，并保留刚才的头套视角、缩放和眼网印花。
+7. 点「返回头套」退出动捕。网页会关闭摄像头、停止识别，并保留刚才的头套视角、缩放和眼片印花。
 
 页面使用 VRM 1.0，支持五组口型、独立眨眼、视线、头部、上身和四肢跟踪。全身入镜时可跟踪双腿，双脚定点下蹲时骨盆会随屈膝后移。脚趾没有单独跟踪。单目摄像头在遮挡和大角度侧身时可能丢失动作。模型带五指骨骼和尾巴弹簧骨骼。直播角色沿用 S18 头套，连体服基于 MakeHuman HM08 在 Blender 中重建。打开直播版工程的 `Suit` 可以直接编辑四边面、手套和四趾足爪。肩、肘、髋和膝采用 MPFB 的 Rigify 人体权重。建议使用支持节点约束的 VRM 1.0 播放器。VRM 0.x 兼容版将辅助骨权重合并到相邻骨骼，大幅屈肘时轮廓会有差异。
 
@@ -50,17 +50,36 @@
 
 [离线网页源文件](live/index.html)内嵌角色与原版识别模型。下载原始 HTML 后可用浏览器离线运行原版。选择 InstantHMR 首次需连接 Hugging Face 与 jsDelivr。高精度模式使用 ONNX Runtime Web 的 WASM 运行库调度 WebGPU，禁止模型算子回退到 CPU。参见 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) 和 [SAM License](docs/InstantHMR-SAM.txt)。页面开发和模型重建见[动捕说明](model/live/README.md)。
 
-## S18 可拆卸眼网
+## S18 单片式 PVC 眼片
 
-[查看眼部](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[取下眼网](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=off)　·　[眼网与软框 GLB](docs/Husky-EyeMesh-S18.glb)　·　[A4 眼网纸样 PDF（1∶1）](docs/Husky-S18-PVC.pdf)
+[四款眼片放大对比](review/S18-PVC-Prints.png)　·　[查看眼部](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=on)　·　[取下眼片](https://husky-hood.pupplay.men/?view=eyes&eyeMesh=off)　·　[单片眼片 GLB](docs/Husky-EyeMesh-S18.glb)　·　[四款 A4 眼片纸样 PDF（1∶1）](docs/Husky-S18-PVC.pdf)
 
-在「配件 → 异色瞳眼网」下切换眼神。四款共用同一张纸样和一份网格。右上角「下载 → 眼网与软框」会打包当前选择的印花。头套、眼网用相同单位和原坐标导入即可对齐。
+在「配件 → 异色瞳眼片」下切换眼神。四款共用同一套几何，暖白眼周、眼线和虹膜直接印在同一片冲孔 PVC 上。右上角「下载 → 冲孔眼片」会导出当前选择的印花。头套和眼片用相同单位及原坐标导入即可对齐。
 
 [原版](https://husky-hood.pupplay.men/?view=eyes&gaze=original)　·　[亲和](https://husky-hood.pupplay.men/?view=eyes&gaze=soft)　·　[清朗](https://husky-hood.pupplay.men/?view=eyes&gaze=balanced)　·　[锐利](https://husky-hood.pupplay.men/?view=eyes&gaze=keen)
 
-眼网默认开启，印花瞳心距 72.74 mm。佩戴者左眼冰蓝、右眼橙棕。单向弯曲的 PVC 片内半径为 29.07 mm，平面展开约 36.7 × 23.9 mm。按[冲孔卷材](https://detail.1688.com/offer/639745885543.html)的规格，每片有 647 个直径 0.50 mm 的贯穿孔，中心距 1.00 mm，片厚 0.45 mm，采用 60° 错排。实际嵌合公差需另行打样。
+眼片默认开启，印花瞳心距 72.74 mm。佩戴者左眼冰蓝、右眼橙棕。单向弯曲的 PVC 片内半径为 29.07 mm，平面展开约 36.72 × 23.90 mm。按[冲孔卷材](https://detail.1688.com/offer/639745885543.html)的规格，每片有 647 个直径 0.50 mm 的贯穿孔，中心距 1.00 mm，片厚 0.45 mm，采用 60° 错排。眼片周边与乳胶壳之间有约 0.6–1.3 mm 间隙，需另做内侧固定。
 
-`EyeMesh` 和 `WarmWhiteFrame` 是两个独立网格。原版印花保存在 GLB 顶点色中，另三款只保存网片正面 RGB 数据，共 475,812 字节。运行 `python model/eye_print.py --prints-only` 可生成 `docs/Eye-Prints-S18.bin`，保留原版网片、软框、背面和孔壁。
+纸样按 100% 实际尺寸打印，先核对 50 mm 校准线。上方放大图标示孔位。下方四对实尺印花用于预冲孔材料，裁剪区不印孔点。
+
+在 Blender 中选中 `EyeMesh`，打开「物体属性 → 自定义属性 → 眼片印花」。0 为原版，1 为亲和，2 为清朗，3 为锐利。切换到材质预览或渲染模式查看。
+
+### 重建眼片
+
+`EyeMesh` 包含左右两个独立实体。原版印花保存在 GLB 顶点色中，另三款只保存正面 RGB 数据，共 475,812 字节。四款的背面、孔壁和轮廓一致。
+
+仅在从基础建模源包重建时，先运行 `python model/eye_sheet.py ../S18/final/Husky-EyeMesh-S18.glb docs/Husky-EyeMesh-S18.glb`，输入路径按源包所在目录调整。它将原软框的正面配色转印到 PVC，再移除框体。仓库中的 GLB 已完成此步。
+
+在仓库根目录运行以下命令更新三款印花、纸样和 Blender 工程。生成纸样需要 NumPy、SciPy、Pillow、Inkscape 和 Noto Sans CJK SC。
+
+```sh
+python model/eye_print.py --prints-only
+python model/eye_paper.py
+blender -b docs/Husky-S18.blend --python-exit-code 1 -P model/eye_blender.py -- build/Husky-S18.blend
+blender -b build/Husky-S18.blend --python-exit-code 1 -P model/eye_blender.py -- --check
+```
+
+检查通过后，用 `build/Husky-S18.blend` 更新 `docs/` 下的同名工程。若改动几何，按下文步骤重新烘焙遮光和检查装配。最后运行 `npm run build` 更新下载信息。
 
 ## 查看与编辑
 
@@ -73,10 +92,10 @@
 | 视角 | 正面、30°、45°、侧面、背面、顶部、眼部、拉链。窄屏上的缩放按钮也在这里 |
 | 显示 | 显示头套、显示头模、隐藏狗耳、网格线框 |
 | 材质 | 选择乳胶光泽，切换乳胶微纹理，开启头套半透明并调整不透明度 |
-| 配件 | 后中拉链、异色瞳眼网及四种眼神、头模眼周彩绘 |
+| 配件 | 后中拉链、异色瞳眼片及四种眼神、头模眼周彩绘 |
 | 旋转、重置 | 开始或暂停自动旋转，或回到正面并恢复默认缩放 |
 
-点击右上角的「下载」可选择 S18 头套模型、Blender 工程、上色参考、设计图与尺寸剖面、三视图、眼网与软框模型或 1∶1 眼网纸样。菜单会显示文件格式和大小。
+点击右上角的「下载」可选择 S18 头套模型、Blender 工程、上色参考、设计图与尺寸剖面、三视图、冲孔眼片模型或四款 1∶1 眼片纸样。菜单会显示文件格式和大小。
 
 「配件」中的「后中拉链」默认开启。关闭时隐藏拉链带、链齿和拉头，并用连续的乳胶曲面补齐后脑至后颈的开口。用[有拉链](https://husky-hood.pupplay.men/?view=back)和[无拉链](https://husky-hood.pupplay.men/?view=back&zipper=off)对比背面。首次关闭时按需加载约 1.12 MB 的增量补面，有无拉链共用同一份 S18 网格。开关只影响网页预览，下载的 GLB 和 Blender 工程均保留拉链。
 
@@ -120,7 +139,7 @@ AM-056 保留原有的几何、眼球和瞳距。皮肤使用暖中性色，不�
 
 Blender 工程已内嵌贴图。选中 S18 头套，打开「对象属性 → 自定义属性 → 乳胶微纹理」。用材质预览或渲染模式看效果。右上角场景菜单切到 `S18   |   Studio`，按 F12 可用 Cycles 渲染灰色背景棚拍。摄影棚与默认编辑场景共用头套、头模和配件。背景纸只在摄影棚场景中。
 
-微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模、眼网、软框与拉链。下载的 GLB 使用平切下摆和更新后的喷色。
+微法线仅连接着色器，不产生几何位移。导出 STL 时无需关闭微纹理。在默认编辑场景里只选中头套，勾选「仅选中物体」，可避免一起导出头模、眼片与拉链。下载的 GLB 使用平切下摆和更新后的喷色。
 
 重建 S11 下摆和棚拍场景的脚本及步骤见 [S11 存档](https://github.com/longern/husky-hood/tree/93754638d477c809f2f2cc627e62e222cc2cfcc9#棚拍预览与打印)。S18 可用以下命令更新头模遮光与网页。
 
@@ -129,7 +148,7 @@ blender -b --factory-startup --python-exit-code 1 -P model/bake_occlusion.py
 npm run build
 ```
 
-`docs/Hood-shadow.bin` 按 AM-056 的顶点顺序依次保存无眼网和安装眼网后的遮光比例。头模或头套几何改变后需重新生成。只改网页布光或材质参数时运行 `npm run build` 即可。
+`docs/Hood-shadow.bin` 按 AM-056 的顶点顺序依次保存无眼网和安装眼网后的遮光比例。头模、眼片或头套几何改变后需重新生成。只改网页布光或材质参数时运行 `npm run build` 即可。
 
 ## 本地运行
 
