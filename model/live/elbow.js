@@ -1,6 +1,8 @@
 import * as T from 'three'
+import elbow from './elbow-poses.json' with {type:'json'}
 
 const {smoothstep,clamp}=T.MathUtils
+const maxBend=elbow.offset+T.MathUtils.degToRad(elbow.profiles.Elbow125[0])
 const roll=new T.Quaternion(),axis=new T.Vector3(1,0,0)
 
 // Shared by the gallery, idle motion and the pose regression test.
@@ -34,7 +36,10 @@ export function trackedArm({swing,lift,turn,flex,up}){
 // Blend out axial rotation when near straight, where the plane is noisy.
 export function poseArm(bone,side,sign,down,forward,angle,plane,up,wave,rest=0,measuredTurn=0){
  const upper=bone(side+'UpperArm'),fore=bone(side+'LowerArm'),hand=bone(side+'Hand')
- const bend=angle<2.04?angle:2.04+.18*Math.tanh((angle-2.04)/.18)
+ // The calibration samples describe visible flexion. Allow the bind
+ // offset before easing into the last contact pose.
+ const soft=maxBend-.12
+ const bend=angle<soft?angle:soft+.12*Math.tanh((angle-soft)/.12)
  // Share the swing with the clavicle as the arm rises or reaches
  // forward. Remove its rotation from the local humerus to preserve aim.
  const shoulder=bone(side+'Shoulder')
@@ -69,6 +74,13 @@ export function createArmDriver(bone,setArm){
   .map(([name,r])=>({joint:bone(name),r,centre:new T.Vector3()}))
  const thigh=[.18,.38,.61,.82].map(t=>({t,centre:new T.Vector3(),r:.179}))
  const envelope=sections.concat(thigh)
+ // Head-local swept volumes cover the skull, snout and both ear tips.
+ const hood=[[0,.068,-.004,.124],[0,.002,.115,.09],[0,.005,.184,.062],
+             [-.062,.184,-.018,.063],[.062,.184,-.018,.063],
+             [-.076,.241,-.026,.043],[.076,.241,-.026,.043]]
+  .map(([x,y,z,r])=>({point:new T.Vector3(x,y,z),centre:new T.Vector3(),r}))
+ const tips=['Thumb','Index','Middle','Ring','Little']
+ const fingers=new T.Vector3(),mid=new T.Vector3()
  const elbow=new T.Vector3(),arm=new T.Vector3(),offset=new T.Vector3()
  const wrist=new T.Vector3(),palm=new T.Vector3()
  function clearance(start,dir,centre,r,base,max){
@@ -76,13 +88,28 @@ export function createArmDriver(bone,setArm){
   const t=clamp(offset.dot(dir)/dir.lengthSq(),0,max)
   return (r-offset.addScaledVector(dir,-t).length())/(base+t*dir.length())
  }
- return (side,s,down,forward,bend,plane,up,wave,rest,turn,wristPose)=>{
+ function reachLimit(point,r){
+  let gap=Infinity
+  for(const h of hood)gap=Math.min(gap,point.distanceTo(h.centre)-h.r-r)
+  return gap
+ }
+ const pair=[{},{}]
+ function fit(side,s,down,forward,bend,plane,up,wave,rest,turn=0,wristPose){
+  const record=pair[s===1?0:1]
+  record.aim=wristPose
+  record.high=smoothstep(-down,-.12,.26)
+  // Leave scapular rotation free. Only ease the last degrees of axial
+  // roll when the proximal sleeve is pressed against the flank.
+  turn-=.205*smoothstep(turn,1.12,1.45)*smoothstep(down,.69,1.13)
   const apply=()=>{
    setArm(side,s,down,forward,bend,plane,up,wave,rest,turn)
    wristPose?.()
   }
   // Leave room for the rotating inside seam when the elbow tucks in.
   down=Math.min(down,1.36-(.19*smoothstep(-turn,.17,.75)+.095*smoothstep(turn,.58,1.23))*(1-smoothstep(forward,.22,.55)))
+  // The rotating sleeve meets the chest sooner during forward elevation.
+  const tucked=smoothstep(turn,.55,1.37)*smoothstep(forward,-.10,.62)
+  down=Math.min(down,1.36-.39*tucked)
   apply()
   bone(side+'UpperLeg').getWorldPosition(elbow)
   bone(side+'LowerLeg').getWorldPosition(wrist)
@@ -106,5 +133,59 @@ export function createArmDriver(bone,setArm){
    if(turn<0)turn=Math.min(0,turn+step)
    apply()
   }
+  if(bend<.55 || down>.44)return
+  const head=bone('head')
+  head.updateWorldMatrix(true,false)
+  for(const h of hood)h.centre.copy(h.point).applyMatrix4(head.matrixWorld)
+  // Stop flexion before the glove passes through the hood. Reapply
+  // tracked wrist orientation after each adjustment to the elbow.
+  for(let pass=0;pass<10;pass++){
+   bone(side+'Hand').getWorldPosition(wrist)
+   bone(side+'LowerArm').getWorldPosition(elbow)
+   let gap=Math.min(reachLimit(wrist,.054),reachLimit(mid.lerpVectors(elbow,wrist,.63),.055))
+   for(const digit of tips){
+    bone(side+digit+'Distal').getWorldPosition(fingers)
+    gap=Math.min(gap,reachLimit(fingers,.052),reachLimit(mid.lerpVectors(wrist,fingers,.53),.066))
+   }
+   if(gap>=0)break
+   const angle=bone(side+'LowerArm').rotation.y
+   bend=Math.max(.25,Math.min(bend,Math.abs(angle))-Math.min(.30,.004-gap/.29))
+   apply()
+  }
  }
+
+ // Above the head, two gloves can meet beyond the skull envelope. In
+ // the chest frame, ease the elbows open only while the hands approach
+ // the same height and depth. A single raised arm may cross the centre.
+ const localHands=pair.map(()=>tips.map(()=>new T.Vector3()))
+ const inverse=new T.Matrix4()
+ fit.separate=()=>{
+  const active=Math.min(pair[0].high,pair[1].high)
+  if(!active)return
+  const chest=bone('upperChest')
+  chest.updateWorldMatrix(true,false)
+  inverse.copy(chest.matrixWorld).invert()
+  for(let pass=0;pass<7;pass++){
+   for(let i=0;i<2;i++){
+    const side=i?'right':'left'
+    for(let k=0;k<tips.length;k++){
+     const p=localHands[i][k]
+     bone(side+tips[k]+'Distal').getWorldPosition(p).applyMatrix4(inverse)
+    }
+   }
+   let press=0
+   for(const a of localHands[0])for(const b of localHands[1]){
+    const overlap=1-smoothstep(Math.hypot(a.y-b.y,a.z-b.z),.045,.125)
+    press=Math.max(press,overlap*(.078+b.x-a.x))
+   }
+   if(press<.0005)break
+   for(let i=0;i<2;i++){
+    const arm=bone((i?'right':'left')+'LowerArm')
+    const angle=arm.rotation.y
+    arm.rotation.y=Math.sign(angle)*Math.max(0,Math.abs(angle)-active*Math.min(.21,press/.62))
+    pair[i].aim?.()
+   }
+  }
+ }
+ return fit
 }

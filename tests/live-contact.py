@@ -8,6 +8,9 @@ from scipy.spatial.transform import Rotation
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'model/live'))
 from softbody import Rig, arm_pose, smooth
+from arm_psd import blend, POSES
+import elbow_psd
+from elbow_contact import contacts, layer
 
 rig = Rig()
 x,y,z = rig.rest.T
@@ -28,6 +31,29 @@ def check(region,mask,pose,weights):
     checks += 1
 
 
+def elbow_contact(side,sign):
+    # Non-intersection on its own would also pass a gaping V-shaped fold.
+    # Check projected clearance and growth of the close-contact patch on
+    # the exported mesh, including the minimum between baked angles.
+    samples = {}
+    for degrees in [100,105,107.25,110,115,120,125]:
+        bend = elbow_psd.OFFSET+np.radians(degrees)
+        active = {**elbow_psd.weights(side,bend),**elbow_psd.compression(side,bend)}
+        point = rig.rest+rig.keys['ArmContours']
+        for key,value in active.items():
+            point += value*rig.keys[key]
+        _,tri,p,_,t = layer(rig,side,sign,bend,point)
+        ids,coeff = contacts(p,tri,t)
+        gap = (p[ids,0]*coeff).sum(1)
+        assert gap.min()>.08, (side,degrees,gap.min())
+        if degrees==100:
+            assert gap.min()>1.
+        else:
+            assert gap.min()<.65, (side,degrees,gap.min())
+        samples[degrees] = np.count_nonzero(gap<.65)
+    assert samples[125]>samples[115]>samples[105]>0, samples
+
+
 def knee_weights(side, angle):
     return {side+'KneeFlex':smooth(0,1.937,angle),
             side+'KneePress':smooth(.24,1.43,angle)*(1-smooth(1.71,2.076,angle))}
@@ -46,8 +72,8 @@ def legs(hip,other,knee,opening):
     check('legs',(y>320)&(y<1100),pose,weights)
 
 
-def arm(side,s,down,reach,roll,bend,rest):
-    pose = arm_pose(s,down,reach,bend,roll,rest)
+def arm(side,s,down,reach,roll,bend,rest,turn_offset=0.):
+    pose = arm_pose(s,down,reach,bend,roll,rest,turn_offset)
     contact = smooth(1.24,1.303,down)*(1-smooth(1.303,1.310,down))
     arm_rot = Rotation.from_rotvec(pose[side+'UpperArm'])
     total = Rotation.from_rotvec(pose[side+'Shoulder'])*arm_rot
@@ -56,9 +82,12 @@ def arm(side,s,down,reach,roll,bend,rest):
     axilla = smooth(1.04,1.295,down)*(1-.94*smooth(1.30,1.36,down))
     axilla *= (1-.76*smooth(-.093,.115,reach))*(1-smooth(.28,.7,reach))
     weights = {'ArmContours':1,side+'Axilla':axilla,side+'ArmContact':contact,
-               side+'ElbowFlex':smooth(.08,2.042,bend),
+               **elbow_psd.weights(side,bend),**elbow_psd.compression(side,bend),
                side+'ArmRaise':smooth(.04,1.065,s*arm_rot.as_euler('xyz')[2])}
-    check(side+' armpit',(x*s>74)&(x*s<369)&(y>1100),pose,weights)
+    turn = -total.as_euler('xyz')[0]
+    weights[side+'AxillaFold'] = smooth(.70,1.19,turn)*smooth(.50,.95,down)*smooth(.06,.44,reach)
+    weights.update({side+'Sleeve'+k:w for k,w in blend([down,reach,turn,bend]).items()})
+    check(side+' shoulder and elbow',(x*s>74)&(x*s<642)&(y>1100),pose,weights)
 
 
 def glove(side, s, raised, thumb):
@@ -87,9 +116,14 @@ def glove(side, s, raised, thumb):
 for side,s in [('left',1),('right',-1)]:
     for raised,thumb in [(0,True),(0,False),(1,True),(2,True),(4,False)]:
         glove(side,s,raised,thumb)
-    for a in np.radians([0,45,90,106,117,125]):
-        check(side+' elbow',(x*s>281)&(x*s<574),{side+'LowerArm':[0,-s*a,0]},
-              {'ArmContours':1,side+'ElbowFlex':smooth(.08,2.042,a)})
+    elbow_contact(side,s)
+    for down,reach,roll in [(1.02,.52,1.23),(1.117,.346,1.228),(1.228,.206,1.184)]:
+        for bend in (1.237,2.023):
+            arm(side,s,down,reach,0,bend,0,roll)
+    for d in range(126):
+        a = elbow_psd.OFFSET + np.radians(d)
+        check(side+' elbow',(x*s>278)&(x*s<636),{side+'LowerArm':[0,-s*a,0]},
+              {'ArmContours':1,**elbow_psd.weights(side,a),**elbow_psd.compression(side,a)})
     # Include peak compression and the handoff to full flexion.
     for a in np.radians([0,25,45,65,80,90,98,100,103,105,108,111,114,117,119,122,125]):
         check(side+' knee',(y>310)&(y<740)&(x*s>0),{side+'LowerLeg':[a,0,0]},
@@ -101,6 +135,30 @@ for side,s in [('left',1),('right',-1)]:
                             (1.303,-.093,.15),(1.303,-.08,.18),(1.29,-.13,.1),
                             (1.36,.42,1),(.632,.29,1),(-1.15,0,0)]:
         arm(side,s,down,reach,roll,2.,0)
+    for t in np.linspace(0.,1.,21):
+        arm(side,s,1.303-.671*t,-.093+.383*t,t,.245+1.665*t,1.-t)
+    for turn in np.linspace(-1.10,1.40,11):
+        arm(side,s,.07,.08,0,1.76,0,turn)
+    for down,reach,turn,bend in POSES.values():
+        arm(side,s,down,reach,0,bend,0,turn)
+    for down,reach,turn in [(.07,.08,1.39),(.4,.9,.5),(-.65,.15,-.7)]:
+        for d in [90,105,110,115,120,122,124,125]:
+            arm(side,s,down,reach,0,np.radians(d)+elbow_psd.OFFSET,0,turn)
+    # Track a closed material ring, independent of the camera and the
+    # orientation of the palm. Plain collision tests miss wrist collapse.
+    for u in (584.5,610.5,645.5,670.5):
+        h = s*x-u
+        f = rig.tri[(h[rig.tri].min(1)<0)&(h[rig.tri].max(1)>0)]
+        pairs = np.stack([f,np.roll(f,-1,axis=1)],axis=-1)
+        i,j = pairs[(h[pairs[:,:,0]]*h[pairs[:,:,1]])<0].T
+        t = (h[i]/(h[i]-h[j]))[:,None]
+        def perimeter(points):
+            section = points[i]*(1-t)+points[j]*t
+            return np.linalg.norm(section[::2]-section[1::2],axis=1).sum()
+        for angle in (-1.52,1.42):
+            q,_ = rig.pose({side+'Hand':[angle,0,0]})
+            ratio = perimeter(q)/perimeter(rig.rest)
+            assert .95<ratio<1.04,(side,u,angle,ratio)
     for direction in [-1,1]:
         label = 'Flex' if direction<0 else 'Extend'
         check(side+' wrist',(x*s>570)&(x*s<740),{side+'Hand':[0,0,s*direction*.63]},

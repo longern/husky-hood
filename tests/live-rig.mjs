@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
-import {poseArm,relaxedArm,axillaWeight} from '../model/live/elbow.js'
+import {flexDriver} from '../model/live/flex.mjs'
+import {poseArm,relaxedArm,axillaWeight,trackedArm} from '../model/live/elbow.js'
 
 function load(file){
  const raw=readFileSync(new URL('../live/'+file,import.meta.url))
@@ -40,7 +41,12 @@ function load(file){
  const influence=new Float64Array(joints.length)
  for(let i=0;i<ids.length;i+=4){
   let sum=0
+  const active=new Set()
   for(let k=i;k<i+4;k++){
+   if(w[k]>0){
+    assert.ok(!active.has(ids[k]))
+    active.add(ids[k])
+   }
    assert.ok(ids[k]<joints.length && w[k]>=0)
    sum+=w[k]
    influence[ids[k]]+=w[k]
@@ -54,16 +60,32 @@ function load(file){
  return {doc,parent,joints,influence,world,read}
 }
 
-test('S18 exports share pivots and use ten driven supports in VRM 1.0',()=>{
+test('S18 exports share pivots and use ten supports plus eight axial twist bones in VRM 1.0',()=>{
  const current=load('S18-Live-1.0.vrm'),compat=load('S18-Live.vrm')
  assert.equal(compat.joints.length,59)
- assert.equal(current.joints.length,69)
+ assert.equal(current.joints.length,77)
  for(const [i,n] of compat.joints.entries()){
   const p=current.world(current.joints[i])
   const q=compat.world(n).multiply(new T.Vector3(-1,1,-1))
   assert.ok(p.distanceTo(q)<1e-6,n.name)
  }
  for(const side of ['left','right']){
+  for(let k=1;k<=3;k++){
+   const id=current.joints.findIndex(n=>n.name===side+'ForearmTwist'+k)
+   const n=current.joints[id],{roll}=n.extensions.VRMC_node_constraint.constraint
+   assert.equal(current.doc.nodes[roll.source].name,side+'Hand')
+   assert.equal(current.parent.get(n).name,side+'LowerArm')
+   assert.equal(roll.weight,k/3)
+   assert.ok(current.influence[id]>1)
+  }
+  const twist=current.joints.findIndex(n=>n.name===side+'UpperArmTwist')
+  const bone=current.joints[twist]
+  const {roll}=bone.extensions.VRMC_node_constraint.constraint
+  assert.equal(roll.rollAxis,'X')
+  assert.equal(current.doc.nodes[roll.source].name,side+'UpperArm')
+  assert.equal(current.parent.get(bone).name,side+'ShoulderSupport')
+  assert.deepEqual(bone.translation,[0,0,0])
+  assert.ok(roll.weight>0 && roll.weight<1 && current.influence[twist]>0)
   for(const [support,source] of Object.entries({Elbow:'LowerArm',Shoulder:'UpperArm',Hip:'UpperLeg',HipFront:'UpperLeg',Knee:'LowerLeg'})){
    const i=current.joints.findIndex(n=>n.name===side+support+'Support')
    const node=current.joints[i]
@@ -153,6 +175,10 @@ test('the sternum opens into the upper abdomen and both lower chest curves survi
 })
 
 function skinArm(rig,side,...angles){
+ return posedArm(rig,side,angles,false)
+}
+
+function posedArm(rig,side,angles,drive){
  const sign=side==='left'?1:-1
  const {doc,read,joints,parent,world}=rig
  const suit=doc.meshes.find(m=>m.name==='Suit')
@@ -164,12 +190,27 @@ function skinArm(rig,side,...angles){
  const basis=doc.extensions.VRM?new T.Vector3(-1,1,-1):new T.Vector3(1,1,1)
  const bones={},get=name=>bones[name]??=new T.Object3D()
  poseArm(get,side,sign,...angles)
+ const fields=[]
+ if(drive){
+  const keys=suit.extras.targetNames
+  const values=suit.weights.slice()
+  const dictionary=Object.fromEntries(keys.map((key,i)=>[key,i]))
+  flexDriver({morphTargetDictionary:dictionary,morphTargetInfluences:values},get)()
+  for(const [i,w] of values.entries()){
+   if(w>0 && !keys[i].endsWith('Axilla'))fields.push([read(part.targets[i].POSITION),w])
+  }
+ }
  // Apply the same local rotation constraints as the VRM 1.0 viewer.
  function posed(n){
   if(!n)return new T.Matrix4()
   const q=get(n.name).quaternion.clone()
   const c=n.extensions?.VRMC_node_constraint.constraint.rotation
   if(c)q.slerp(get(doc.nodes[c.source].name).quaternion,c.weight)
+  const roll=n.extensions?.VRMC_node_constraint.constraint.roll
+  if(roll){
+   const source=get(doc.nodes[roll.source].name).quaternion
+   q.slerp(new T.Quaternion(source.x,0,0,source.w).normalize(),roll.weight)
+  }
   const t=new T.Vector3(...n.translation).multiply(basis)
   return posed(parent.get(n)).multiply(new T.Matrix4().makeRotationFromQuaternion(q).setPosition(t))
  }
@@ -180,12 +221,80 @@ function skinArm(rig,side,...angles){
   if(rest.x*sign<.07 || rest.x*sign>.41 || rest.y<1.1)continue
   bind[i]=rest.clone()
   rest.addScaledVector(new T.Vector3().fromArray(delta,i*3).multiply(basis),weight)
+  for(const [a,amount] of fields)rest.addScaledVector(new T.Vector3().fromArray(a,i*3),amount)
   const v=new T.Vector3()
   for(let k=i*4;k<i*4+4;k++)v.addScaledVector(rest.clone().applyMatrix4(skin[idx[k]]),w[k])
   points[i]=v.multiplyScalar(1000)
  }
- return {points,bind,faces}
+ const pivot=key=>new T.Vector3().setFromMatrixPosition(posed(joints.find(n=>n.name===side+key))).multiplyScalar(1000)
+ return {points,bind,faces,shoulder:pivot('UpperArm'),elbow:pivot('LowerArm')}
 }
+
+// Integrate the oriented cut edges of the final posed triangles. Each
+// arm section has its own local plane, including when the elbow lifts.
+function armArea({points,bind,faces,shoulder,elbow},fraction){
+ const axis=elbow.clone().sub(shoulder).normalize()
+ const origin=shoulder.clone().lerp(elbow,fraction)
+ const offsets=points.map((p,i)=>Math.abs(bind[i].x)>.147 && bind[i].y>1.265?p.clone().sub(origin):null)
+ const height=offsets.map(p=>p?.dot(axis))
+ // A plane through a hanging arm also cuts the ribcage. Follow only
+ // the closed loop around the bone and weld coincident UV boundaries.
+ const edges=new Map()
+ const key=p=>p.toArray().map(x=>Math.round(x*1e5)).join(',')
+ for(let i=0;i<faces.length;i+=3){
+  const a=faces[i],b=faces[i+1],c=faces[i+2]
+  if(!offsets[a] || !offsets[b] || !offsets[c])continue
+  if((height[a]>0)===(height[b]>0) && (height[b]>0)===(height[c]>0))continue
+  let start,end
+  for(let j=0;j<3;j++){
+   const u=faces[i+j],v=faces[i+(j+1)%3]
+   if((height[u]>0)===(height[v]>0))continue
+   const p=offsets[u].clone().lerp(offsets[v],height[u]/(height[u]-height[v]))
+   if(height[u]>0)start=p
+   else end=p
+  }
+  edges.set(key(start),[start,end])
+ }
+ for(const first of edges.keys()){
+  let at=first,area=0,angle=0
+  while(edges.has(at)){
+   const [a,b]=edges.get(at)
+   edges.delete(at)
+   const cross=new T.Vector3().crossVectors(a,b).dot(axis)
+   area+=cross
+   angle+=Math.atan2(cross,a.dot(b))
+   at=key(b)
+  }
+  if(at===first && Math.abs(angle)>6.28)return Math.abs(area)/200
+ }
+ assert.fail('open upper arm cut at '+fraction)
+}
+
+test('S18 sleeve holds its proximal volume through waves, reaches and axial turn',()=>{
+ const rig=load('S18-Live-1.0.vrm')
+ for(const side of ['left','right']){
+  const at=(...args)=>posedArm(rig,side,args,true)
+  const idle=armArea(at(1.303,-.093,.245,0,0,0,1),.3)
+  assert.ok(idle>91 && idle<96)
+  const wave=at(.632,.29,1.91,1,1,0,0)
+  assert.ok(armArea(wave,.3)>idle && armArea(wave,.3)<116)
+  const raise=(turn,lift=0)=>{
+   const a=trackedArm({swing:0,lift,turn,flex:Math.PI/2,up:1})
+   return at(a.swing,a.lift,a.flex,0,1,0,0,a.turn)
+  }
+  const reference=raise(0)
+  for(const t of [-1,-.5,.5,1,1.396]){
+   const pose=raise(t)
+   for(const fraction of [.3,.5]){
+    const ratio=armArea(pose,fraction)/armArea(reference,fraction)
+    assert.ok(ratio>.94 && ratio<1.06,[side,t,fraction,ratio].join(' '))
+   }
+  }
+  const reach=armArea(raise(1.047,1.56),.3)
+  assert.ok(reach>98 && reach<118,side+' forward reach '+reach)
+ }
+})
+
 
 // Each test patch is chosen in bind space, before the arm turns towards the chest.
 function patchTriangles({points,bind,faces},select){
@@ -269,10 +378,11 @@ test('both forearms use a hinge and wrist orientation is continuous across the s
    return bones.get(key)
   }
   let last=null
-  for(let i=0;i<=245;i++){
+  for(let i=0;i<=270;i++){
    poseArm(get,side,sign,.63,.33,i/100,1,1,0)
    const q=get(side+'LowerArm').quaternion
-   assert.ok(Math.abs(q.x)+Math.abs(q.z)<1e-7 && Math.abs(q.y)<.897)
+   assert.ok(Math.abs(q.x)+Math.abs(q.z)<1e-7 && Math.abs(q.y)<Math.sin((125*Math.PI/180+.19)/2))
+   if(i===270)assert.ok(Math.abs(q.y)>Math.sin((124.9*Math.PI/180+.1898)/2))
    const wrist=get(side+'UpperArm').quaternion.clone().multiply(q).multiply(get(side+'Hand').quaternion)
    if(last)assert.ok(wrist.angleTo(last)<.025)
    last=wrist

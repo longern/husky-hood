@@ -26,6 +26,12 @@
 
 [查看唇线开合对照图](review/S18-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 50% 与完全张口。动捕版按 S18 的眼孔和唇线重做了眼睑、吻部开口与口腔内衬。[查看眨眼、视线和领口近景](review/S18-Eyes.png)。
 
+[查看连续屈伸视频](review/S18-Elbow.mp4)　·　[侧面屈肘对照](review/S18-ElbowBend.png)　·　[伸展和斜视对照](review/S18-ElbowAngles.png)　·　[挥手和前伸](review/S18-ElbowLive.png)　·　[屈肘和上举](review/S18-ElbowLift.png)
+
+上臂和前臂现在随屈肘角度逐渐贴近。肘窝的软组织挤压在建模时求解并烘焙，网页和 Blender 按姿势插值播放。大角度屈肘时保留细小间隙以降低穿插风险。
+
+上一次肩部调整中，网页和直播版 Blender 工程用左右独立的上臂扭转骨和姿势修正，减轻抬臂、屈肘及旋转时肩下方的塌陷。查看[挥手、侧平举屈肘和前抬对比](review/S18-ArmFlex.png)与[过渡、平举和过头屈肘对比](review/S18-ArmLift.png)。外部 VRM 1.0 播放器需支持扭转约束并另配形态键驱动，VRM 0.x 兼容版保留原绑定。
+
 在直播版 Blender 工程中选择骨架 `S18 · Live`，在对象自定义属性中拖动 `jawOpen` 可预览开合。嘴角和舌头可单独调整。[查看下颌控制和检查方法](model/live/README.md#下颌和口腔)。
 
 摄像头动捕需要浏览器在页面和独立 Worker 中都能使用 WebGPU。人脸、表情、身体和双手的模型推理以及角色渲染都使用 WebGPU。缺少 WebGPU 时，支持 WebGL 2 的设备仍可预览角色，摄像头动捕不可用。

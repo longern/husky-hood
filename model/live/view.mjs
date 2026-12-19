@@ -45,6 +45,9 @@ if(signal.aborted){VRMUtils.deepDispose(obj.scene);return}
 const vrm=obj.userData.vrm
 VRMUtils.rotateVRM0(vrm)
 fitStudioMaterials(vrm.scene,vrm.meta.metaVersion==='0')
+// Animated bounds can move outside the first rendered pose, particularly
+// when the head drops into a close-up during a squat.
+vrm.scene.traverse(o=>{if(o.isSkinnedMesh)o.frustumCulled=false})
 scene.add(vrm.scene)
 const sampleJaw=jawDriver(vrm.scene)
 const bone=name=>vrm.humanoid.getNormalizedBoneNode(name)

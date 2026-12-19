@@ -249,3 +249,96 @@ test('individual glove correctives follow normalized VRM finger joints and retur
   }
  }
 })
+
+test('the S18 sleeve blend is continuous, independent and releases on return',()=>{
+ const {bone,flex,weight}=fixture()
+ const fields=names.filter(key=>key.startsWith('leftSleeve'))
+ assert.equal(fields.length,9)
+ const rest=side=>poseArm(bone,side,side==='left'?1:-1,1.303,-.093,.245,0,0,0,1)
+ rest('right')
+ let previous
+ for(let i=0;i<=240;i++){
+  const t=1-Math.abs(i-120)/120
+  poseArm(bone,'left',1,1.303-.671*t,-.093+.383*t,.245+1.665*t,t,t,0,1-t)
+  flex()
+  const current=fields.map(weight)
+  const sum=current.reduce((a,b)=>a+b,0)
+  assert.ok(current.every(v=>v>=0 && v<=1))
+  assert.ok(sum<=1.00001)
+  if(i===0 || i===240)assert.equal(sum,0)
+  if(i===120)assert.ok(sum>.9999 && weight('leftSleeveWave')>.5)
+  for(const field of fields)assert.equal(weight(field.replace('left','right')),0)
+  if(previous)assert.ok(current.every((v,j)=>Math.abs(v-previous[j])<.05))
+  previous=current
+ }
+})
+
+test('elbow compression transfers between adjacent poses, then fully releases',()=>{
+ const {bone,flex,weight}=fixture()
+ for(const [side,s] of [['left',1],['right',-1]]){
+  const other=s===1?'right':'left'
+  const levels=[100,105,110,115,120,125]
+  let last=levels.map(()=>0)
+  for(let i=0;i<=1080;i++){
+   const d=(540-Math.abs(i-540))*.25
+   poseArm(bone,side,s,.07,.08,d*Math.PI/180+.1898,0,1,0,0,1.39)
+   flex()
+   const a=levels.map(deg=>weight(side+'ElbowPress'+deg))
+   const sum=a.reduce((x,y)=>x+y,0)
+   assert.ok(a.every((w,j)=>w>=0 && w<=1 && Math.abs(w-last[j])<.05001))
+   assert.ok(a.filter(w=>w>0).length<=2)
+   if(d<=95)assert.ok(sum<1e-8)
+   if(d>=100)assert.ok(Math.abs(1-sum)<1e-7)
+   if(d===110)assert.ok(weight(side+'ElbowPress110')>.9999)
+   if(d>=132)assert.ok(weight(side+'ElbowPress125')>.95)
+   for(const deg of levels)assert.equal(weight(other+'ElbowPress'+deg),0)
+   last=a
+  }
+ }
+})
+
+test('high curls clear the hood and keep opposite fingertips apart without popping',()=>{
+ const {bone,flex}=fixture()
+ const driver=createArmDriver(bone,(...args)=>poseArm(bone,...args))
+ const finger=()=>bone('leftIndexDistal').getWorldPosition(new Vector3())
+ const high=[]
+ for(let i=0;i<=170;i++){
+  const a=85+Math.min(i,170-i)
+  const t=trackedArm({swing:(90-a)*Math.PI/180,lift:.14,turn:1.31,flex:1.88,up:.6})
+  for(const [side,s] of [['left',1],['right',-1]]){
+   driver(side,s,t.swing,t.lift,t.flex,0,t.up,0,0,t.turn)
+  }
+  driver.separate()
+  flex()
+  const p=finger(),head=bone('head').getWorldPosition(new Vector3())
+  assert.ok(p.x>.032 && p.distanceTo(head.add(new Vector3(0,.068,-.004)))>.17)
+  if(i)assert.ok(p.distanceTo(high[i-1])<.022)
+  if(i>85)assert.ok(p.distanceTo(high[170-i])<1e-6)
+  high.push(p)
+ }
+})
+
+test('wide squat tracks the boot and toe-down contact uses the outsole, not the ankle',()=>{
+ const {bone,legs,flex,weight}=fixture()
+ const leg={hip:1.34,knee:1.83,open:.36,ankle:-.419}
+ legs([leg,leg])
+ flex()
+ assert.ok(weight('leftHipFlex')>.99)
+ const knee=bone('leftLowerLeg').getWorldPosition(new Vector3())
+ const foot=bone('leftFoot').getWorldPosition(new Vector3())
+ assert.ok(knee.x>foot.x-.06)
+ const toe={hip:0,knee:0,open:0,ankle:.42}
+ legs([toe,toe])
+ const sole=doc.meshes.find(m=>m.name==='Outsole').primitives[0]
+ const acc=doc.accessors[sole.attributes.POSITION]
+ const start=28+raw.readUInt32LE(12)+doc.bufferViews[acc.bufferView].byteOffset+(acc.byteOffset||0)
+ const position=bone('leftFoot').getWorldPosition(new Vector3())
+ let y=Infinity
+ for(let i=0;i<acc.count;i++){
+  const x=raw.readFloatLE(start+12*i)
+  if(x<0)continue
+  const dy=raw.readFloatLE(start+12*i+4)-.077,dz=raw.readFloatLE(start+12*i+8)+.011
+  y=Math.min(y,position.y+Math.cos(toe.ankle)*dy-Math.sin(toe.ankle)*dz)
+ }
+ assert.ok(Math.abs(y-.002)<.00025)
+})

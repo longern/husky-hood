@@ -1,13 +1,42 @@
-// Radians in normalized humanoid space. Only the S17b 1.0 garment has
+// Radians in normalized humanoid space. Only the S18 1.0 garment has
 // these baked fields. All pose weights are recomputed, even on a reset.
 import { Euler, Quaternion, Vector3, MathUtils } from 'three'
+import sole from './sole.json' with {type:'json'}
+import sleeve from './arm-poses.json' with {type:'json'}
+import elbow from './elbow-poses.json' with {type:'json'}
+const elbowSteps=Object.entries(elbow.profiles)
+const pressStep=elbow.contact[1]-elbow.contact[0]
 const {clamp,smoothstep}=MathUtils
 const sides=[['left',1],['right',-1]]
 const xAxis=new Vector3(1,0,0)
 
+// One Gaussian per sampled pose. The centres are also used for the
+// offline volume solve. Compute the weights in the chest frame, keeping
+// signed axial turn separate from the elevation shared with the clavicle.
+function sleeveDriver(suit,index,side){
+ const centres=Object.values(sleeve.poses)
+ const keys=Object.keys(sleeve.poses).map(name=>index[side+'Sleeve'+name])
+ if(keys.some(k=>k===undefined))return ()=>{}
+ const [sd,sr,st,sb]=sleeve.radius
+ const weights=new Float32Array(keys.length)
+ return (down,reach,turn,bend)=>{
+  // Preserve the near-contact solution at rest. Allow a forward reach
+  // to clear the torso even if the arm has little lateral abduction.
+  const release=1-smoothstep(down,.98,1.265)*(1-smoothstep(Math.abs(reach),.12,.67))
+  let sum=0
+  for(let i=0;i<keys.length;i++){
+   const c=centres[i]
+   const d=((down-c[0])/sd)**2+((reach-c[1])/sr)**2+((turn-c[2])/st)**2+((bend-c[3])/sb)**2
+   sum+=weights[i]=Math.exp(-.5*d)
+  }
+  for(let i=0;i<keys.length;i++)suit.morphTargetInfluences[keys[i]]=release*weights[i]/sum
+ }
+}
+
 export function flexDriver(suit,bone){
  const index=suit?.morphTargetDictionary
  if(index?.ThighContact===undefined)return ()=>{}
+ const sleeves={left:sleeveDriver(suit,index,'left'),right:sleeveDriver(suit,index,'right')}
  const put=(key,w)=>{suit.morphTargetInfluences[index[key]]=clamp(w,0,1)}
  const rot=new Quaternion(),axis=new Vector3(),e=new Euler()
  function pair(fwd,back,v){
@@ -22,14 +51,24 @@ export function flexDriver(suit,bone){
    axis.copy(xAxis).applyQuaternion(rot)
    const down=Math.atan2(-s*axis.y,axis.x)-.075
    const reach=Math.asin(clamp(s*axis.z,-1,1))
-   const roll=Math.abs(e.setFromQuaternion(rot,'ZYX').x)
+   const turn=-e.setFromQuaternion(rot,'ZYX').x
    // At the relaxed pose the two surfaces are almost tangent. Release
    // the fine correction before larger adduction, reach or internal roll.
    const contact=smoothstep(down,1.24,1.303)*(1-smoothstep(down,1.303,1.310))
-   put(side+'ArmContact',contact*(1-smoothstep(Math.abs(reach+.093),0,.055))*(1-smoothstep(roll,0,.14)))
+   put(side+'ArmContact',contact*(1-smoothstep(Math.abs(reach+.093),0,.055))*(1-smoothstep(Math.abs(turn),0,.14)))
+   if(index[side+'AxillaFold']!==undefined)
+    put(side+'AxillaFold',smoothstep(turn,.70,1.19)*smoothstep(down,.50,.95)*smoothstep(reach,.06,.44))
    put(side+'ArmRaise',smoothstep(s*e.setFromQuaternion(q('UpperArm'),'ZYX').z,.04,1.065))
    const bend=-s*e.setFromQuaternion(q('LowerArm'),'YZX').y
-   put(side+'ElbowFlex',smoothstep(bend,.08,2.042))
+   sleeves[side](down,reach,turn,bend)
+   if(index[side+'Elbow125']!==undefined){
+    const degrees=MathUtils.radToDeg(bend-elbow.offset)
+    for(const [key,[,start,end]] of elbowSteps)put(side+key,smoothstep(degrees,start,end))
+    if(index[side+'ElbowPress125']!==undefined){
+     const d=Math.min(degrees,elbow.contact.at(-1))
+     for(const a of elbow.contact)put(side+'ElbowPress'+a,1-Math.abs(d-a)/pressStep)
+    }
+   }else put(side+'ElbowFlex',smoothstep(bend,.08,2.042))
    pair(side+'WristFlex',side+'WristExtend',-s*e.setFromQuaternion(q('Hand'),'ZYX').z/.628)
    if(index[side+'IndexCurl']!==undefined){
     for(const digit of ['Index','Middle','Ring','Little']){
@@ -40,12 +79,12 @@ export function flexDriver(suit,bone){
     const thumb=q('ThumbMetacarpal')
     put(side+'ThumbCurl',-s*e.setFromQuaternion(thumb,'XYZ').z/1.08)
    }
-   const thigh=e.setFromQuaternion(q('UpperLeg'),'ZXY')
+   const thigh=e.setFromQuaternion(q('UpperLeg'),'YZX')
    const open=s*thigh.z,hip=-thigh.x
    close-=open
    put(side+'HipFlex',smoothstep(hip,0,1.309))
    put(side+'HipOpen',smoothstep(open,0,.471))
-   // ZXY folds flexion past 90 degrees back into the first quadrant.
+   // Extract the knee hinge without folding angles past 90 degrees.
    // Read the local hinge twist directly for the full knee range.
    const shin=q('LowerLeg')
    const knee=2*Math.atan2(shin.x*Math.sign(shin.w),Math.abs(shin.w))
@@ -76,12 +115,15 @@ export function legDriver(bone){
  const ankles=feet.map(foot=>foot.getWorldPosition(new Vector3()))
  const centreZ=(ankles[0].z+ankles[1].z)*.5
  const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
- function height(foot){
+ function height(foot,i){
   foot.getWorldPosition(p)
   foot.getWorldQuaternion(q)
-  // Heel and front edge in metres from the boot's pivot.
-  const x=localUp.set(0,1,0).applyQuaternion(q.invert())
-  return p.y-.077*x.y+Math.min(-.065*x.z,.164*x.z)-.052*Math.abs(x.x)
+  // Support points of the S18 outsole relative to the ankle, in mm.
+  // Mirror the offset (not the slope) for the other boot.
+  const n=localUp.set(0,1,0).applyQuaternion(q.invert())
+  let h=Infinity
+  for(const point of sole)h=Math.min(h,(i?-n.x:n.x)*point[0]+n.y*point[1]+n.z*point[2])
+  return p.y+.001*h
  }
  const floor=Math.min(...feet.map(height))
  return (legs)=>{
@@ -94,7 +136,10 @@ export function legDriver(bone){
    const {hip,knee,open,ankle}=legs[i]
    const adduct=together*(1-smoothstep(raised,.05,.48))
    const angle=Math.max(0,open)+adduct
-   bone(side+'UpperLeg').rotation.set(-hip,0,s*angle,'ZXY')
+   // In a wide squat, rotate the whole bending plane towards the
+   // toes. Abduction alone would leave the knees pointing inwards.
+   const turnout=Math.min(.54,1.45*Math.max(0,angle))*smoothstep(knee,.13,1.45)*smoothstep(hip,.15,.9)
+   bone(side+'UpperLeg').rotation.set(-hip,s*turnout,s*angle,'YZX')
    bone(side+'LowerLeg').rotation.x=knee
    bone(side+'Foot').rotation.set(ankle,0,-s*angle,'XZY')
   }

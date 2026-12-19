@@ -313,6 +313,7 @@ function draw(){
   const wrist=hands.drive(side,s,now,dt,ease,up,a)
   fitArm(side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t),rest,turn,wrist)
  }
+ fitArm.separate()
  flex()
  for(const [name,value] of Object.entries(head.expressions))expr(name,value)
  if(cam){$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}

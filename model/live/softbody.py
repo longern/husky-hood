@@ -2,6 +2,8 @@
 import json
 import struct
 from pathlib import Path
+import arm_psd
+import elbow_psd
 
 import numpy as np
 from scipy.optimize import minimize
@@ -59,6 +61,7 @@ class Rig:
         pos, self.ids, back = np.unique(xyz, axis=0, return_index=True, return_inverse=True)
         self.back = back.ravel()
         self.rest = pos.astype(float)*1000
+        self.base_normals = read(attrs['NORMAL'],3)[self.ids].astype(float)
         self.tri = self.back[read(p['indices'], 1).reshape(-1, 3)]
         self.j = read(attrs['JOINTS_0'], 4)[self.ids]
         self.w = read(attrs['WEIGHTS_0'], 4)[self.ids].astype(float)
@@ -78,8 +81,11 @@ class Rig:
             angle = pose.get(node['name'], zero)
             c = node.get('extensions',{}).get('VRMC_node_constraint')
             if c:
-                rot = c['constraint']['rotation']
-                angle = np.asarray(pose.get(self.names[rot['source']],zero))*rot['weight']
+                constraint = c['constraint']
+                rot = constraint.get('rotation') or constraint['roll']
+                source = pose.get(self.doc['nodes'][rot['source']]['name'],zero)
+                angle = (arm_psd.roll_rotation(source,rot['weight']) if 'roll' in constraint
+                         else np.asarray(source)*rot['weight'])
             m = np.eye(4)
             m[:3,:3] = Rotation.from_rotvec(angle).as_matrix()
             m[:3,3] = np.asarray(node['translation'])*1000
@@ -94,13 +100,13 @@ class Rig:
         return np.einsum('ijk,ik->ij',m[:,:,:3],xyz)+m[:,:,3], m[:,:,:3]
 
 
-def arm_pose(sign, down=1.303, forward=-.093, flex=.245, roll=0., rest=1.):
+def arm_pose(sign, down=1.303, forward=-.093, flex=.245, roll=0., rest=1., turn_offset=0.):
     side = 'left' if sign==1 else 'right'
     tilt = down+.075
     elevation = np.arccos(np.sin(tilt)*np.cos(forward))
     lift = .55*smooth(.5,2.8,elevation)
     limit = 1.415-.75*smooth(.7,1.4,tilt)-.72*smooth(.10,1.05,-tilt)
-    turn = (limit-.53*smooth(.38,1.15,forward)*smooth(.05,1.1,tilt))*roll*smooth(.1,.68,flex)
+    turn = (limit-.53*smooth(.38,1.15,forward)*smooth(.05,1.1,tilt))*roll*smooth(.1,.68,flex)+turn_offset
     settle = .185*(1-smooth(.28,1.12,elevation))*(1-smooth(.035,.44,abs(turn)))
     shoulder = Rotation.from_euler('xyz',[0,-sign*.32*forward,sign*(lift-settle-.075)])
     upper = shoulder.inv()*Rotation.from_euler('xyz',[-turn,-sign*forward,-sign*tilt])
@@ -265,14 +271,12 @@ def shapes(rig, sign):
     def key(label, joint, angle, mask, depth, compliance):
         pose = {side+joint:np.radians(angle)}
         return side+label, pad_region(rig,mask,pose,depth,compliance)
-    elbow = smooth(137,49,abs(u-428))*smooth(1230,1340,y)
     knee = smooth(153,57,abs(y-542))*smooth(10,54,u)
     hip = smooth(176,75,abs(y-879))*smooth(-2,55,u)
     wrist = smooth(63,21,abs(u-667))*smooth(736,690,u)
     ankle = smooth(27,65,y)*smooth(179,102,y)*smooth(24,80,u)
     # Keep the boot rim, palm pads and collar seams outside the patches.
     shoulder = smooth(161,61,abs(u-200))*smooth(1260,1360,y)*smooth(1478,1432,y)
-    yield key('ElbowFlex','LowerArm',[0,-sign*117,0],elbow,23,11)
     yield key('KneeFlex','LowerLeg',[111,0,0],knee,28,12)
     yield key('HipFlex','UpperLeg',[-75,0,0],hip,31,9)
     yield key('HipOpen','UpperLeg',[0,0,sign*27],hip,31,7)
@@ -347,7 +351,7 @@ def knee_press(rig, sign):
     return np.linalg.solve(m[:,:,:3],delta[:,:,None])[:,:,0]
 
 
-def arm_relief(rig, sign, flex):
+def arm_relief(rig, sign):
     """Broad, oblique envelopes under the suit; forearm bends towards +Z."""
     x, y, z = rig.rest.T
     u = x*sign
@@ -365,19 +369,55 @@ def arm_relief(rig, sign, flex):
     lateral = belly(330,62,133+.25*(u-315),.53)
     tendon = belly(387,37,174,.49)
     brachialis = belly(364,49,64-.16*(u-340),.37)
-    if flex:
-        # Move the flexor peak proximally, exposing the distal tendon.
-        bulge = 11.8*belly(309,63,6-.18*(u-300),.60)
-        bulge -= 3.3*belly(381,35,0,.43)
-        bulge += 2.1*brachialis-1.1*long-1.2*lateral+1.2*tendon
-        pull = -5.4*belly(335,72,7,.68)
-    else:
-        bulge = 4.2*long+6.1*lateral-2.4*tendon+3.1*brachialis
-        bulge += 3.6*belly(326,64,6-.17*(u-310),.57)
-        # Transition below the deltoid, with a low intermuscular groove.
-        bulge -= 2.35*belly(311,73,82,.26)+1.25*belly(259,29,32,.52)
-        pull = 0*u
-    return sleeve[:,None]*np.column_stack([sign*pull,lat*bulge,front*bulge])
+    bulge = 4.2*long+6.1*lateral-2.4*tendon+3.1*brachialis
+    bulge += 3.6*belly(326,64,6-.17*(u-310),.57)
+    # Transition below the deltoid, with a low intermuscular groove.
+    bulge -= 2.35*belly(311,73,82,.26)+1.25*belly(259,29,32,.52)
+    return sleeve[:,None]*np.column_stack([np.zeros_like(u),lat*bulge,front*bulge])
+
+
+def refine_folds(rig, updates):
+    """Relax crowded edge loops in the loaded pose, then undo the skin transform."""
+    graph = hand_graph(rig)
+    x,y,z = rig.rest.T
+
+    def relax(pose, weights, band, steps):
+        matrix = rig.skin(pose)
+        xyz = rig.rest.copy()
+        for key, amount in weights.items():
+            xyz += amount*updates[key]
+        posed = np.einsum('ijk,ik->ij',matrix[:,:,:3],xyz)+matrix[:,:,3]
+        surface = posed.copy()
+        for _ in range(steps):
+            surface += band[:,None]*(graph@surface-surface)*.48
+        return np.linalg.solve(matrix[:,:,:3],(surface-posed)[:,:,None])[:,:,0]
+
+    for side,sign in [('left',1),('right',-1)]:
+        # Round the common fold without closing the gap between calf and thigh.
+        u = sign*x
+        band = smooth(23,74,u)*smooth(96,32,abs(y-548))*smooth(10,-40,z)
+        press = side+'KneePress'
+        a = np.radians(103)
+        delta = relax({side+'LowerLeg':[a,0,0]},
+                      {side+'KneeFlex':smooth(0,1.937,a),press:1.},band,16)
+        # Keep the calf and hamstring bellies full as the crease rolls
+        # towards the back of the knee. Work in the hinge bisector.
+        h = y-542
+        radius = np.exp(-((abs(h)-76)/46)**2)*smooth(15,57,abs(h))
+        pad = radius*smooth(10,-50,z)*smooth(150,104,abs(h))*smooth(25,65,u)
+        volume = np.zeros_like(delta)
+        volume[:,1] = -np.sign(h)*pad*3.7
+        volume[:,2] = -pad*2.6
+        turn = Rotation.from_rotvec([a/2,0,0])
+        matrix = rig.skin({side+'LowerLeg':[a,0,0]})
+        updates[press] += delta+np.linalg.solve(matrix[:,:,:3],turn.apply(volume)[:,:,None])[:,:,0]
+
+        # Fold just behind the pectoral insertion during a tucked forward curl.
+        pose = arm_pose(sign,1.02,.52,1.75,rest=0,turn_offset=1.23)
+        weights = {side+'Sleeve'+k:v for k,v in arm_psd.blend([1.02,.52,1.23,1.75]).items()}
+        weights['ArmContours'] = 1.
+        band = smooth(55,17,abs(u-212))*smooth(70,23,abs(y-1335))*smooth(60,23,abs(z+38))
+        updates[side+'AxillaFold'] = relax(pose,weights,band,10)
 
 
 def write_shapes(rig, updates, path):
@@ -412,16 +452,23 @@ def write_shapes(rig, updates, path):
             acc.update(min=arr.min(0).tolist(),max=arr.max(0).tolist())
         doc['accessors'].append(acc)
         return len(doc['accessors'])-1
+    normal_fields = {}
+    rest_normals = normals(rig.rest,rig.tri)
     for name,change in updates.items():
         # Preserve micron-scale displacements at contact. Restrict the other
         # deltas and normals to moving islands, including a one-ring halo.
-        if 'Contact' not in name:
+        if 'Contact' not in name and 'ElbowPress' not in name:
             change[np.linalg.norm(change,axis=1)<.035] = 0
         reference = rig.rest
         if name.endswith('ArmContact'):
             reference = reference + rig.keys[name.replace('ArmContact','Axilla')]
-        dn = normals(reference+change,rig.tri)-normals(reference,rig.tri)
-        part['targets'].append(dict(POSITION=sparse(change/1000,True),NORMAL=sparse(dn,False)))
+        base = rest_normals if reference is rig.rest else normals(reference,rig.tri)
+        normal_fields[name] = normals(reference+change,rig.tri)-base
+    if 'leftSleeveLift' in updates:
+        elbow_psd.fit_normals(rig,updates,normal_fields,hand_graph(rig),normals)
+        arm_psd.fit_normals(rig,updates,normal_fields,hand_graph(rig),arm_pose,normals)
+    for name,change in updates.items():
+        part['targets'].append(dict(POSITION=sparse(change/1000,True),NORMAL=sparse(normal_fields[name],False)))
         mesh['weights'].append(float(name=='ArmContours'))
         extra['targetNames'].append(name)
     block.update(end=len(part['targets']),endAccessor=len(doc['accessors']))
@@ -442,7 +489,7 @@ def bake(rig, pressure):
     graph = hand_graph(rig)
     fit_gloves(rig,graph)
     updates = dict(pressure)
-    contours = arm_relief(rig,1,False)+arm_relief(rig,-1,False)
+    contours = arm_relief(rig,1)+arm_relief(rig,-1)
     # Keep the proximal inward-facing patch unchanged where it touches the ribs.
     x,y,z = rig.rest.T
     contours *= (1-smooth(1410,1360,y)*smooth(372,306,abs(x)))[:,None]
@@ -455,14 +502,10 @@ def bake(rig, pressure):
         updates.update(finger_shapes(rig,graph,side,sign))
         updates[side+'KneeFlex'] += knee_relief(rig,sign)
         updates[side+'KneePress'] = knee_press(rig,sign)
-        updates[side+'ElbowFlex'] += arm_relief(rig,sign,True)
-        # The underside shares a contact zone with the ribs. Do not push
-        # that patch inwards when the flexor belly shortens.
-        updates[side+'ElbowFlex'] *= (1-smooth(1404,1379,y)*smooth(391,323,abs(x)))[:,None]
-        # Keep the olecranon legible beneath the extended tendon.
-        tip = np.exp(-((x*sign-424)/24)**2-((y-1421)/24)**2)
-        updates[side+'ElbowFlex'][:,2] -= 5.2*tip*smooth(4,-32,z)
+    elbow_psd.bake(rig,updates,graph)
     updates.update(centre_shapes(rig))
+    arm_psd.bake_arms(rig,updates,graph,arm_pose)
+    refine_folds(rig,updates)
     return updates
 
 
@@ -476,4 +519,5 @@ if __name__=='__main__':
         fit_gloves(compat, hand_graph(compat))
         write_vrm(compat.doc,compat.body,path)
     model = Rig()
+    arm_psd.add_twists(model)
     write_shapes(model,bake(model,axillary_contact(model)),AVATAR)
