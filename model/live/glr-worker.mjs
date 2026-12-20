@@ -60,7 +60,7 @@ async function estimate(crop,roi,inspect,time){
   outputs=await model.run(input)
   if(!outputs.every(t=>t.accelerator==='webgpu'))throw Error('GLR requires WebGPU')
   const [xy,variances]=await Promise.all(outputs.map(t=>t.data()))
-  return track.measure(xy,variances,roi,inspect,time)
+  return track.measure(xy,variances,roi,inspect,time,rgb)
  }finally{
   input.delete()
   for(const tensor of outputs||[])tensor.delete()

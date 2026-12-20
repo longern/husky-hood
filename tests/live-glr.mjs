@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {measureGLR,tongueAxes} from '../model/live/glr-face.mjs'
+import {tonguePrior} from '../model/live/glr-tongue.mjs'
 import {createGlrTracker} from '../model/live/glr-track.mjs'
 import {solveGLR} from '../model/live/glr-solve.mjs'
 import {createGlrCapture} from '../model/live/glr-capture.mjs'
@@ -135,7 +136,7 @@ test('tongue confidence tolerates a marginal frame, releases on occlusion, retra
  const weak={...out,v:out.v.slice()}
  // Test the single tip against the old 13 mm boundary while keeping
  // the other tongue observations reliable.
- for(const i of [391,393,394,381,384,724,725])weak.v[i]=(13.3*span/90)**2
+ for(const i of [391,393,394,381,384,724,721])weak.v[i]=(13.3*span/90)**2
  assert.equal(take(out).tongue.out,1)
  assert.ok(take(weak).tongue.out>.55)
  const occluded={...out,v:out.v.slice()}
@@ -185,6 +186,62 @@ test('3D fit separates speech, contact and protrusion and rejects hidden depth',
  assert.equal(measureGLR(xy,v),null)
  xy[0]=NaN
  assert.throws(()=>measureGLR(xy,v),/Invalid GLR/)
+})
+
+// A perfectly orthographic projection has no foreshortening. Introduce
+// apparent blade widening and GLR's non-uniform prediction variances.
+function frontalTongue(){
+ const {xy,v}=fixture({open:true,tip:.95})
+ const cx=xy[2*393]
+ for(const i of ids)if((i>=379&&i<=394)||i>=719){
+  xy[2*i]=cx+1.27*(xy[2*i]-cx)
+  v[i]=18
+ }
+ return {xy,v}
+}
+
+test('frontal depth assistance moves the inspected tongue, preserves lip geometry and respects occlusion',()=>{
+ const {xy,v}=frontalTongue()
+ const t=createGlrTracker()
+ const assisted=t.measure(xy,v,null,true,0)
+ assert.ok(assisted.tongue.assisted&&assisted.tongue.out>.65)
+ assert.deepEqual(assisted.plane,lipPlane(assisted.points))
+ assert.ok(Math.abs(assisted.plane.distance-(27*assisted.tongue.out-7))<.001)
+ const cropped=xy.slice()
+ for(let i=0;i<xy.length;i+=2){
+  cropped[i]=.72*xy[i]-.54*xy[i+1]+150
+  cropped[i+1]=.54*xy[i]+.72*xy[i+1]-55
+ }
+ assert.ok(Math.abs(tonguePrior(xy,v)-tonguePrior(cropped,v.map(z=>.81*z)))<.0001)
+ for(const i of ids)v[i]=90000
+ assert.equal(tonguePrior(xy,v),undefined)
+ assert.equal(t.measure(xy,v,null,true,40).tongue.out,0)
+ // Low likelihood can suppress a spurious lip crossing, but not a
+ // clear extension seen from the same slightly off-centre viewpoint.
+ const near=fixture({open:true,yaw:.12,tip:.42}).dense
+ assert.ok(near.plane.distance>0&&near.tongue.out===0)
+ assert.ok(fixture({open:true,yaw:.12,tip:.95}).dense.tongue.out>.6)
+})
+
+test('upper lip colour can assist lift only, never trigger protrusion or alter the jaw',()=>{
+ const {xy,v}=frontalTongue()
+ const rgb=new Uint8Array(3*448*448).fill(22)
+ const width=Math.hypot(xy[464]-xy[1204],xy[465]-xy[1205])
+ const take=(colour,input={xy,v})=>{
+  for(let y=Math.round(xy[453]);y<xy[453]+width*.25;y++)
+   for(let x=Math.round(xy[452]-.16*width);x<xy[452]+.16*width;x++)
+    rgb.set(colour,3*(448*y+x))
+  return createGlrTracker().measure(input.xy,input.v,null,true,0,rgb)
+ }
+ const plain=measureGLR(xy,v,null,true)
+ const raised=take([160,90,76])
+ assert.ok(raised.tongue.height>.4&&raised.tongue.curl>.1)
+ assert.ok(Math.abs(plain.tongue.out-raised.tongue.out)<.0001)
+ assert.equal(raised.plane.gap,plain.plane.gap)
+ assert.deepEqual(raised.plane,lipPlane(raised.points))
+ assert.deepEqual(take([210,210,210]).tongue,plain.tongue)
+ assert.equal(take([160,90,76],fixture({open:true})).tongue.out,0)
+ assert.equal(take([160,90,76],fixture()).tongue.out,0)
 })
 
 test('side sweep, vertical tilt, and local curl have independent channels',()=>{

@@ -43,12 +43,12 @@ export function createGlrTracker(){
  return {
   calibrate(identity){fixed=lockIdentity(identity);previous=null},
   clear(){previous=null},
-  measure(xy,variance,roi,inspect,time){
+  measure(xy,variance,roi,inspect,time,rgb){
    const dt=time-previous?.time
    const align=dt>0&&dt<250&&alignment(previous.xy,xy)
    const state=align?{...previous,align,dt}:{fixed}
    const filtered=align?stabilize(xy,variance,state):xy
-   const sample=measureGLR(filtered,variance,roi,inspect,state)
+   const sample=measureGLR(filtered,variance,roi,inspect,state,rgb)
    previous=sample?{time,fixed,last:state.fit,xy:filtered.slice(),tongue:sample.tongue}:null
    return sample
   }

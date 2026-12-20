@@ -37,21 +37,21 @@ export function tongueAxes(p){
 }
 
 function tongue(fit,variance,span,previous){
- const {points,plane,confidence,sensitivity}=fit
+ const {points,plane,confidence,sensitivity,assisted,retracted}=fit
  const {valid,tip,distance}=plane
  const sigma=Math.sqrt(variance[tip])*90/span
  // Enter and leave the uncertain region at different levels. Require
  // strong evidence to acquire a protrusion, tolerate small fluctuations
  // only while the same visible tip is being tracked.
  const held=previous?.tracked&&previous.out>0&&distance> -6
- const weak=sensitivity>(held?11:10)
+ const weak=!assisted&&sensitivity>(held?11:10)
  const hidden=confidence<(held ? .043 : .055)||sigma>(held?16:13)
- if(!valid||plane.gap<4||hidden||Math.abs(fit.yaw)>1.05||fit.error>4||weak)
+ if(!valid||plane.gap<4||hidden||Math.abs(fit.yaw)>1.05||fit.error>4||weak||retracted)
   return {out:0,side:0,height:0,curl:0,tracked:false,weak:valid&&weak}
- return {out:tongueTravel(distance),...tongueAxes(points),tracked:true}
+ return {out:tongueTravel(distance),...tongueAxes(points),tracked:true,assisted}
 }
 
-export function measureGLR(xy,variance,roi,inspect=false,track){
+export function measureGLR(xy,variance,roi,inspect=false,track,rgb){
  if(xy.length!==1458||variance.length!==729||!xy.every(Number.isFinite)||
     !variance.every(v=>Number.isFinite(v)&&v>=0))throw Error('Invalid GLR landmarks')
  const x=i=>xy[2*i],y=i=>xy[2*i+1]
@@ -105,7 +105,7 @@ export function measureGLR(xy,variance,roi,inspect=false,track){
  }
  const span=distance(546,175)
  if(span<75||span>320)return null
- const fit=fitHead(xy,variance,span,track)
+ const fit=fitHead(xy,variance,span,track,rgb)
  if(!fit)return null
  const {points,plane,yaw,pitch,roll}=fit
  const l=eye(left),r=eye(right)

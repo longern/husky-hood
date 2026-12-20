@@ -113,7 +113,7 @@ function e(e,t,n){let r=t(`viewport`),i={settings:f,shot:0};function a(t){for(le
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V6a3 3 0 0 1 3-3h3m6 0h3a3 3 0 0 1 3 3v3M3 15v3a3 3 0 0 0 3 3h3m6 0h3a3 3 0 0 0 3-3v-3M8 9v2m8-2v2m-7 4q3 3 6 0"/></svg>
             <select id="faceModel" aria-describedby="faceStatus glrInfo"><option value="mediapipe">MediaPipe</option><option value="glr">GLR-Small · 含舌部</option></select>
           </div>
-          <p id="glrInfo" hidden>GLR 关键点拟合 GNM 三维人脸。睁眼闭嘴后校准。展开面部读数可查看 3D 解算，切换眼部与口腔细节。虚线表示唇面，单目深度仅供参考。首次从 <a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">Hugging Face</a> 下载约 33 MB 模型，另需约 11 MB 运行库。</p>
+          <p id="glrInfo" hidden>正视镜头，睁眼闭嘴后校准。展开面部读数可查看 3D 解算，切换眼部与口腔细节。虚线表示唇面。正面深度不明确时自动辅助估计伸舌幅度，百分比表示角色的目标动作幅度。首次从 <a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">Hugging Face</a> 下载约 33 MB 模型，另需约 11 MB 运行库。</p>
           <label class="switch" id="halfRow" hidden><span>FP16 半精度<small>实验选项，切换后需重新校准</small></span><input id="half" type="checkbox"></label>
         </div>
         <div class="pick">

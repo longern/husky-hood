@@ -161,7 +161,9 @@ export function createFitView($){
   ctx.fillStyle=tracked?'#ffccce':'#bbc7d8'
   const missing=current.tongue.weak?'深度不明 · 请稍侧脸':'舌尖未确认'
   const depth=Math.abs(d)<=2?'估计抵唇':(d<0?'唇内':'唇外')+'约 '+Math.round(Math.abs(d))+' mm'
-  ctx.fillText(tracked?depth:missing,240,161)
+  const travel=target?.tongueOut??current.tongue.out
+  const estimate=travel>0?'辅助估计 · 伸舌 '+Math.round(travel*100)+'%':'伸舌待确认'
+  ctx.fillText(!tracked?missing:current.tongue.assisted?estimate:depth,240,161)
   if(tracked&&current.tongue.out>0){
    const {side,height,curl}=current.tongue
    const axis=(v,positive,negative)=>Math.abs(v)<.32?'':v>0?positive:negative

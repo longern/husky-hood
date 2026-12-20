@@ -1,6 +1,7 @@
 // Reduced Google GNM v4 fit. GLR supplies 2D measurements and pixel
 // variances. Model space is in mm, +Y up and +Z out of the face.
 import {mean,skin,oral,triangles,basis,articulation} from './gnm-data.mjs'
+import {tonguePrior,upperContact} from './glr-tongue.mjs'
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer
 const indices=s=>new Uint16Array(bytes(s))
 export const neutralShape=Float32Array.from(new Int16Array(bytes(mean)),v=>v*.01)
@@ -18,6 +19,8 @@ function unpack([s,d],count){
  })
 }
 const shape=unpack(basis,729),local=unpack(articulation,66)
+const tipIds=[391,393,394,381,721,384,724]
+const tipRows=new Map(tipIds.map(id=>[id,local[tongue.indexOf(id)]]))
 
 // Once calibrated, bake identity into the rest head and remove those
 // columns from every per-frame normal equation. Keep the complete basis
@@ -67,9 +70,8 @@ function leastSquares(size){
     for(let k=0;k<=j;k++)a[start+ids[k]]+=r*u[k]+s*v[k]
    }
   },
-  // Project the inverse normal matrix onto the lip normal. This is
-  // sensitivity to image noise under the prior, not a measured error.
-  uncertainty(row,normal){
+  // Sensitivity to image noise under the prior, not a measured error.
+  depthResponse(row,normal){
    const z=new Float64Array(size)
    for(let j=0;j<row.length;j+=4)
     z[row[j]]=normal[0]*row[j+1]+normal[1]*row[j+2]+normal[2]*row[j+3]
@@ -77,7 +79,14 @@ function leastSquares(size){
     for(let j=0;j<i;j++)z[i]-=a[i*size+j]*z[j]
     z[i]/=a[i*size+i]
    }
-   return Math.hypot(...z)
+   const sensitivity=Math.hypot(...z)
+   // Reuse the Cholesky factor to find the minimum-cost oral mode
+   // direction for a change in tip depth, proportional to H^-1 n.
+   for(let i=size-1;i>=0;i--){
+    for(let j=i+1;j<size;j++)z[i]-=a[j*size+i]*z[j]
+    z[i]/=a[i*size+i]
+   }
+   return {sensitivity,direction:z}
   },
   // A temporal prior in coefficient space. The previous pose has
   // already been compensated for crop motion, so rotation remains free.
@@ -138,13 +147,38 @@ export function lipPlane(p){
  const nx=dy*z-dz*y,ny=dz*x-dx*z,nz=dx*y-dy*x
  const length=Math.hypot(nx,ny,nz),gap=Math.hypot(x,y,z)
  let distance=-Infinity,tip=393
- for(const i of [391,393,394,381,384,724,725]){
+ for(const i of tipIds){
   const d=((p[3*i]-p[top])*nx+(p[3*i+1]-p[top+1])*ny+(p[3*i+2]-p[top+2])*nz)/length
   if(d>distance){distance=d;tip=i}
  }
  return {normal:[nx/length,ny/length,nz/length],gap,tip,distance,valid:y>2&&nz>.6*length&&Number.isFinite(distance)}
 }
-export function fitHead(xy,variance,span,track){
+function moveTip(p,plane,step,target,lift){
+ // Use the native OpenXR tongue_up mode. Keep this update local to
+ // the current observation so a lost cue cannot pull the next fit.
+ if(lift>0){
+  const up=new Float64Array(step.length)
+  const rise=p[3*233+1]+.69*(p[3*226+1]-p[3*233+1])-p[3*393+1]
+  const row=tipRows.get(393)
+  for(let j=0;j<row.length;j+=4)if(row[j]===16)
+   up[16]=lift*Math.max(0,Math.min(10,rise/row[j+2]))
+  for(let k=0;k<tongue.length;k++)deform(p,3*tongue[k],p,local[k],up,0)
+ }
+ // The leading vertex may change over the correction. Stop at the
+ // first intersection with the target plane, not the old leading tip.
+ const n=plane.normal
+ let amount=Infinity
+ for(const [id,row] of tipRows){
+  const d=axial(n,0,p,3*id)-axial(n,0,p,3*226)
+  let rate=0
+  for(let j=0;j<row.length;j+=4)rate+=step[row[j]]*axial(n,0,row,j+1)
+  if(rate>1e-6)amount=Math.min(amount,(target-d)/rate)
+ }
+ if(!Number.isFinite(amount))return
+ for(let j=0;j<step.length;j++)step[j]*=amount
+ for(let k=0;k<tongue.length;k++)deform(p,3*tongue[k],p,local[k],step,0)
+}
+export function fitHead(xy,variance,span,track,rgb){
  let scale=span/90.2,tx=(xy[350]+xy[1092])/2,ty=-(xy[351]+xy[1093])/2
  const prev=track?.last,fixed=track?.fixed
  const rest=fixed?.rest??neutralShape,rows=fixed?expression:shape
@@ -187,7 +221,7 @@ export function fitHead(xy,variance,span,track){
   if(weight<35)return null
   error=Math.sqrt(res/weight)
   // Cold-start on a large out-of-plane turn or a new detection.
-  if(prev&&!step&&error>4)return fitHead(xy,variance,span,{fixed})
+  if(prev&&!step&&error>4)return fitHead(xy,variance,span,{fixed},rgb)
   const c=sys.solve(fixed?i=>i<6?0:4:prior)
   coefficients=c
   if(!c||Math.abs(c[0])>.6)return null
@@ -211,8 +245,28 @@ export function fitHead(xy,variance,span,track){
  const c=sys.solve(()=>2)
  if(!c)return null
  for(let k=0;k<tongue.length;k++)deform(p,3*tongue[k],p,local[k],c,0)
- const plane=lipPlane(p)
- const sensitivity=plane.valid?sys.uncertainty(local[tongue.indexOf(plane.tip)],plane.normal):Infinity
- return {yaw,pitch,roll,points:p,camera:{R,scale,tx,ty},error,plane,sensitivity,confidence:confidence/tongue.length,
+ let plane=lipPlane(p),sensitivity=Infinity,assisted=false,retracted=false
+ if(plane.valid&&plane.gap>=4){
+  const response=sys.depthResponse(tipRows.get(plane.tip),plane.normal)
+  sensitivity=response.sensitivity
+  // Only resolve ambiguity along the lip normal. In profile the ray
+  // geometry already supplies depth. Keep the face and lip fit fixed.
+  if(sensitivity>3.5){
+   const score=tonguePrior(xy,variance)
+   // A narrow, recessed blade during a smile can project at the lips.
+   // Never use that cue to veto a well-resolved protrusion in profile.
+   retracted=score<.05&&sensitivity>5&&plane.distance<sensitivity
+   if(score>1/3){
+    // Invert the protruding part of tongueTravel. Blend continuously
+    // as the measured depth becomes less reliable near frontal views.
+    const mix=Math.min(1,(sensitivity-3.5)/5.5)
+    const target=Math.min(20,plane.distance)*(1-mix)+(27*score-7)*mix
+    moveTip(p,plane,response.direction,target,mix*upperContact(xy,rgb))
+    plane=lipPlane(p)
+    assisted=true
+   }
+  }
+ }
+ return {yaw,pitch,roll,points:p,camera:{R,scale,tx,ty},error,plane,sensitivity,assisted,retracted,confidence:confidence/tongue.length,
   identity:fixed?.identity??coefficients.slice(6,26),expression:coefficients.slice(offset),oral:c}
 }
