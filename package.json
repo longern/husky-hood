@@ -12,6 +12,7 @@
     "test:browser": "node --test --test-concurrency=1 tests/viewer.mjs tests/motion.mjs"
   },
   "dependencies": {
+    "@pixiv/three-vrm-materials-mtoon": "3.6.1",
     "@preact/signals": "^2.5.0",
     "preact": "^10.28.0",
     "three": "^0.180.0"

@@ -24,6 +24,10 @@
 
 [首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S18-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S18-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S18-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S18-Live.blend)
 
+进入「动捕 → 设置」可以打开本机的独立 VRM 0.x 或 1.0 文件，桌面也可拖入。换模保留已开启的摄像头，文件只在本机解析。内置角色可点「下载 S18」保存播放器正在使用的 VRM 1.0，换模后可一键恢复。
+
+「关节与吻部修正」默认开启。S18 的蒙皮、18 个骨骼约束、尾巴弹簧骨和 79 个动态修正通道都在 VRM 1.0 文件里。网页将动作映射到这些通道。关闭修正可对比只使用基础绑定和常规表情的效果。第三方软件是否自动应用额外修正，取决于它能否根据关节角度驱动自定义表情。[查看同姿势渲染对照](review/S18-VRM.png) · [绑定与导入说明](model/live/README.md)
+
 [查看唇线开合对照图](review/S18-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 50% 与完全张口。动捕版按 S18 唇线制作了吻部开口与口腔内衬。
 
 动捕眼型沿用头套默认「原版」的尖角、眼线和暖白眼周，省去 PVC 冲孔。眨眼时上眼皮从黑眼线内沿向下覆盖虹膜，两端眼角固定。[对比头套与新旧动捕眼型](review/S18-EyePrint.png)　·　[查看眨眼与视线](review/S18-Eyes.png)　·　[连续动作预览](review/S18-Live-Blink.mp4)

@@ -20,6 +20,17 @@ select:focus-visible,button:focus-visible{outline:3px solid #3874e6;outline-offs
 
 @media(max-width:360px){.tabs button{padding-inline:8px}#dock button{padding:0 6px}}
 @media(max-height:530px){#panel{max-height:calc(100dvh - 130px)}}
+#avatarControls{padding-bottom:12px;margin-bottom:11px;border-bottom:1px solid #20365c1f}
+#avatarControls .row{gap:8px}
+#modelName{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modelVersion{flex:none;color:#53627b;font-size:11px;font-variant-numeric:tabular-nums}
+#avatarControls .actions{margin-top:10px}
+#avatarControls button{flex:1}
+#avatarControls #importVRM{background:#2459ce;color:#fff;font-weight:500}
+#avatarControls #importVRM:hover{background:#1e4cb4}
+#avatarControls small:not(#modelVersion){display:block;margin-top:7px;font-size:11px;line-height:1.45}
+#avatarControls label{font-size:13px;margin:10px 0 0}
+#panel{overscroll-behavior:contain}
 </style>
 <div class="studio">
 <div id="loading">正在载入 S18 模型…</div>
@@ -32,6 +43,20 @@ select:focus-visible,button:focus-visible{outline:3px solid #3874e6;outline-offs
 <div class="line">肩部<meter id="ms" value="0" max="1"></meter></div>
 <button id="self">查看摄像头</button></div>
 <section class="glass ui panel" hidden id="panel">
+<div id="avatarControls">
+<div class="row"><span id="modelName" dir="auto"></span><small id="modelVersion"></small></div>
+<div class="row actions">
+<input hidden type="file" id="vrmFile" accept=".vrm">
+<button id="importVRM"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>打开 VRM</button>
+<button id="downloadVRM">下载 S18</button>
+<button hidden id="restore">恢复 S18</button>
+</div>
+<small id="modelStatus" role="status"></small>
+<div id="enhanceRow" hidden>
+<label>关节与吻部修正<input type="checkbox" id="enhanced" checked aria-describedby="driveInfo"></label>
+<small id="driveInfo"></small>
+</div>
+</div>
 <div class="row"><strong>画面与跟踪</strong><button id="clean">纯净画面</button></div>
 <label>身体追踪<select id="bodyModel" aria-describedby="bodyStatus hmrInfo"><option value="lite">Pose Lite · 原版</option><option value="hmr">InstantHMR · 70 点</option></select></label>
 <small id="bodyStatus" role="status"></small>

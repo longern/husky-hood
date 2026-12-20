@@ -55,9 +55,9 @@ export function poseArm(bone,side,sign,down,forward,angle,plane,up,wave,rest=0,m
  // Let the clavicle settle when hanging. Release this depression
  // progressively as the arm lifts or rolls to clear the ribcage.
  const settle=.185*(1-smoothstep(elevation,.28,1.12))*(1-smoothstep(Math.abs(turn),.035,.44))
- shoulder.rotation.set(0,-sign*reach,sign*(lift-settle-.075),'ZYX')
+ shoulder?.rotation.set(0,-sign*reach,sign*(lift-settle-.075),'ZYX')
  upper.rotation.set(-turn,-sign*forward,-sign*tilt,'ZYX')
- upper.quaternion.premultiply(roll.copy(shoulder.quaternion).invert())
+ if(shoulder)upper.quaternion.premultiply(roll.copy(shoulder.quaternion).invert())
  // A small carrying angle keeps the relaxed forearm clear of the hip.
  // Fade this out whenever a tracked arm or a gesture takes over.
  fore.rotation.set(0,-sign*bend,sign*.2*rest,'ZYX')

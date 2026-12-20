@@ -18,7 +18,7 @@ try {
   const {mountLive} = await import(url)
   URL.revokeObjectURL(url)
   const player = await mountLive(document.querySelector('.studio'), await raw('avatar'), tracking, new AbortController().signal)
-  window.vrm = player.vrm
+  Object.defineProperty(window,'vrm',{get:()=>player.vrm})
   window.setview = player.setview
   window.renderOnce = () => player.renderer.render(player.scene, player.camera)
   window.ready = true

@@ -84,7 +84,7 @@ function poseDigits(bone,side,s,pose,rest,mix){
   const turns=[d.a,d.b,d.c]
   for(let k=0;k<3;k++){
    const finger=bone(side+fingers[j]+joints[k])
-   finger.rotation.set(0,k?0:-s*d.fan*mix,-s*lerp(rest,turns[k],mix),'ZYX')
+   finger?.rotation.set(0,k?0:-s*d.fan*mix,-s*lerp(rest,turns[k],mix),'ZYX')
   }
  }
  // Sweep outside the bent index before opposing it. There is more
@@ -94,12 +94,12 @@ function poseDigits(bone,side,s,pose,rest,mix){
  const cross=free(0)*(.06+.94*free(1))*f
  const spread=pose.opening*mix*(1-f)+.39*f+.36*arc-.21*cross
  const bend=1.08*f*(2-f)-.36*cross
- bone(side+'Thumb'+thumb[0]).rotation.set(.22*f+.08*cross,-s*spread,-s*bend,'XYZ')
- bone(side+'Thumb'+thumb[1]).rotation.set(.22*f,s*(.31*f-.21*arc+.13*cross),-s*.04*f,'XYZ')
+ bone(side+'Thumb'+thumb[0])?.rotation.set(.22*f+.08*cross,-s*spread,-s*bend,'XYZ')
+ bone(side+'Thumb'+thumb[1])?.rotation.set(.22*f,s*(.31*f-.21*arc+.13*cross),-s*.04*f,'XYZ')
  // Roll the thumb pad toward the fingers along the fitted distal axis.
  const tip=bone(side+'Thumb'+thumb[2])
- tip.rotation.set(0,s*(.85*f-.1*mix),0)
- tip.rotateOnAxis(thumbAxis[s===1?0:1],.73*f)
+ tip?.rotation.set(0,s*(.85*f-.1*mix),0)
+ tip?.rotateOnAxis(thumbAxis[s===1?0:1],.73*f)
 }
 
 // Solve orientation relative to the moving forearm. Separate pronation

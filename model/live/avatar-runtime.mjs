@@ -1,0 +1,182 @@
+// Load a self-contained VRM into the same scene for the online and offline players.
+import {Box3, LoadingManager, Vector3} from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {MToonNodeMaterial} from '@pixiv/three-vrm-materials-mtoon/nodes'
+import {VRMLoaderPlugin, VRMUtils, VRMRequiredHumanBoneName, MToonMaterialLoaderPlugin,
+        VRMLookAtBoneApplier} from './vendor/three-vrm.module.min.js'
+import {poseArm, axillaWeight, createArmDriver, trackedArm} from './elbow.js'
+import {fitStudioMaterials} from './studio.mjs'
+import {flexDriver, legDriver} from './flex.mjs'
+import {jawDriver} from './face-motion.mjs'
+
+const required = Object.values(VRMRequiredHumanBoneName)
+export function inspectVRM(bytes) {
+ const v = new DataView(bytes)
+ if (v.byteLength < 28 || v.getUint32(0) !== 0x676c5446 || v.getUint32(4,true) !== 2 ||
+     v.getUint32(8,true) !== v.byteLength || v.getUint32(16) !== 0x4a534f4e) throw Error('Invalid GLB')
+ const length = v.getUint32(12,true)
+ if (length > bytes.byteLength-20) throw Error('Invalid header length')
+ const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,length)))
+ const {VRM,VRMC_vrm} = doc.extensions || {}
+ const refs = VRMC_vrm?.humanoid?.humanBones ?? VRM?.humanoid?.humanBones
+ const bones = Array.isArray(refs) ? Object.fromEntries(refs.map(b=>[b.bone,b])) : refs
+ if (!bones || !required.every(key=>doc.nodes?.[bones[key]?.node])) throw Error('Incomplete VRM humanoid')
+ for (const entry of [...(doc.buffers||[]), ...(doc.images||[])]) {
+  if (entry.uri && !/^data:/i.test(entry.uri)) throw Error('External asset')
+ }
+ return VRMC_vrm ? '1.0' : '0.x'
+}
+
+export function createFaceOutput(vrm) {
+ const manager = vrm.expressionManager, look = vrm.lookAt
+ const has = key=>!!manager?.getExpression(key)
+ const expr = (key,value)=>manager?.setValue(key,value)
+ const boneGaze = look?.applier instanceof VRMLookAtBoneApplier
+ const blinkBoth = has('blink') && !(has('blinkLeft') && has('blinkRight'))
+ if (look) {
+  look.autoUpdate=false
+  look.update(0)
+ }
+ return values=>{
+  for (const [key,value] of Object.entries(values)) {
+   if (blinkBoth && key.startsWith('blink')) continue
+   if (boneGaze && key.startsWith('look')) continue
+   expr(key,value)
+  }
+  if (blinkBoth) expr('blink', (values.blinkLeft+values.blinkRight)*.5)
+  if (boneGaze) {
+   look.yaw=30*(values.lookLeft-values.lookRight)
+   look.pitch=20*(values.lookDown-values.lookUp)
+  }
+  if (has('aa')) {
+   // Some avatars expose only a single opening, with no rounded vowels.
+   let missing=0
+   for (const [key,amplitude] of [['ih',.26],['ou',.46],['ee',.53],['oh',.86]]) {
+    if (!has(key)) missing+=values[key]*amplitude
+   }
+   if (missing) expr('aa',values.aa+missing)
+  }
+ }
+}
+
+function frameFor(vrm,bone) {
+ const head=bone('head').getWorldPosition(new Vector3())
+ const foot=Math.min(...['leftFoot','rightFoot'].map(k=>bone(k).getWorldPosition(new Vector3()).y))
+ const span=head.y-foot
+ if (!(span>0 && Number.isFinite(span))) throw Error('Invalid humanoid scale')
+ // Keep long weapons, tails and helper meshes from shrinking the whole character.
+ const box=new Box3().setFromObject(vrm.scene,true)
+ const top=Math.min(head.y+span*.65, Math.max(head.y+span*.11,box.max.y))
+ const bottom=Math.max(foot-span*.22,Math.min(foot,box.min.y))
+ const height=top-bottom
+ const shoulders=['leftUpperArm','rightUpperArm'].map(n=>bone(n).getWorldPosition(new Vector3()))
+ return {head,top,bottom,height, centre:shoulders[0].lerp(shoulders[1],.5)}
+}
+
+// A VRM expression can store the shape, but has no bone-angle input. Route
+// computed weights through the same public expressions other hosts can set.
+// Older S18 files only have the raw mesh targets.
+function poseChannels(vrm, suit) {
+ const manager=vrm.expressionManager
+ const index=suit.morphTargetDictionary
+ const channels=Object.entries(index).filter(([key])=>key!=='ArmContours')
+ const bound=channels.every(([key])=>manager?.getExpression('s18_'+key))
+ const values=suit.morphTargetInfluences.slice()
+ return {
+  morphTargetDictionary:index,morphTargetInfluences:values,
+  apply(enabled){
+   for (const [name,i] of channels) {
+    const value=enabled ? values[i] : 0
+    if(bound)manager.setValue('s18_'+name,value)
+    else suit.morphTargetInfluences[i]=value
+   }
+  }
+ }
+}
+
+function makeRig(vrm,version) {
+ const legacy=version==='0.x'
+ VRMUtils.rotateVRM0(vrm)
+ vrm.scene.updateMatrixWorld(true)
+ const bone=name=>vrm.humanoid.getNormalizedBoneNode(name)
+ if (!required.every(bone)) throw Error('Missing required bone')
+ const mesh=vrm.scene.getObjectByName('Suit')
+ const isS18=(vrm.meta.name??vrm.meta.title)==='S18 Husky • Live' &&
+  mesh?.morphTargetDictionary?.leftAxilla!==undefined &&
+  ['chest','upperChest','neck',...['left','right'].flatMap(side=>
+   ['Shoulder','ThumbMetacarpal','ThumbDistal',...['Index','Middle','Ring','Little'].flatMap(d=>[d+'Intermediate',d+'Distal'])].map(x=>side+x))].every(bone)
+ const suit=isS18 ? poseChannels(vrm,mesh) : null
+ if(isS18) fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap)
+ vrm.scene.traverse(o=>{
+  if(o.isSkinnedMesh){
+   o.frustumCulled=false
+   // Three r180 can produce degenerate skinned tangents. For third-party
+   // materials let the renderer reconstruct a basis from screen derivatives.
+   if(!isS18 && o.geometry.hasAttribute('tangent'))o.geometry.deleteAttribute('tangent')
+  }
+  if(o.isMesh && !o.material?.isMToonMaterial)o.castShadow=o.receiveShadow=true
+ })
+ const frame=isS18?null:frameFor(vrm,bone)
+ const driveFace=createFaceOutput(vrm)
+ const expr=(name,val)=>vrm.expressionManager?.setValue(name,val)
+ const correct=flexDriver(suit,bone)
+ const sampleJaw=isS18 ? jawDriver(vrm.scene) : null
+ const setLegs=legDriver(bone,!!isS18)
+ const setArm=(side,sign,down,forward,...args)=>{
+  poseArm(bone,side,sign,down,forward,...args)
+  const index=suit?.morphTargetDictionary[side+'Axilla']
+  if(index!==undefined)suit.morphTargetInfluences[index]=axillaWeight(down,forward)
+ }
+ // The collision volumes, rest-axis offsets and sleeve samples are measured
+ // on S18. Other humanoids must be usable without fingers or a chest chain.
+ const fitArm=isS18 ? createArmDriver(bone,setArm) :
+  (side,s,down,forward,bend,plane,up,wave,rest,turn,wrist)=>{
+   setArm(side,s,down,forward,bend,plane,up,wave,rest,turn)
+   wrist?.()
+  }
+ const rig={
+  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,
+  name:vrm.meta.name || vrm.meta.title || 'VRM',
+  canCorrect:!!isS18, enhanced:!!isS18,
+  trackedArm:isS18?trackedArm:pose=>({...pose,swing:pose.swing-.075}),
+  reset(){
+   vrm.humanoid.resetNormalizedPose()
+   vrm.expressionManager?.resetValues()
+   if(suit)suit.morphTargetInfluences.fill(0)
+  },
+  update(dt){
+   if(rig.enhanced)correct()
+   suit?.apply(rig.enhanced)
+   if(legacy){
+    for(const {node} of Object.values(vrm.humanoid.normalizedHumanBones)){
+     node.quaternion.x*=-1
+     node.quaternion.z*=-1
+    }
+   }
+   vrm.update(dt)
+   if(rig.enhanced)sampleJaw()
+  },
+  dispose(){vrm.scene.removeFromParent(); VRMUtils.deepDispose(vrm.scene)}
+ }
+ return rig
+}
+
+export async function loadRig(bytes) {
+ const version=inspectVRM(bytes)
+ const manager=new LoadingManager()
+ manager.setURLModifier(url=>{
+  if(!/^(blob:|data:)/i.test(url))throw Error('Expected an embedded VRM asset')
+  return url
+ })
+ const loader=new GLTFLoader(manager)
+ loader.register(parser=>new VRMLoaderPlugin(parser,{
+  mtoonMaterialPlugin:new MToonMaterialLoaderPlugin(parser,{materialType:MToonNodeMaterial})
+ }))
+ const obj=await loader.parseAsync(bytes,'')
+ try {
+  return makeRig(obj.userData.vrm,version)
+ } catch(error) {
+  VRMUtils.deepDispose(obj.scene)
+  throw error
+ }
+}

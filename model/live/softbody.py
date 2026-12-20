@@ -4,6 +4,8 @@ import struct
 from pathlib import Path
 import arm_psd
 import elbow_psd
+import hinge_fit
+from portable import prepare as prepare_vrm
 
 import numpy as np
 from scipy.optimize import minimize
@@ -30,13 +32,18 @@ def normals(v, faces):
 
 
 class Rig:
-    def __init__(self, path=AVATAR):
+    def __init__(self, path=AVATAR, *, rebake=False):
         raw = path.read_bytes()
         end = 20 + struct.unpack_from('<I', raw, 12)[0]
         self.doc = d = json.loads(raw[20:end])
         self.body = raw[end+8:]
         self.mesh = next(m for m in d['meshes'] if m['name']=='Suit')
         self.part = p = self.mesh['primitives'][0]
+
+        # WEIGHTS_0 stores the fitted overlay as a standard sparse accessor.
+        # Rebuild from the unchanged dense skin to avoid accumulating a fit.
+        if rebake:
+            d['accessors'][p['attributes']['WEIGHTS_0']].pop('sparse', None)
 
         def read(i, n):
             acc = d['accessors'][i]
@@ -48,7 +55,8 @@ class Rig:
 
             if 'sparse' in acc:
                 sp = acc['sparse']
-                a = np.zeros((acc['count'], n))
+                a = (block(acc['bufferView'], acc['componentType'], acc['count'], n).copy()
+                     if 'bufferView' in acc else np.zeros((acc['count'], n)))
                 k = sp['indices']
                 ids = block(k['bufferView'], k['componentType'], sp['count'], 1)
                 a[ids.ravel()] = block(sp['values']['bufferView'], 5126, sp['count'], n)
@@ -467,13 +475,23 @@ def write_shapes(rig, updates, path):
     if 'leftSleeveLift' in updates:
         elbow_psd.fit_normals(rig,updates,normal_fields,hand_graph(rig),normals)
         arm_psd.fit_normals(rig,updates,normal_fields,hand_graph(rig),arm_pose,normals)
+    if 'leftElbowFlex' in updates:
+        fitted = hinge_fit.fit(rig,updates,normal_fields,hand_graph(rig))
+        fitted = fitted[rig.back].astype('<f4')
+        changed = np.flatnonzero(np.any(fitted != rig.w[rig.back].astype('<f4'),axis=1))
+        assert changed.size and changed[-1]<65536
+        acc = doc['accessors'][part['attributes']['WEIGHTS_0']]
+        acc['sparse'] = dict(count=len(changed),
+                             indices=dict(bufferView=store(changed.astype('<u2')),componentType=5123),
+                             values=dict(bufferView=store(fitted[changed])))
+
     for name,change in updates.items():
         part['targets'].append(dict(POSITION=sparse(change/1000,True),NORMAL=sparse(normal_fields[name],False)))
         mesh['weights'].append(float(name=='ArmContours'))
         extra['targetNames'].append(name)
     block.update(end=len(part['targets']),endAccessor=len(doc['accessors']))
     extra['flexBake'] = block
-    write_vrm(doc,data,path)
+    write_vrm(doc,prepare_vrm(doc,data),path)
 
 
 def write_vrm(doc, data, path):
@@ -518,6 +536,6 @@ if __name__=='__main__':
     if not compat.mesh['extras'].get('gloveFit'):
         fit_gloves(compat, hand_graph(compat))
         write_vrm(compat.doc,compat.body,path)
-    model = Rig()
+    model = Rig(rebake=True)
     arm_psd.add_twists(model)
     write_shapes(model,bake(model,axillary_contact(model)),AVATAR)

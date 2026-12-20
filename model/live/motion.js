@@ -4,16 +4,17 @@ import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
 import {createHmrCapture} from './hmr-capture.mjs'
 import {handCapture} from './hand-capture.mjs'
 import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
-import {relaxedArm,trackedArm,createArmDriver} from './elbow.js'
+import {relaxedArm} from './elbow.js'
 
 export function bindMotion(root, view, readTracking, signal) {
-const {renderer,scene,camera,controls,ground,vrm,bone,expr,setArm,setview,flex,setLegs}=view
+const {renderer,scene,camera,controls,ground,setview}=view
+const bone=name=>view.rig.bone(name)
 const $=id=>root.querySelector('#'+id)
 let shot=0,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
 let arms={}
 let delay=150,prevResult=0,average=.02,lowered=false
 const video=$('input'),clock=new T.Clock()
-const match=createCameraMatch(camera,controls,bone)
+let match=createCameraMatch(camera,controls,bone)
 let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
@@ -23,6 +24,19 @@ function framing(i=shot){
  shot=i
  root.querySelectorAll('[data-shot]').forEach(el=>el.classList.toggle('selected',+el.dataset.shot===i))
  const aspect=innerWidth/innerHeight
+ const model=view.rig.frame
+ if(model){
+  const {height,top,bottom,centre,head}=model
+  const full=i===1, face=i===2
+  const topSpace=innerWidth<700?82:55, bottomSpace=innerHeight<531?85:133
+  const available=Math.max(.32,1-(topSpace+bottomSpace)/innerHeight)
+  const fill=full?height*1.06:face?Math.max(.28*height,2.25*(top-head.y)):.59*height
+  const h=Math.max(fill/available,height*(full?.68:face?.23:.42)/aspect)
+  const y=full?(top+bottom)/2:face?head.y+(top-head.y)*.18:top+.04*height-fill*.5
+  const c=face?head:centre
+  setview(0,y+(topSpace-bottomSpace)*.5*h/innerHeight,h,'stand',0,c.x,c.z)
+  return
+ }
  let [cy,height,width]=[[1.42,1.21,.68],[.932,2.54,.94],[1.662,.605,.37]][i]
  if(i===1){
   const top=innerWidth<700?82:42,bottom=innerHeight<531?108:154
@@ -239,10 +253,7 @@ async function consume(now){
  }catch(e){if(source===worker)fail(e)}
 }
 const drive=createFaceDriver()
-const fitArm=createArmDriver(bone,setArm)
 let elapsed=0,lastDraw=0
-vrm.lookAt.autoUpdate=false
-if(vrm.lookAt.applier)vrm.lookAt.applier.applyYawPitch=()=>{}
 function draw(){
  const now=performance.now()
  if(cam&&now-lastDraw<hmr.frameInterval(now)){
@@ -273,7 +284,9 @@ function draw(){
   const waiting=busy&&prevResult&&now-prevResult>faceAge()
   msg(waiting?'等待下一帧识别结果…':f?(b?(hmr.active?'跟踪中 · InstantHMR':'跟踪中 · 面部与躯干'):'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
  }
- vrm.humanoid.resetNormalizedPose();vrm.expressionManager.resetValues()
+ const {rig}=view
+ const {setLegs,fitArm,trackedArm}=rig
+ rig.reset()
  const head=drive(f,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
  // A nose moving across the image does not imply a shoulder tilt.
  // If tracking is lost, release to neutral instead of changing drivers.
@@ -309,17 +322,15 @@ function draw(){
   const rest=mix('rest'+side,a?0:1-go,sm)
   const turn=mix('turn'+side,a?.turn??0,sm)
   const plane=mix('plane'+side,go,sm)
-  for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part).rotation.z=-s*(.19-.155*up)
+  for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part)?.rotation.set(0,0,-s*(.19-.155*up))
   const wrist=hands.drive(side,s,now,dt,ease,up,a)
   fitArm(side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t),rest,turn,wrist)
  }
- fitArm.separate()
- flex()
- for(const [name,value] of Object.entries(head.expressions))expr(name,value)
+ fitArm.separate?.()
+ rig.driveFace(head.expressions)
  if(cam){$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
  lastDraw=now
- vrm.update(dt)
- view.sampleJaw()
+ rig.update(dt)
  if(!match.draw(dt,base))controls.update()
  present()
  frameId=requestAnimationFrame(draw)
@@ -334,5 +345,13 @@ if(!queue){
  msg('当前为 WebGL 预览，摄像头动捕需要 WebGPU',Infinity)
 }
 draw()
-
+return function avatarChanged(){
+ match.clear()
+ match=createCameraMatch(camera,controls,bone)
+ const frame=view.rig.frame
+ ground.position.set(frame?.centre.x??0,(frame?.bottom??0)+.002,frame?.centre.z??0)
+ ground.scale.setScalar(frame?frame.height/1.87:1)
+ framing()
+ if($('match').checked)updateMatch(true)
+}
 }

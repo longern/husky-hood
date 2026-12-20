@@ -14,14 +14,15 @@ function load(file){
   const a=doc.accessors[index],view=doc.bufferViews[a.bufferView]
   if(a.sparse){
    const {indices,values,count}=a.sparse
-   assert.equal(a.type,'VEC3')
+   const width=a.type==='VEC4'?4:3
+   assert.equal(a.type,'VEC'+width)
    assert.equal(a.componentType,5126)
    const offset=x=>bytes.byteOffset+doc.bufferViews[x.bufferView].byteOffset+(x.byteOffset||0)
    const ids=indices.componentType===5123?new Uint16Array(bytes.buffer,offset(indices),count)
                                       :new Uint32Array(bytes.buffer,offset(indices),count)
-   const delta=new Float32Array(bytes.buffer,offset(values),count*3)
-   const data=new Float32Array(a.count*3)
-   for(let i=0;i<count;i++)data.set(delta.subarray(3*i,3*i+3),ids[i]*3)
+   const delta=new Float32Array(bytes.buffer,offset(values),count*width)
+   const data=view ? new Float32Array(bytes.buffer,offset(a),a.count*width).slice() : new Float32Array(a.count*width)
+   for(let i=0;i<count;i++)data.set(delta.subarray(width*i,width*(i+1)),ids[i]*width)
    return data
   }
   const offset=view.byteOffset+(a.byteOffset||0)

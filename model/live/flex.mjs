@@ -108,7 +108,7 @@ export function flexDriver(suit,bone){
 
 // Keep the soles at floor level as the knees bend. Use the same normalized
 // skeleton as the pose driver so that tracking does not drift between frames.
-export function legDriver(bone){
+export function legDriver(bone, fitted=true){
  const root=bone('hips')
  const feet=sides.map(([side])=>bone(side+'Foot'))
  const restZ=root.position.z
@@ -117,6 +117,7 @@ export function legDriver(bone){
  const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
  function height(foot,i){
   foot.getWorldPosition(p)
+  if(!fitted)return p.y
   foot.getWorldQuaternion(q)
   // Support points of the S18 outsole relative to the ankle, in mm.
   // Mirror the offset (not the slope) for the other boot.

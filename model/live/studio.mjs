@@ -19,15 +19,22 @@ function grainNormal(map, scale) {
 // The VRM uses the horizontal paint coordinate for pigment and the vertical
 // coordinate for baked visibility. Sample the unshaded row for albedo, then
 // apply visibility only to indirect light. Roughness and IOR are independent.
-function latex(base, frontSign) {
+function latex(base, frontSign, portable) {
   const mat = new T.MeshPhysicalNodeMaterial({
     name: base.name, map: base.map, side: base.side, normalMap: base.normalMap,
     normalScale: base.normalScale, color: base.color, metalness: 0,
     ior: 1.52, roughness: .31, specularIntensity: 1
   })
   if (base.normalMap) mat.normalNode = grainNormal(base.normalMap, base.normalScale)
-  mat.color.multiplyScalar(.85)
-  if (base.name === 'Bicolor') {
+  // The new file includes both the pigment scale and the visibility map.
+  // Keep the normal workaround above even with embedded PBR textures.
+  if (portable) {
+    mat.aoMap = base.aoMap
+    mat.roughness = base.roughness
+  } else {
+    mat.color.multiplyScalar(.85)
+  }
+  if (!portable && base.name === 'Bicolor') {
     mat.map.repeat.y = 0
     mat.map.offset.y = 1 - .5 / mat.map.image.height
     const samples = new Uint8Array(64)
@@ -39,6 +46,8 @@ function latex(base, frontSign) {
     ao.magFilter = ao.minFilter = T.LinearFilter
     ao.needsUpdate = true
     mat.aoMap = ao
+  }
+  if (base.name === 'Bicolor') {
     // Evaluate the finish in bind space before morphing and skinning.
     const p=positionGeometry, x=p.x.abs()
     const chest=smoothstep(1.255,1.322,p.y).mul(smoothstep(1.377,1.46,p.y).oneMinus())
@@ -51,12 +60,12 @@ function latex(base, frontSign) {
   return mat
 }
 
-export function fitStudioMaterials(root, legacy = false) {
+export function fitStudioMaterials(root, legacy = false, portable = false) {
   const replacements = new Map()
   function fit(base) {
     if (replacements.has(base)) return replacements.get(base)
     const rubber = base.name === 'Bicolor' || base.name === 'Hood'
-    const mat = rubber ? latex(base, legacy ? -1 : 1) : base
+    const mat = rubber ? latex(base, legacy ? -1 : 1, portable) : base
     replacements.set(base, mat)
     return mat
   }

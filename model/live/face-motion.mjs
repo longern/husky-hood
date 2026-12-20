@@ -127,15 +127,17 @@ export function poseHead(bone, face, lean, sy, sp, follow=0) {
  // Split one rotation along the spine. Three independently scaled
  // Euler rotations change the aiming direction in a combined turn.
  torso.setFromEuler(euler.set(sp,sy,lean,'YXZ'))
- for(const [n,w] of [['spine',.32],['chest',.38],['upperChest',.3]]){
-  const joint=bone(n)
-  joint.quaternion.slerpQuaternions(neutral,torso,w)
- }
+ const chest=bone('chest'),upper=bone('upperChest')
+ const total=.32+(chest ? .38 : 0)+(upper ? .30 : 0)
+ bone('spine').quaternion.slerpQuaternions(neutral,torso,.32/total)
+ chest?.quaternion.slerpQuaternions(neutral,torso,.38/total)
+ upper?.quaternion.slerpQuaternions(neutral,torso,.30/total)
  relative.setFromEuler(euler.set(face.pitch,face.yaw,face.roll,'YXZ'))
  relative.premultiply(torso.invert()).slerp(neutral,follow)
  const angle=relative.angleTo(neutral)
  if(angle>.94)relative.slerp(neutral,1-(.94+.21*Math.tanh((angle-.94)/.21))/angle)
- const neck=bone('neck').quaternion
+ const neck=bone('neck')?.quaternion
+ if(!neck){bone('head').quaternion.copy(relative);return}
  // Let the neck carry more of a nod than of a turn. Soften large bends
  // at the fitted collar and assign the remaining rotation to the skull.
  euler.setFromQuaternion(relative,'YXZ')
