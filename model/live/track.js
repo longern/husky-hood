@@ -2,29 +2,33 @@ import {measureBody,measureFaces} from './landmarks.mjs'
 // One in-flight frame. Upload once for both WebGPU pipelines.
 let nets,lastPose=-1000
 let history={}
-// Square GLR v4 ROI with 20% margin on each side. Crop the same frame
-// used by MediaPipe, leaving the full bitmap available for InstantHMR.
-function faceCrop(frame,points){
- let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity
- for(const p of points){
-  x=Math.min(x,p.x);r=Math.max(r,p.x)
-  y=Math.min(y,p.y);b=Math.max(b,p.y)
- }
- const size=Math.round(1.4*Math.max((r-x)*frame.width,(b-y)*frame.height))
+// GLR receives an upright square with black padding. The short-range
+// detector supplies only a box. No 478-point or blendshape pass runs here.
+function faceCrop(frame,box){
+ if(!box)return null
+ const size=Math.round(box.size*1.10)
  if(size<40||size>2*Math.max(frame.width,frame.height))return null
- return createImageBitmap(frame,Math.round(((x+r)*frame.width-size)/2),
-  Math.round(((y+b)*frame.height-size)/2),size,size,{resizeWidth:448,resizeHeight:448,resizeQuality:'low'})
+ return {left:Math.round(box.x-size/2),top:Math.round(box.y-size/2),size,height:frame.height}
 }
 self.onmessage=async e=>{
  const {init,frame,time}=e.data
  try{
   if(init){
    const {createTrackers}=await import(init.vision)
-   nets=await createTrackers({face:init.face,pose:init.pose},error=>self.postMessage({error}))
+   nets=await createTrackers({locator:init.locator,pose:init.pose},error=>self.postMessage({error}))
    self.postMessage({ready:true})
   }else{
    nets.upload(frame)
-   const face=await nets.face(frame,time)
+   const {mode,epoch,graphs}=e.data
+   if(graphs)nets.installFace(graphs)
+   if(mode==='glr'){
+    // Forward the crop before pose estimation to overlap the two workers.
+    const roi=faceCrop(frame,await nets.locate(frame))
+    const crop=roi?await createImageBitmap(frame,roi.left,roi.top,roi.size,roi.size,
+     {resizeWidth:448,resizeHeight:448,resizeQuality:'low'}):null
+    self.postMessage({crop,time,epoch,roi},crop?[crop]:[])
+   }
+   const face=mode==='mediapipe'?await nets.face(frame,time):null
    const f=face?measureFaces(face,frame.width/frame.height):null
    const run=time-lastPose>72
    const pose=run?await nets.pose(frame,time):null
@@ -35,13 +39,7 @@ self.onmessage=async e=>{
    if(run)lastPose=time
    // Send the original frame with its own landmarks, never the next
    // video frame. The independent HMR worker can skip frames freely.
-   const result={f,b,time},transfer=[]
-   if(f&&e.data.glr){
-    try{
-     result.crop=await faceCrop(frame,face.faceLandmarks[0])
-     if(result.crop)transfer.push(result.crop)
-    }catch(e){result.cropError=String(e)}
-   }
+   const result={f,b,time,epoch,mode},transfer=[]
    if(b&&e.data.refine){
     result.frame=frame
     result.points=pose.landmarks[0]

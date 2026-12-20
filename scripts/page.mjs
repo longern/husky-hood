@@ -19,7 +19,7 @@ export async function catalog(dev = false) {
     if (!dev) for await (const chunk of createReadStream(path)) hash.update(chunk)
     const digest = dev ? null : hash.digest('hex')
     result[id] = asset(name, size, digest)
-    if (!dev && ['avatar','tracking','hands','hmr','glr'].includes(id)) {
+    if (!dev && ['avatar','tracking','face','hands','hmr','glr'].includes(id)) {
       Object.assign(result[id], {bytes: size, sha256: digest})
     }
   }
@@ -41,6 +41,6 @@ export async function page(assets, {css, app, markup = '', base = false}) {
 
 export async function livePage(assets) {
   const template = await readFile('src/motion/standalone.html', 'utf8')
-  const references = Object.fromEntries(['studio','motion','avatar','tracking','hands','hmr','glr'].map(id => [id, assets[id]]))
+  const references = Object.fromEntries(['studio','motion','avatar','tracking','face','hands','hmr','glr'].map(id => [id, assets[id]]))
   return template.replace('<!-- assets -->', () => JSON.stringify(references).replaceAll('<', '\\u003c'))
 }

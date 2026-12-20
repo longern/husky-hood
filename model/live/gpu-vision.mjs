@@ -110,10 +110,9 @@ function project(kind,roi,coords,world,width,height){
  return {points,metric,next:nextRegion(kind,pixels)}
 }
 
-function tracker(engine,kind,buffer){
- const files=unpackTask(buffer)
+function tracker(engine,kind,files,detector){
  const make=suffix=>engine.network(kind+suffix,files[kind+suffix])
- const detect=make('_detector')
+ const detect=detector??make('_detector')
  const marks=make('_landmarks_detector')
  const blend=kind==='face'?make('_blendshapes'):null
  let regions=[],lastSearch=-Infinity,lastFrame=-Infinity,frameSize=0
@@ -152,6 +151,20 @@ function tracker(engine,kind,buffer){
 export async function createTrackers(models,onError){
  const engine=await createEngine(onError)
  const trackers={upload:engine.upload,dispose:engine.dispose}
- for(const [kind,buffer] of Object.entries(models))trackers[kind]=tracker(engine,kind,buffer)
+ for(const kind of ['pose','hand']){
+  if(models[kind])trackers[kind]=tracker(engine,kind,unpackTask(models[kind]))
+ }
+ if(models.locator){
+  const detect=engine.network('face_detector',new DataView(models.locator))
+  trackers.locate=async({width,height})=>{
+   const result=await detect({x:width/2,y:height/2,size:Math.max(width,height),signed:true,black:true})
+   return detections('face',...result,width,height)[0]
+  }
+  trackers.installFace=({facemesh,blend})=>{
+   trackers.face=tracker(engine,'face',{
+    face_landmarks_detector:new DataView(facemesh),face_blendshapes:new DataView(blend)
+   },detect)
+  }
+ }
  return trackers
 }

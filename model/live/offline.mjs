@@ -19,7 +19,7 @@ startStudio(document.querySelector('.studio'),{
  },
  async readTracking(signal,kind='base'){
   const files={}
-  const sources={glr:['glr'],hmr:['hmr'],hands:['detector','hand'],base:['track','vision','face','pose']}
+  const sources={glr:['glr'],hmr:['hmr'],hands:['detector','hand'],base:['track','vision','locator','pose'],face:['facemesh','blend']}
   for(const key of sources[kind]){
    signal.throwIfAborted()
    files[key]=await raw(key)

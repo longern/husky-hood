@@ -88,14 +88,15 @@ node --test tests/live-*.mjs
 
 首页点「动捕」后，在同一文档内打开全屏对话框。进入前只加载启动按钮和对话框逻辑。角色演示和摄像头跟踪分开加载。静态头套和头模只在点击「加载模型」后请求。首页直接进入动捕或访问 `/live/` 都不会下载这两份 GLB。
 
-在线模式下，`remote-assets.mjs` 对内置 VRM 和四个 `Live-*.bin` 使用同源 Cache Storage 分区 `husky-motion-v1`。缓存键带文件内容版本，读取和写入前均校验文件大小和 SHA-256。写入新版本后清理同路径旧版本。GLR 和 InstantHMR 通过各自的 Worker 在独立分区校验、复用和更新固定版本的外部资源。存储不可用时可以直接联网加载。无需 Service Worker。开发服务器上的无版本资源跳过持久缓存。
+在线模式下，`remote-assets.mjs` 对内置 VRM 和五个 `Live-*.bin` 使用同源 Cache Storage 分区 `husky-motion-v1`。缓存键带文件内容版本，读取和写入前均校验文件大小和 SHA-256。写入新版本后清理同路径旧版本。GLR 和 InstantHMR 通过各自的 Worker 在独立分区校验、复用和更新固定版本的外部资源。存储不可用时可以直接联网加载。无需 Service Worker。开发服务器上的无版本资源跳过持久缓存。
 
 | 操作 | 新加载的资源 |
 | --- | --- |
 | 打开首页 | 只获取基础界面，头套和动捕模型均未加载 |
 | 点「加载模型」 | 加载头模和头套，无动捕资源 |
 | 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和下载按钮，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
-| 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 8.3 MB，含 WebGPU 推理代码、人脸和姿态模型 |
+| 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 5.17 MB，含 WebGPU 推理代码、人脸框定位和 Pose Lite |
+| 摄像头就绪且选中 MediaPipe | `docs/Live-Face.bin` 约 3.12 MB，含 478 点人脸和表情模型 |
 | 摄像头就绪且选中 GLR-Small | `docs/Live-GLR.bin` 约 20 KB，首次加载约 33.36 MB 权重和 11.41 MB 运行库 |
 | 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.8 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
 | 摄像头就绪且开启「双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
@@ -113,16 +114,17 @@ npm start
 
 访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，可在另一终端运行 `node --test tests/motion.mjs` 验证延迟加载、失败重试和摄像头关闭。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
-`npm run build` 生成轻量在线入口 `live/index.html`。`pack.py` 生成可离线打开的 `live/offline.html` 和在线版按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌原版所需的模型，手部模型按开关解压。GLR-Small 和 InstantHMR 仅内嵌加载与推理代码，首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+`npm run build` 生成轻量在线入口 `live/index.html`。`pack.py` 生成可离线打开的 `live/offline.html` 和在线版按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Face.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌原版所需的模型，手部模型按开关解压。GLR-Small 和 InstantHMR 仅内嵌加载与推理代码，首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
 
 ### 可选的 GLR-Small 面部追踪
 
-「面部追踪」默认使用 MediaPipe。选择 GLR-Small 后，摄像头授权、视频流就绪后启动独立 Worker，与基础追踪包并行加载。GLR 权重和运行库并行读取，基础跟踪先就绪时可独立工作。它与身体模型和手部开关相互独立。下载或编译时保留基础跟踪。使用前请等到「729 点」出现，再睁眼、轻闭嘴巴、正视镜头并校准。
+「面部追踪」默认使用 MediaPipe。切换到「GLR-Small · 含舌部」后，摄像头授权且视频就绪时，GLR 的独立 Worker 与基础包并行加载。两种模式共用轻量人脸框定位器。直接启动 GLR 时不会下载 MediaPipe 的 478 点人脸网格和表情模型。由 MediaPipe 切到 GLR 后也会停止这两项推理。身体和手部追踪独立运行。看到「729 点」后，睁眼、轻闭嘴巴、正视镜头并校准。
 
-- [Google GLR-Small v4](https://huggingface.co/google/glr-v4/tree/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a/v4_0/tflite/glr_head_small) 从同帧人脸框裁出的 448×448 RGB 图像预测 729 个二维坐标及方差。`glr-face.mjs` 利用眼睑轮廓、虹膜和内唇点计算眨眼、视线、开合及唇宽变化。校准后根据个人睁眼幅度、视线和唇形调整。头部朝向和其他表情沿用 MediaPipe。舌头仍跟随 VRM 的口型，没有单独的舌头控制通道。
+- [Google GLR-Small v4](https://huggingface.co/google/glr-v4/tree/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a/v4_0/tflite/glr_head_small) 从 448×448 RGB 人脸裁图预测 729 个二维坐标及方差。`glr-pose.mjs` 将相对稳定的面部点拟合到头部模板，求出转头、点头和侧倾。`glr-face.mjs` 从同一组点估计眨眼、视线、眉部、嘴角和唇形。
+- 66 个舌部点位于索引 357–394 和 701–728。口内不可见的舌头也会有预测坐标。算法取舌尖和舌面的部分点，结合内唇位置、置信度和唇缘附近的颜色连续性估计伸出幅度，按嘴角连线方向计算左右偏移。「伸舌」指示条显示平滑后的强度。大幅侧脸、遮挡、彩色灯光或嘴部细节不足时可能漏检或误触发。
 - `glr-worker.mjs` 通过 [LiteRT.js 2.6.0](https://www.npmjs.com/package/@litertjs/core/v/2.6.0) 的 WASM 运行库调度 WebGPU，检查输出张量所在设备。`glr-graph.mjs` 使用 [FlatBuffers](https://github.com/google/flatbuffers) 在内存中把四处矩阵乘法的左输入转置改成显式转置，避免该版本 GPU 编译器误用转置前的形状。原始权重保持不变。上述项目及模型采用 [Apache 2.0](vendor/APACHE-2.0.txt)。
 - `remote-assets.mjs` 对固定地址的下载和缓存做长度与 SHA-256 校验。GLR 的缓存名为 `husky-glr-v1`。缓存损坏会重新下载，浏览器禁用缓存时仍可联网使用。图片和关键点只在本地处理。
-- 每次最多提交一帧。低置信度部位降低融合权重，超过 260 ms 的结果丢弃，连续四次过慢、下载或推理错误会恢复原版。离开页面、关闭摄像头或切回原版都会终止 Worker 并清除校准样本。
+- 每次最多提交一帧。超过 500 ms 的结果丢弃，失去追踪后表情平滑回到中立。下载或推理失败时显示错误，保持用户选定的模式，可手动切换到 MediaPipe。离开页面、关闭摄像头或切换模型会终止 GLR Worker 并清除面部校准样本。
 
 ### 可选的 InstantHMR 身体追踪
 
@@ -208,6 +210,10 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 ## 下颌和口腔
 
 在 Blender 的大纲视图选择骨架 `S18 · Live`，打开对象属性中的自定义属性，将 `jawOpen` 从 0 拖到 1。下颌骨 `Jaw` 最多旋转 20.25°，下牙和牙龈随骨骼刚性转动。左右嘴角分别由 `LipCorner.L` 和 `LipCorner.R` 调整。舌头从根部到舌尖分别由 `TongueRoot`、`TongueMid`、`TongueTip` 控制。手动偏移这些骨骼后需重新检查间隙。源脚本构建 VRM 时不会读取手动调整的姿势。
+
+`tongue.py` 根据哈士奇的[正面](https://images.dog.ceo/breeds/husky/n02110185_4030.jpg)和[侧面](https://images.dog.ceo/breeds/husky/n02110185_2672.jpg)照片调整露在唇外的部分，保留舌背中沟，舌尖宽而圆。[三视图对比](../../review/S18-Tongue.jpg)左列是伸舌初稿，右列是调整后。在 Blender 里先将 `jawOpen` 设为 1，再拖动 `tongueOut`（0 到 1）和 `tongueSide`（−1 到 1）。这是一组预制形态键，未运行实时软体求解。
+
+两份 VRM 都包含 `tongueLift`、`tongueOut`、`tongueLeft`、`tongueRight` 自定义表情。网页在张口后先抬舌越过门齿，再逐渐从抬舌过渡到伸舌，最后叠加左右弯曲。收回时按相反顺序运动。第三方播放器需要支持并映射这些表情，同时联动下颌。可以参考 `face-motion.mjs`，避免闭嘴时直接应用伸舌权重。
 
 `jaw.py` 在角色适配后的尺寸下计算转轴，位于嘴角后方 14 mm。改动 `BACK_MM` 或 `ANGLE` 后，从 `export.py` 起重新构建。嘴角位置仍由 `oral.py` 的唇线决定。离线计算时，下颌、唇边和脸颊使用不同的附着强度和边长约束。下唇与内衬共用一条活动边缘，舌体的 `wide` 和 `round` 可叠加在张嘴动作上。该算法近似动画中的拉伸，未按实测乳胶力学参数标定。
 

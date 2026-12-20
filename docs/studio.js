@@ -42,6 +42,7 @@ function e(e,t,n){let r=t(`viewport`),i={settings:f,shot:0};function a(t){for(le
           <video class="off" id="input" autoplay playsinline muted></video>
           <label>眨眼<meter id="mb" value="0" max="1"></meter></label>
           <label>口型<meter id="mm" value="0" max="1"></meter></label>
+          <label id="tongueLine" hidden>伸舌<meter id="mt" value="0" max="1"></meter></label>
           <label>肩部<meter id="ms" value="0" max="1"></meter></label>
           <div id="handLine" hidden><span><i id="hd" class="dot"></i>双手</span><span id="handCount">等待中</span></div>
           <button id="self" class="secondary">查看摄像头</button>
@@ -105,9 +106,9 @@ function e(e,t,n){let r=t(`viewport`),i={settings:f,shot:0};function a(t){for(le
           <div class="line"><label for="faceModel">面部追踪</label><small id="faceStatus" role="status"></small></div>
           <div class="select">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V6a3 3 0 0 1 3-3h3m6 0h3a3 3 0 0 1 3 3v3M3 15v3a3 3 0 0 0 3 3h3m6 0h3a3 3 0 0 0 3-3v-3M8 9v2m8-2v2m-7 4q3 3 6 0"/></svg>
-            <select id="faceModel" aria-describedby="faceStatus glrInfo"><option value="mediapipe">MediaPipe · 原版</option><option value="glr">GLR-Small · 增强</option></select>
+            <select id="faceModel" aria-describedby="faceStatus glrInfo"><option value="mediapipe">MediaPipe</option><option value="glr">GLR-Small · 含舌部</option></select>
           </div>
-          <p id="glrInfo" hidden>保留原版头部跟踪，增强眼睑、视线与嘴型。首次从 <a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">Hugging Face</a> 下载约 33 MB 模型，另需约 11 MB 运行库。</p>
+          <p id="glrInfo" hidden>GLR 独立追踪头部、表情和舌头。正视镜头，睁眼闭嘴后校准。首次从 <a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">Hugging Face</a> 下载约 33 MB 模型，另需约 11 MB 运行库。</p>
         </div>
         <div class="pick">
           <div class="line"><label for="bodyModel">身体追踪</label><small id="bodyStatus" role="status"></small></div>
@@ -154,4 +155,4 @@ function e(e,t,n){let r=t(`viewport`),i={settings:f,shot:0};function a(t){for(le
     <div class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5zM8.5 12l2.5 2.5 5-5"/></svg>摄像头画面仅在本机处理</div>
   </aside>
 </div>
-`;let c=e.querySelector(`.studio`),l={base:n.tracking,hands:n.hands,hmr:n.hmr,glr:n.glr};t(c,{signal:r,onReady:i,loadAvatar:(e,t)=>a(n.avatar,e,t),async loadRenderer(){let e=new URL(n.motion.url,document.baseURI);s&&e.searchParams.set(`retry`,String(s));try{return await import(e.href)}catch(e){throw s++,e}},readTracking:(e,t=`base`)=>o(l[t],e)})}export{c as mount};
+`;let c=e.querySelector(`.studio`),l={base:n.tracking,face:n.face,hands:n.hands,hmr:n.hmr,glr:n.glr};t(c,{signal:r,onReady:i,loadAvatar:(e,t)=>a(n.avatar,e,t),async loadRenderer(){let e=new URL(n.motion.url,document.baseURI);s&&e.searchParams.set(`retry`,String(s));try{return await import(e.href)}catch(e){throw s++,e}},readTracking:(e,t=`base`)=>o(l[t],e)})}export{c as mount};

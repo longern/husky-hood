@@ -139,24 +139,31 @@ $('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查�
 // Distinguish a slow, successful inference from an explicit miss.
 // The pose worker deliberately skips some input frames.
 let lastPose=0
-const faceAge=()=>sat(delay*2.5,155,ft===prevResult?1650:430)
+const faceAge=()=>glr.active?420:sat(delay*2.5,155,ft===prevResult?1650:430)
 const bodyAge=()=>sat(delay*3.5,430,bt===lastPose?1650:700)
 // A pending inference is not a miss. On a slow GPU the next frame can
 // take longer than the expiry time. Never extend an explicit miss.
 function available(now,time,latest,age,waiting=busy){
  return time>0&&(now-time<age||(waiting&&time===latest&&now-time<8000))
 }
+function faceFresh(now){
+ return glr.active ? ft>0&&now-ft<faceAge() : available(now,ft,prevResult,faceAge())
+}
 function bodyFresh(now,time){
  return available(now,time,lastPose,bodyAge(),hmr.active?hmr.pending:busy)
 }
 function calibrate(){
- if(!face||!available(performance.now(),ft,prevResult,faceAge())){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
+ if(!face||!faceFresh(performance.now())){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
  if(Math.max(face.l,face.r)>.55){msg('请睁开双眼后再校准',1900);return}
  const b=bodyFresh(performance.now(),bt)?body:null
  if($('match').checked&&(!b||!updateMatch(true))){
   msg('请露出双肩，保持身体直立后再校准',2250);return
  }
- glr.calibrate(performance.now())
+ if(glr.active){
+  if(face.jaw>.43||face.tongueOut>.1){msg('请收回舌头、轻闭嘴巴后校准',2000);return}
+  face=glr.calibrate()
+  if(!face){msg('请正对镜头后重试',1800);return}
+ }
  base={...face,sy:b?.yaw??0,sl:b?.lean??0,sp:b?.hip?b.pitch:0,levelGaze:!b?.hip}
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)
 }
@@ -189,7 +196,14 @@ function applyBody(sample,captured,now){
   if(sample[side])arms[side]={pose:sample[side],time:now}
  }
 }
-const glr=createGlrCapture(root,$,readTracking,msg)
+const glr=createGlrCapture(root,$,readTracking,msg,sample=>{
+ if(sample){face=sample;ft=glr.active?performance.now():prevResult}
+ else if(glr.active){face=null;ft=0}
+},()=>{
+ face=null;ft=0
+ const {sy,sl,sp,levelGaze}=base
+ base={sy,sl,sp,levelGaze}
+})
 const hmr=createHmrCapture(root,$,readTracking,applyBody,resetBody,msg)
 let session
 function stop(text){
@@ -237,8 +251,7 @@ async function start(){
   $('cam').disabled=false
   $('cam').classList.add('on')
   $('cam').querySelector('span').textContent='关闭摄像头'
-  // GLR needs a face crop for inference, but its download can overlap
-  // the MediaPipe/Pose Lite package. Neither waits on the other to load.
+  // Load only the selected face solver, in parallel with the box detector and Pose Lite.
   glr.start()
   const files=await readTracking(cameraSignal)
   if(cameraSignal.aborted)return
@@ -249,12 +262,12 @@ async function start(){
    return url
   }
   cameraSignal.addEventListener('abort',()=>urls.forEach(url=>URL.revokeObjectURL(url)),{once:true})
-  const init={face:files.face,pose:files.pose,vision:objectURL('vision')}
+  const init={locator:files.locator,pose:files.pose,vision:objectURL('vision')}
   worker=new Worker(objectURL('track'))
   worker.onerror=e=>{if(!cameraSignal.aborted)fail(e)}
   worker.onmessage=e=>{
    if(cameraSignal.aborted){e.data.frame?.close();e.data.crop?.close();return}
-   const {ready,f,error}=e.data
+   const {ready,error}=e.data
    if(error){fail(Error(error));return}
    if(ready){
     root.dataset.inference='WebGPU'
@@ -262,15 +275,15 @@ async function start(){
     msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
     return
    }
+   if('crop' in e.data){glr.sample(e.data);return}
    busy=false;const time=performance.now()
    if(prevResult)delay=delay*.64+.36*Math.min(2200,time-prevResult)
    prevResult=time
-   if(f){face=f;ft=time}
    glr.sample(e.data)
    hmr.sample(e.data,time)
    count++;if(time-frameStart>=1000){$('fps').textContent=Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
   }
-  worker.postMessage({init},[init.face,init.pose])
+  worker.postMessage({init},[init.locator,init.pose])
   cam=true;demo=false
   refreshFraming()
   motionLabel('calibrate','校准');$('readout').hidden=false
@@ -302,7 +315,9 @@ async function consume(now){
  lastCapture=video.currentTime;stamp=now;busy=true
  const source=worker
  try{const frame=await createImageBitmap(video)
- if(source===worker&&cam)worker.postMessage({frame,time:Math.round(now),refine:hmr.needsFrame,glr:glr.needsFrame},[frame]);else frame.close()
+ if(source!==worker||!cam){frame.close();return}
+ const transfer=[frame]
+ worker.postMessage({frame,time:Math.round(now),refine:hmr.needsFrame,...glr.request(transfer)},transfer)
  }catch(e){if(source===worker)fail(e)}
 }
 const drive=createFaceDriver()
@@ -330,7 +345,7 @@ function draw(){
  const t=elapsed,ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
  // A long GPU frame can span the entire dropout grace period.
  // Present each new result at least once, then expire stale samples.
- const f=cam&&face&&(ft>lastDraw||available(now,ft,prevResult,faceAge()))?face:null
+ const f=cam&&face&&(ft>lastDraw||faceFresh(now))?face:null
  const b=cam&&body&&(bt>lastDraw||bodyFresh(now,bt))?body:null
  if(cam&&hot){
   active($('fd'),!!f);active($('bd'),!!b)
@@ -340,7 +355,9 @@ function draw(){
  const {rig}=view
  const {setLegs,fitArm,trackedArm}=rig
  rig.reset()
- const head=drive(glr.refine(f,base,now),base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
+ // Avoid forcing the S18 jaw clearance on imported avatars without a tongue.
+ const input=f?.tongueOut&&!rig.vrm.expressionManager?.getExpression('tongueOut')?{...f,tongueOut:0}:f
+ const head=drive(input,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
  // A nose moving across the image does not imply a shoulder tilt.
  // If tracking is lost, release to neutral instead of changing drivers.
  const torsoEase=cam&&!b?1-Math.exp(-dt/.38):sm
@@ -381,7 +398,7 @@ function draw(){
  }
  fitArm.separate?.()
  rig.driveFace(head.expressions)
- if(cam){$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
+ if(cam){$('mt').value=head.tongueOut;$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
  lastDraw=now
  rig.update(dt)
  if(!match.draw(dt,base))controls.update()

@@ -115,10 +115,57 @@ def blender_samples(model):
             error = np.linalg.norm(actual-expected, axis=1).max()
             assert error < .001, (name, t, error)
 
+    # Compare authored tongue controls at full jaw opening, including the
+    # transition over the incisors and independent lateral channels.
+    rig['jawOpen'] = 1.
+    for out, side in [(1/3,0), (1,0), (1,.75), (.7,-.8), (0,0)]:
+        rig['tongueOut'], rig['tongueSide'] = out, side
+        rig.update_tag()
+        bpy.context.view_layer.update()
+        deps = bpy.context.evaluated_depsgraph_get()
+        obj = bpy.data.objects['Tongue'].evaluated_get(deps)
+        xyz = np.empty((len(obj.data.vertices), 3), dtype='f')
+        obj.data.vertices.foreach_get('co', xyz.ravel())
+        actual = xyz[:,[0,2,1]]*[1000,1000,-1000]
+        tip = max(0., 1.5*out-.5)
+        wanted = evaluate(model, 1, tongueLift=min(3*out,1.5*(1-out)), tongueOut=tip,
+                          tongueLeft=tip*max(0,side), tongueRight=tip*max(0,-side))['Tongue']
+        error = np.linalg.norm(actual-wanted, axis=1).max()
+        assert error < .002, (out, side, error)
+
+
+def tongue_clearance(model):
+    # The resting root shares the oral floor. Check the entire external
+    # hood, both dental arches and the liner ahead of the tongue root.
+    for opening, expr in [(.85, {}), (.95, dict(joy=.85, wide=.21)), (1, {})]:
+        posed = evaluate(model, opening, **expr)
+        obstacles = {k:BVHTree.FromPolygons(v, model[k][1], all_triangles=True)
+                     for k,v in posed.items() if k != 'Tongue'}
+        _, faces, keys = model['Tongue']
+        for step in np.linspace(0, 2, 17):
+            tip = max(0., step-1)
+            for sign in ([-1,0,1] if tip else [0]):
+                points = (posed['Tongue'] + (1-abs(step-1))*keys['tongueLift']
+                          + tip*keys['tongueOut']
+                          + tip*abs(sign)*keys['tongueLeft' if sign>0 else 'tongueRight'])
+                tree = BVHTree.FromPolygons(points, faces, all_triangles=True)
+                for name, other in obstacles.items():
+                    hits = tree.overlap(other)
+                    if name=='Mouth' and hits:
+                        assert points[faces[np.asarray(hits)[:,0]],2].max()<178, (opening,step,sign)
+                    else:
+                        assert not hits, (name, opening, step, sign)
+                pairs = np.asarray(tree.overlap(tree), dtype=int).reshape(-1,2)
+                a,b = faces[pairs[:,0]], faces[pairs[:,1]]
+                adjacent = (a[:,:,None] == b[:,None,:]).any(axis=(1,2))
+                assert adjacent.all(), ('tongue self-intersection', opening, step, sign,
+                                        points[a[~adjacent]].mean((0,1)))
+
 
 for path in [LIVE/'S18-Live-1.0.vrm', LIVE/'S18-Live.vrm']:
     blink_clearance(load(path, eyes=True))
     avatar = load(path)
+    tongue_clearance(avatar)
     for opening in np.linspace(0,1,17):
         clearance(avatar, opening)
     for opening, expression in [(0,dict(round=1)), (.26,dict(wide=1)), (.46,dict(round=1)),
@@ -127,4 +174,4 @@ for path in [LIVE/'S18-Live-1.0.vrm', LIVE/'S18-Live.vrm']:
         clearance(avatar, opening, **expression)
     print(path.name, 'clearance checks passed')
 blender_samples(avatar)
-print('Blender matches the five baked jaw poses and closes again')
+print('Blender matches VRM jaw and tongue poses')

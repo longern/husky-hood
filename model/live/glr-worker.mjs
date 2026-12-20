@@ -43,7 +43,7 @@ async function start(){
  self.postMessage({ready:true})
 }
 
-async function estimate(crop){
+async function estimate(crop,roi){
  ctx.drawImage(crop,0,0,448,448)
  const rgba=ctx.getImageData(0,0,448,448).data
  for(let i=0,j=0;i<rgba.length;i+=4){
@@ -55,7 +55,7 @@ async function estimate(crop){
   outputs=await model.run(input)
   if(!outputs.every(t=>t.accelerator==='webgpu'))throw Error('GLR requires WebGPU')
   const [xy,variances]=await Promise.all(outputs.map(t=>t.data()))
-  return measureGLR(xy,variances)
+  return measureGLR(xy,variances,roi,rgb)
  }finally{
   input.delete()
   for(const tensor of outputs||[])tensor.delete()
@@ -65,7 +65,7 @@ async function estimate(crop){
 self.onmessage=async({data})=>{
  try{
   if(data.init)await start()
-  else self.postMessage({sample:await estimate(data.crop),time:data.time})
+  else self.postMessage({sample:await estimate(data.crop,data.roi),time:data.time})
  }catch(e){fail(e)}
  finally{data.crop?.close()}
 }

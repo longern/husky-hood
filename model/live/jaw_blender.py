@@ -105,4 +105,37 @@ def setup(rig, objects):
                 value = head.weight(j) * w[j]
                 group.add([j], value, 'REPLACE')
                 head.add([j], value, 'SUBTRACT')
+    tongue_controls(rig, tongue)
     bpy.context.view_layer.update()
+
+
+def tongue_controls(rig, obj):
+    """Pre-compensate the mandible just as for the jaw sample keys."""
+    from tongue import shapes
+    rest = read_points(obj.data.vertices)
+    opened = read_points(obj.data.shape_keys.key_blocks['open'].data)
+    # 'open' has already been transformed into the local Jaw frame.
+    pivot = np.array(rig.data.bones['Jaw'].head_local)
+    opened = (opened-pivot) @ rotation(1).T+pivot
+    def avatar(coords):
+        return coords[:, [0, 2, 1]]*[1000, 1000, -1000]
+
+    for name, low in [('tongueOut', 0.), ('tongueSide', -1.)]:
+        rig[name] = 0.
+        rig.id_properties_ui(name).update(min=low, max=1.)
+    # 't' moves from the incisors to the extended pose. 's' bends the
+    # exposed tip. No tongue controls can push through a closed jaw.
+    expressions = {'tongueLift':'min(3*t,1.5*(1-t))', 'tongueOut':'max(0,1.5*t-.5)',
+                   'tongueLeft':'max(0,1.5*t-.5)*max(0,s)',
+                   'tongueRight':'max(0,1.5*t-.5)*max(0,-s)'}
+    for name, delta in shapes(avatar(rest), avatar(opened)).items():
+        block = obj.shape_key_add(name=name, from_mix=False)
+        local = rest + (delta[:, [0, 2, 1]]*[.001, -.001, .001]) @ rotation(1)
+        block.data.foreach_set('co', local.astype('f').ravel())
+        driver = block.driver_add('value').driver
+        for k, prop in [('u','jawOpen'), ('t','tongueOut'), ('s','tongueSide')]:
+            ctrl = driver.variables.new()
+            ctrl.name, ctrl.type = k, 'SINGLE_PROP'
+            ctrl.targets[0].id = rig
+            ctrl.targets[0].data_path = '["' + prop + '"]'
+        driver.expression = '(' + expressions[name] + ')*min(1,max(0,(u-.85)/.1))'

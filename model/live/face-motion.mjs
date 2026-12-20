@@ -62,6 +62,7 @@ function targets(face, base, gain) {
   gx:clamp(quiet(value('gx'),.09),-1,1),
   gy:clamp(quiet(value('gy'),.075),-1,1),
   jaw:jaw*smooth(jaw,0,.055),
+  tongueOut:unit(face.tongueOut??0),tongueSide:clamp(face.tongueSide??0,-1,1),
   round:unit((value('round')-.034)*1.42),
   wide:unit((value('stretch')-.025)*1.32+smile*.34),
   smile:.85*smile,
@@ -105,7 +106,16 @@ export function createFaceDriver() {
    if(Math.min(state.left,state.right)>.42 && (face||demo))target[k]=state[k]??0
    follow(k,.03+.054*ease)
   }
+  // Retract before the lower incisors rise. Raise to clear the teeth
+  // before moving the tip out or sideways, including on a lost frame.
+  const tongue=follow('tongueOut',.039+.037*ease)
+  const side=follow('tongueSide',.053+.06*ease)
+  const active=smooth(tongue,.015,.19)
+  target.jaw=Math.max(target.jaw??0,.96*active)
   follow('jaw',.018+.04*ease)
+  const travel=tongue*smooth(state.jaw,.85,.95)
+  const tip=unit(1.5*travel-.5)
+  const lift=Math.max(0,Math.min(3*travel,1.5*(1-travel)))
   for(const k of ['round','wide'])follow(k,.025+.05*ease)
   for(const k of ['smile','brow','angry'])follow(k,.044+.088*ease)
   const {left,right,gx,gy,jaw,round,wide,smile,brow,angry}=state
@@ -113,7 +123,8 @@ export function createFaceDriver() {
   const expressions={
    blinkLeft:left,blinkRight:right,
    lookLeft:unit(gx)*gaze,lookRight:unit(-gx)*gaze,lookUp:unit(gy)*gaze,lookDown:unit(-gy)*gaze,
-   ...vowels(jaw,round,wide*(1-.24*smile)),
+   ...vowels(jaw,round*(1-active),wide*(1-.24*smile)*(1-active)),
+   tongueLift:lift,tongueOut:tip,tongueLeft:tip*unit(-side),tongueRight:tip*unit(side),
    happy:smile,angry:angry*(1-brow),surprised:brow*(1-.24*smile)
   }
   return {...state, expressions}

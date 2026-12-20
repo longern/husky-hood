@@ -4,6 +4,8 @@ import base64
 import gzip
 import hashlib
 import json
+from io import BytesIO
+from zipfile import ZipFile
 from pathlib import Path
 import re
 import struct
@@ -14,6 +16,7 @@ HERE = Path(__file__).resolve().parent
 LIVE = HERE.parents[1] / "live"
 PAGE = LIVE / "offline.html"
 TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
+FACE = TRACKING.with_name("Live-Face.bin")
 HANDS = TRACKING.with_name("Live-Hands.bin")
 HMR = TRACKING.with_name("Live-HMR.bin")
 GLR = TRACKING.with_name("Live-GLR.bin")
@@ -25,6 +28,15 @@ ASSETS = {
              "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"),
     "pose": (MODELS + "pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
              "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"),
+}
+
+
+# Split the pinned face task once. GLR needs only the 128px bounding box
+# detector. Keep a digest per graph for reproducible offline rebuilds.
+FACE_GRAPHS = {
+    'locator': ('face_detector', 'b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f'),
+    'facemesh': ('face_landmarks_detector', 'c7d54204ce0448474c7f3fa9af494787c0965cbdd6f20fc72867e43046bd43d5'),
+    'blend': ('face_blendshapes', '4f36dded049db18d76048567439b2a7f58f1daabc00d78bfe8f3ad396a2d2082')
 }
 
 
@@ -42,9 +54,12 @@ def validate_vrm(path, version):
     faces = (vrm["blendShapeMaster"]["blendShapeGroups"] if version == 0
              else vrm["expressions"]["preset"])
     custom = ([x['name'] for x in faces] if version == 0 else vrm["expressions"]["custom"])
-    if len(faces) != (18 if version == 0 else 17) or 'pucker' not in custom:
+    channels = {'tongueLift', 'tongueOut', 'tongueLeft', 'tongueRight'}
+    if len(faces) != (22 if version == 0 else 17) or not (channels | {'pucker'}).issubset(custom):
         raise ValueError(f"Unexpected expressions in {path}")
     meshes = {m["name"]: m for m in doc["meshes"]}
+    if not channels.issubset(meshes["Tongue"]["extras"]["targetNames"]):
+        raise ValueError(f"Missing tongue articulation in {path}")
     for name in ("Hood", "Eyes", "Eyelids"):
         if not {"blinkLeft", "blinkRight"}.issubset(meshes[name]["extras"]["targetNames"]):
             raise ValueError(f"Missing eyelid movement on {name} in {path}")
@@ -74,6 +89,9 @@ def build(check):
               "glr": bundle("glr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}
     for name, (url, digest) in ASSETS.items():
+        if name == "face" and FACE_GRAPHS.keys() <= cached.keys():
+            assets.update({k: gzip.decompress(cached[k]) for k in FACE_GRAPHS})
+            continue
         if name in cached:
             data = gzip.decompress(cached[name])
         elif check:
@@ -83,9 +101,16 @@ def build(check):
                 data = response.read()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"Unexpected content for {name}")
-        assets[name] = data
+        if name == "face":
+            with ZipFile(BytesIO(data)) as task:
+                assets.update({k: task.read(file + '.tflite') for k, (file, _) in FACE_GRAPHS.items()})
+        else:
+            assets[name] = data
+    for key, (_, digest) in FACE_GRAPHS.items():
+        if hashlib.sha256(assets[key]).hexdigest() != digest:
+            raise ValueError(f"Invalid {key} graph")
     tags = []
-    bundles = {TRACKING: {}, HANDS: {}, HMR: {}, GLR: {}}
+    bundles = {TRACKING: {}, FACE: {}, HANDS: {}, HMR: {}, GLR: {}}
     for key, data in assets.items():
         packed = cached.get(key)
         if not packed or gzip.decompress(packed) != data:
@@ -98,7 +123,9 @@ def build(check):
             bundles[HMR][key] = packed
         elif key in ("detector", "hand"):
             bundles[HANDS][key] = packed
-        elif key in ("track", "vision") or key in ASSETS:
+        elif key in ("facemesh", "blend"):
+            bundles[FACE][key] = packed
+        elif key in ("track", "vision", "locator") or key in ASSETS:
             bundles[TRACKING][key] = packed
         encoded = base64.b64encode(packed).decode("ascii")
         tags.append(f'<script type="application/octet-stream" id="pkg-{key}">{encoded}</script>')

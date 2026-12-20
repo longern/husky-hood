@@ -1,6 +1,7 @@
 from avatar import *
 import grain
 import jaw
+import tongue
 import posture
 matmap=makeall()
 def build(ver):
@@ -98,10 +99,13 @@ def build(ver):
    attrs['TANGENT']=acc(grain.tangents(v*rotate,f,n*rotate,grainUV),'VEC4')
   tri={'attributes':attrs,'indices':acc(f.ravel(),'SCALAR','u',target=34963),'material':list(matmap).index(mat)}
   mesh={'name':name,'primitives':[tri]}
+  if name=='Tongue' and ver!=2:
+   keys={**keys,**tongue.shapes(v,v+keys['open'])}
   if keys:
    mesh.update(weights=[0.]*len(keys),extras={'targetNames':list(keys)})
    tri['targets']=[]
    turns=jaw.normal_motion(name,v,f,n,keys) if 'open' in keys and ver!=2 else {}
+   if name=='Tongue' and ver!=2:turns.update(tongue.normal_changes(v,f,keys))
    for ii,(key,delta) in enumerate(keys.items()):
     targets.setdefault(key,[]).append((mi,node,ii))
     change={'POSITION':morph(delta*.001,True) if 'open' in keys else acc(delta*rotate*.001,bounds=True)}
@@ -117,6 +121,10 @@ def build(ver):
   'relaxed':{'joy':.55,'blinkLeft':.29,'blinkRight':.29},'surprised':{'browsUp':1},
   'pucker':{'round':1}}
  mp={'lookLeft':'lookleft','lookRight':'lookright','lookUp':'lookup','lookDown':'lookdown','aa':'a','ih':'i','ou':'u','ee':'e','oh':'o','happy':'joy','relaxed':'fun','sad':'sorrow','blinkLeft':'blink_l','blinkRight':'blink_r','surprised':'unknown','pucker':'unknown'}
+ if ver!=2:
+  for key in tongue.CHANNELS:
+   expressions[key]={key:1}
+   mp[key]='unknown'
  groups=[];preset={}
  for k,values in expressions.items():
   old=[];new=[]
@@ -140,7 +148,7 @@ def build(ver):
   D['extensions']={'VRM':vr}
  if ver==1:
   meta={'name':metaTitle,'version':'1.0','authors':['longern'],'licenseUrl':'https://vrm.dev/licenses/1.0/','avatarPermission':'onlyAuthor','commercialUsage':'personalProfit','allowRedistribution':False,'modification':'allowModification'}
-  custom={'pucker':preset.pop('pucker')}
+  custom={key:preset.pop(key) for key in ('pucker',*tongue.CHANNELS)}
   vr={'specVersion':'1.0','meta':meta,'humanoid':{'humanBones':humanoid},'firstPerson':{'meshAnnotations':anno1},'expressions':{'preset':preset,'custom':custom}}
   vr['lookAt']={'type':'expression','offsetFromHeadBone':[0,.085,.095],**{'rangeMap'+z:{'inputMaxValue':40,'outputScale':1} for z in ('HorizontalInner','HorizontalOuter','VerticalDown','VerticalUp')}}
   joints=[{'node':names.index('Tail%02d'%i),'hitRadius':.015,'stiffness':1.65,'gravityPower':.025,'gravityDir':[0,-1,0],'dragForce':.49} for i in range(7)]

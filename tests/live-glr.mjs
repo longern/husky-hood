@@ -3,65 +3,114 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
-import {measureGLR,refineFace} from '../model/live/glr-face.mjs'
+import {measureGLR,solveGLR} from '../model/live/glr-face.mjs'
 import {createGlrCapture} from '../model/live/glr-capture.mjs'
 import {assetReader} from '../model/live/remote-assets.mjs'
 import {createFaceDriver} from '../model/live/face-motion.mjs'
 
-const raw={l:.04,r:.04,gx:0,gy:0,jaw:.025,stretch:.05,round:.05,yaw:0,pitch:.04,roll:0}
-function fixture({closed=false,open=false,look=0,tilt=0}={}){
- const xy=new Float32Array(1458),v=new Float32Array(729).fill(1)
- const point=(i,x,y)=>{
-  xy[2*i]=224+x*Math.cos(tilt)-y*Math.sin(tilt)
-  xy[2*i+1]=200+y*Math.cos(tilt)+x*Math.sin(tilt)
+// Project a rigid reference into the same 448 px crop as the GLR tensor.
+// Expression points move independently of the nose and cranial anchors.
+function fixture({closed=false,open=false,look=0,tilt=0,yaw=0,pitch=0,tip=0,side=0}={}){
+ const xy=new Float32Array(1458),v=new Float32Array(729).fill(10000)
+ const point=(i,x,y,z=0)=>{
+  const u=x*Math.cos(tilt)-y*Math.sin(tilt),h=-y*Math.cos(tilt)-x*Math.sin(tilt)
+  xy[2*i]=224+u*Math.cos(yaw)+(h*Math.sin(pitch)+z*Math.cos(pitch))*Math.sin(yaw)
+  xy[2*i+1]=180-h*Math.cos(pitch)+z*Math.sin(pitch)
+  v[i]=1
  }
- for(const [cx,first,iris] of [[60,170,291],[-60,541,647]]){
+ for(const [i,x,y,z] of [[3,0,-17,19],[0,0,-26,25],[1,0,-36,31],[8,0,-43,25],
+   [5,0,4,11],[6,0,13,10],[67,0,50,1],[71,23,-37,11],[455,-23,-37,11],
+   [72,18,-43,13],[456,-18,-43,13],[53,24,-24,5],[438,-24,-24,5],
+   [54,37,-30,1],[439,-37,-30,1],[16,61,-16,-19],[402,-61,-16,-19],
+   [60,69,0,-32],[445,-69,0,-32],[64,40,41,-7],[449,-40,41,-7]])point(i,2*x,-2*y,2*z)
+ for(const [cx,first,iris] of [[62,170,291],[-62,541,647]]){
   const gap=closed&&cx>0?0:10
   const sign=Math.sign(cx)
-  point(first+5,cx+sign*25,0);point(first+16,cx-sign*25,0)
+  point(first+5,cx+sign*26,0);point(first+16,cx-sign*26,0,14)
   for(const i of [first,first+1,first+2,first+13])point(i,cx,-gap/2)
   for(const i of [first+10,first+9,first+8,first+7])point(i,cx,gap/2)
   for(let i=iris;i<iris+8;i++)point(i,cx+look,0)
  }
+ point(43,64,-20);point(428,-64,-20)
  point(602,-50,100);point(232,50,100)
  for(const i of [226,227,597])point(i,0,100)
  for(const i of [233,234,603])point(i,0,open?148:100)
+ point(372,0,108)
+ for(const i of [382,384,394,724,722])point(i,side,open?145+tip:100)
  return {xy,v,dense:measureGLR(xy,v)}
 }
 
-test('dense eyelids, iris and lips drive the existing selfie VRM channels under head roll',()=>{
+test('GLR independently solves head rotation, winks, gaze and mouth under roll',()=>{
  const home=fixture().dense
  const moving=fixture({closed:true,open:true,look:4,tilt:.7}).dense
- const face=refineFace(raw,moving,home,raw,1)
+ const face=solveGLR(moving,home)
  assert.ok(face.l>.6&&face.r<.1)
  assert.ok(face.gx<-.15&&Math.abs(face.gy)<.001)
  assert.ok(face.jaw>.48)
+ assert.ok(Math.abs(face.roll+.7)<.001)
  const drive=createFaceDriver()
  let live
- for(let i=0;i<15;i++)live=drive(face,raw,1/30,.38,1.2)
+ for(let i=0;i<15;i++)live=drive(face,solveGLR(home,home),1/30,.38,1.2)
  assert.ok(live.expressions.blinkRight>.95&&live.expressions.blinkLeft<.01)
  assert.ok(live.expressions.lookRight>.1&&live.expressions.aa>.3)
- assert.equal(face.yaw,raw.yaw)
- const pucker=refineFace(raw,{...home,width:home.width*.77},home,raw,1)
- assert.ok(pucker.round>.28)
+ for(const yaw of [-.7,0,.55])for(const pitch of [-.3,.28]){
+  const f=solveGLR(fixture({yaw,pitch,tilt:-.25}).dense,home)
+  assert.ok(Math.abs(f.yaw-yaw)<.002&&Math.abs(f.pitch-pitch)<.002&&Math.abs(f.roll-.25)<.002)
+ }
+ assert.ok(solveGLR({...home,width:home.width*.77},home).round>.28)
 })
 
-test('invalid, occluded and stale GLR samples cannot overwrite the base estimate',()=>{
- const {xy,v}=fixture({closed:true})
- v[170]=80000
- const sample=measureGLR(xy,v)
- assert.equal(refineFace(raw,sample,null,raw,1).l,raw.l)
- assert.equal(refineFace(raw,sample,null,raw,0),raw)
+test('talking, a closed mouth and occluded tongue points do not cause protrusion',()=>{
+ const home=fixture().dense
+ const {xy,v,dense}=fixture({open:true,tip:35})
+ assert.equal(solveGLR(home,home).tongueOut,0)
+ assert.equal(solveGLR(fixture({open:true}).dense,home).tongueOut,0)
+ assert.equal(solveGLR(dense,home).tongueOut,1)
+ v[394]=90000
+ assert.equal(solveGLR(measureGLR(xy,v),home).tongueOut,0)
  v.fill(9000)
  assert.equal(measureGLR(xy,v),null)
  xy[0]=NaN
  assert.throws(()=>measureGLR(xy,v),/Invalid GLR/)
 })
 
-test('GLR runs only on request, keeps a single crop, rejects late frames and stops independently',async t=>{
+test('a hidden lip needs a continuous visible tongue, not teeth or a dark mouth',()=>{
+ const {xy,v}=fixture({open:true})
+ const rgb=new Uint8Array(448*448*3)
+ const score=color=>{
+  for(let y=0;y<448;y++)for(let x=0;x<448;x++){
+   const mouth=x>208&&x<240&&y>300&&y<345
+   rgb.set(mouth?color:[162,122,101],3*(448*y+x))
+  }
+  return solveGLR(measureGLR(xy,v,null,rgb)).tongueOut
+ }
+ assert.equal(score([228,225,224]),0)
+ assert.equal(score([31,11,18]),0)
+ assert.ok(score([190,80,112])>.9)
+})
+
+test('tip motion is mirrored and retracts before the jaw closes even on dropout',()=>{
+ const home=fixture().dense,base=solveGLR(home,home)
+ for(const sign of [-1,1])for(const fps of [15,30,60,120]){
+  const drive=createFaceDriver()
+  const face=solveGLR(fixture({side:sign*35,tip:32,open:true,tilt:.42}).dense,home)
+  let current
+  for(let i=0;i<2*fps;i++){
+   current=drive(i<fps?face:null,base,1/fps,.4,.45)
+   const {tongueLift:a,tongueOut:b,tongueLeft:l,tongueRight:r}=current.expressions
+   if(a+b>0)assert.ok(current.jaw>=.85)
+   assert.ok(a+b<=1.00001&&l+r<=b)
+   if(i===fps-1)assert.ok(b>.99 && (sign>0?r:l)>.98)
+  }
+  assert.equal(current.jaw,0)
+  assert.equal(current.expressions.tongueOut,0)
+ }
+})
+
+test('exclusive face sources skip inactive graphs, cancel old samples and never silently switch',async t=>{
  t.mock.method(performance,'now',()=>2000)
- const workers=[],reads=[],root={dataset:{}}
- const fields={faceModel:{value:'mediapipe'},faceStatus:{},glrInfo:{}}
+ const workers=[],reads=[],root={dataset:{}},output=[]
+ const fields={faceModel:{value:'mediapipe'},faceStatus:{},glrInfo:{},tongueLine:{}}
  const old=globalThis.Worker
  globalThis.Worker=class {
   constructor(){workers.push(this)}
@@ -70,8 +119,8 @@ test('GLR runs only on request, keeps a single crop, rejects late frames and sto
   reply(data){this.onmessage({data})}
  }
  const capture=createGlrCapture(root,k=>fields[k],async(signal,type)=>{
-  reads.push({signal,type});return {glr:'test'}
- },()=>{})
+  reads.push({signal,type});return type==='glr'?{glr:'test'}:{facemesh:{},blend:{}}
+ },()=>{},f=>output.push(f),()=>{})
  t.after(()=>{capture.stop();if(old)globalThis.Worker=old;else delete globalThis.Worker})
  const toggle=async value=>{fields.faceModel.value=value;await fields.faceModel.onchange()}
  await toggle('glr')
@@ -79,47 +128,47 @@ test('GLR runs only on request, keeps a single crop, rejects late frames and sto
  capture.start()
  await new Promise(resolve=>setImmediate(resolve))
  assert.equal(reads[0].type,'glr')
+ assert.deepEqual(capture.request([]),{})
  const w=workers[0]
  assert.ok(w.last.init)
- assert.equal(root.dataset.faceModel,'mediapipe')
  w.reply({ready:true})
- assert.ok(capture.needsFrame)
+ const job=capture.request([])
+ assert.equal(job.mode,'glr')
+ assert.equal(job.graphs,undefined)
  const time=performance.now()
- capture.sample({crop:{},f:raw,time})
- assert.equal(capture.needsFrame,false)
+ capture.sample({...job,crop:{},time})
+ assert.deepEqual(capture.request([]),{})
  w.reply({sample:fixture().dense,time})
- capture.calibrate(time)
+ assert.ok(capture.calibrate())
  assert.equal(root.dataset.faceModel,'glr')
  const sample=fixture({closed:true,open:true,look:4}).dense
- capture.sample({crop:{},f:raw,time:time+30})
- w.reply({sample,time:time+30})
- assert.ok(capture.refine(raw,raw,time+60).l>.6)
- assert.equal(capture.refine(raw,raw,time+330),raw)
- capture.sample({crop:{},f:raw,time:time+70})
- capture.sample({f:null,time:time+100})
- w.reply({sample,time:time+70})
- assert.equal(capture.refine(raw,raw,time+115),raw)
+ capture.sample({...job,crop:{},time})
+ w.reply({sample,time})
+ assert.ok(output.at(-1).l>.6)
+ capture.sample({...job,crop:{},time:time-650})
+ w.reply({sample,time:time-650})
+ assert.equal(output.at(-1),null)
+ assert.equal(reads.length,1)
  await toggle('mediapipe')
  assert.ok(reads[0].signal.aborted&&w.stopped)
+ const transfer=[]
+ const media=capture.request(transfer)
+ assert.equal(media.mode,'mediapipe')
+ assert.equal(transfer.length,2)
+ assert.equal(capture.request([]).graphs,undefined)
  w.reply({sample,time})
+ assert.equal(output.at(-1),null)
  assert.equal(root.dataset.faceModel,'mediapipe')
  await toggle('glr')
- const slow=workers[1]
- slow.reply({ready:true})
- const now=performance.now()
- for(let i=4;i>0;i--){
-  const oldTime=now-300*i
-  capture.sample({crop:{},f:raw,time:oldTime})
-  slow.reply({sample,time:oldTime})
-  assert.equal(capture.refine(raw,raw,now),raw)
- }
- assert.ok(slow.stopped)
- assert.equal(fields.faceModel.value,'mediapipe')
- assert.match(fields.faceStatus.textContent,/延迟过高/)
- await toggle('glr')
- capture.stop()
+ capture.sample({...media,f:{jaw:.8}})
+ assert.equal(output.at(-1),null)
+ t.mock.method(console,'warn',()=>{})
+ workers[1].reply({error:'network'})
+ assert.ok(workers[1].stopped)
+ assert.equal(fields.faceModel.value,'glr')
  assert.equal(root.dataset.faceModel,undefined)
- assert.ok(workers[2].stopped)
+ assert.deepEqual(capture.request([]),{})
+ capture.stop()
 })
 
 test('optional GLR package pins assets and contains no weights or camera access',()=>{

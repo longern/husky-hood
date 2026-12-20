@@ -504,6 +504,15 @@ test('S18 jaw and inserts follow the skull, with independent overlapping lids',(
    ? ext.VRM.blendShapeMaster.blendShapeGroups.find(g=>g.name===key).binds
    : (ext.VRMC_vrm.expressions.preset[key]??ext.VRMC_vrm.expressions.custom[key]).morphTargetBinds
   const shapes=key=>binds(key).map(b=>doc.meshes[b.mesh??doc.nodes[b.node].mesh].extras.targetNames[b.index])
+  for(const channel of ['tongueLift','tongueOut','tongueLeft','tongueRight']){
+   assert.deepEqual(shapes(channel),[channel])
+   const [bind]=binds(channel)
+   const tongue=doc.meshes[bind.mesh??doc.nodes[bind.node].mesh]
+   assert.equal(tongue.name,'Tongue')
+   const target=tongue.primitives[0].targets[bind.index]
+   assert.ok(read(target.NORMAL).every(Number.isFinite))
+   assert.ok(read(target.POSITION).some(d=>Math.abs(d)>.01))
+  }
   assert.deepEqual(shapes('surprised'),['browsUp'])
   assert.deepEqual(shapes('pucker'),['round','round','round'])
   assert.ok(shapes('blink').length===6)
