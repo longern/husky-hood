@@ -36,17 +36,22 @@ export function tongueAxes(p){
  return {side,height,curl}
 }
 
-function tongue(fit,variance,span){
+function tongue(fit,variance,span,previous){
  const {points,plane,confidence,sensitivity}=fit
  const {valid,tip,distance}=plane
  const sigma=Math.sqrt(variance[tip])*90/span
- const weak=sensitivity>10
- if(!valid||plane.gap<4||confidence<.055||sigma>13||Math.abs(fit.yaw)>1.05||fit.error>4||weak)
+ // Enter and leave the uncertain region at different levels. Require
+ // strong evidence to acquire a protrusion, tolerate small fluctuations
+ // only while the same visible tip is being tracked.
+ const held=previous?.tracked&&previous.out>0&&distance> -6
+ const weak=sensitivity>(held?11:10)
+ const hidden=confidence<(held ? .043 : .055)||sigma>(held?16:13)
+ if(!valid||plane.gap<4||hidden||Math.abs(fit.yaw)>1.05||fit.error>4||weak)
   return {out:0,side:0,height:0,curl:0,tracked:false,weak:valid&&weak}
  return {out:tongueTravel(distance),...tongueAxes(points),tracked:true}
 }
 
-export function measureGLR(xy,variance,roi,inspect=false){
+export function measureGLR(xy,variance,roi,inspect=false,track){
  if(xy.length!==1458||variance.length!==729||!xy.every(Number.isFinite)||
     !variance.every(v=>Number.isFinite(v)&&v>=0))throw Error('Invalid GLR landmarks')
  const x=i=>xy[2*i],y=i=>xy[2*i+1]
@@ -67,7 +72,8 @@ export function measureGLR(xy,variance,roi,inspect=false){
   const elevation=i=>Math.atan2(points[3*i+1]-cy,points[3*i+2]-cz)
   const {R,scale,tx,ty}=fit.camera
   const vertical=R[1]*R[1]+R[4]*R[4]
-  let upper=0,lower=0,meet=0
+  let upper=0,lower=0
+  const agreement=[]
   for(const [i,j] of lids){
    upper+=elevation(i)/lids.length
    lower+=elevation(j)/lids.length
@@ -79,11 +85,12 @@ export function measureGLR(xy,variance,roi,inspect=false){
    const v=(y(j)-y(i))/scale-R[3]*dx-R[5]*dz
    const gap=(R[1]*u+R[4]*v)/vertical
    const sigma=Math.sqrt((variance[i]+variance[j])/vertical)/scale
-   if(sigma<2&&gap<Math.min(.38,.3*sigma+.05)&&gap> -3)meet++
+   const limit=Math.min(.38,.3*sigma+.05)
+   agreement.push(ramp(2.2-sigma,0,.4)*ramp(limit-gap,-.38,.02)*ramp(gap,-3.2,-2.7))
   }
   const quality=width>=12&&width<=108?confidence([a,b,...lids.flat()],width):0
-  const contact=meet>=3&&quality>.5
-  const open=contact?0:Math.max(0,upper-lower)
+  const contact=agreement.sort((a,b)=>b-a)[2]*ramp(quality,.42,.6)
+  const open=(1-contact)*Math.max(0,upper-lower)
   // Back-project the observed iris onto its sphere and undo camera
   // rotation. Moving eyelids never serve as the gaze reference.
   const ix=ring.reduce((s,i)=>s+x(i),0)/8,iy=ring.reduce((s,i)=>s+y(i),0)/8
@@ -98,7 +105,7 @@ export function measureGLR(xy,variance,roi,inspect=false){
  }
  const span=distance(546,175)
  if(span<75||span>320)return null
- const fit=fitHead(xy,variance,span)
+ const fit=fitHead(xy,variance,span,track)
  if(!fit)return null
  const {points,plane,yaw,pitch,roll}=fit
  const l=eye(left),r=eye(right)
@@ -117,8 +124,10 @@ export function measureGLR(xy,variance,roi,inspect=false){
  const curve=(Y(602)+Y(232))/2-(.695*Y(226)+.305*Y(233))
  const lipWidth=(points[3*232]-points[3*602])/separation
  const eyeY=(y(175)+y(546))/2
+ if(track)track.fit=fit
  return {yaw,pitch,roll,l,r,mouth,width:lipWidth,lift,curve,
+  identity:fit.identity,
   plane,points:inspect?points:undefined,
   eyeY:roi?(roi.top+eyeY*roi.size/448)/roi.height:eyeY/448,
-  tongue:tongue(fit,variance,span)}
+  tongue:tongue(fit,variance,span,track?.tongue)}
 }

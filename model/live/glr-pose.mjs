@@ -19,6 +19,30 @@ function unpack([s,d],count){
 }
 const shape=unpack(basis,729),local=unpack(articulation,66)
 
+// Once calibrated, bake identity into the rest head and remove those
+// columns from every per-frame normal equation. Keep the complete basis
+// for the next session. No face data is persisted.
+const identityModes=20
+const expression=shape.map(row=>{
+ let start=0
+ while(start<row.length&&row[start]<identityModes)start+=4
+ const part=row.slice(start)
+ for(let i=0;i<part.length;i+=4)part[i]-=identityModes
+ return part
+})
+export function lockIdentity(identity){
+ if(identity?.length!==identityModes||!identity.every(Number.isFinite))return
+ const rest=neutralShape.slice()
+ for(let i=0;i<shape.length;i++){
+  const row=shape[i]
+  for(let j=0;j<row.length&&row[j]<identityModes;j+=4){
+   const k=3*i,w=identity[row[j]]
+   rest[k]+=w*row[j+1];rest[k+1]+=w*row[j+2];rest[k+2]+=w*row[j+3]
+  }
+ }
+ return {identity,rest}
+}
+
 // Accumulate both rows of a weighted projection Jacobian together, then
 // solve the regularized normal equations in the worker. Only the nonzero
 // modes for each vertex participate in its outer product.
@@ -54,6 +78,12 @@ function leastSquares(size){
     z[i]/=a[i*size+i]
    }
    return Math.hypot(...z)
+  },
+  // A temporal prior in coefficient space. The previous pose has
+  // already been compensated for crop motion, so rotation remains free.
+  constrain(index,value,weight){
+   a[index*(size+1)]+=weight
+   b[index]+=value*weight
   },
   solve(prior){
    for(let i=0;i<size;i++){
@@ -114,15 +144,34 @@ export function lipPlane(p){
  }
  return {normal:[nx/length,ny/length,nz/length],gap,tip,distance,valid:y>2&&nz>.6*length&&Number.isFinite(distance)}
 }
-export function fitHead(xy,variance,span){
+export function fitHead(xy,variance,span,track){
  let scale=span/90.2,tx=(xy[350]+xy[1092])/2,ty=-(xy[351]+xy[1093])/2
- const R=[1,0,0,0,1,0,0,0,1],p=neutralShape.slice()
- rotate(R,0,0,Math.atan2(xy[1093]-xy[351],xy[350]-xy[1092]))
- let error=0
+ const prev=track?.last,fixed=track?.fixed
+ const rest=fixed?.rest??neutralShape,rows=fixed?expression:shape
+ const offset=fixed?6:26,size=offset+44
+ const R=prev?prev.camera.R.slice():[1,0,0,0,1,0,0,0,1],p=rest.slice()
+ if(prev){
+  const {a,b,x,y}=track.align
+  const cam=prev.camera
+  tx=x+a*cam.tx+b*cam.ty
+  ty=-y-b*cam.tx+a*cam.ty
+  scale=cam.scale*Math.hypot(a,b)
+  rotate(R,0,0,-Math.atan2(b,a))
+  p.set(prev.points)
+ }else rotate(R,0,0,Math.atan2(xy[1093]-xy[351],xy[350]-xy[1092]))
+ let error=0,coefficients
+ const retain=prev?Math.exp(-track.dt/90):0
  // Six weak-perspective camera increments and absolute PCA coefficients.
  // Never let hidden tongue predictions pull the camera or the lips.
- for(let step=0;step<4;step++){
-  const sys=leastSquares(70),{u,v}=sys
+ const steps=prev?2:4
+ for(let step=0;step<steps;step++){
+  const sys=leastSquares(size),{u,v}=sys
+  if(prev){
+   if(!fixed)for(let i=0;i<identityModes;i++)
+    sys.constrain(6+i,prev.identity[i],90*retain)
+   // Last sixteen modes are the two eyelids. Preserve fast blinks.
+   for(let i=0;i<44;i++)sys.constrain(offset+i,prev.expression[i],(i<28?3:.65)*retain)
+  }
   let weight=0,res=0
   for(const id of face){
    const i=3*id,X=axial(R,0,p,i),Y=axial(R,3,p,i),Z=axial(R,6,p,i)
@@ -133,15 +182,18 @@ export function fitHead(xy,variance,span){
    weight+=w;res+=w*d*d
    u[0]=X;u[1]=0;u[2]=Z;u[3]=-Y;u[4]=1;u[5]=0
    v[0]=Y;v[1]=-Z;v[2]=0;v[3]=X;v[4]=0;v[5]=1
-   sys.add(shape[id],6,R,x-axial(R,0,neutralShape,i),y-axial(R,3,neutralShape,i),w)
+   sys.add(rows[id],6,R,x-axial(R,0,rest,i),y-axial(R,3,rest,i),w)
   }
   if(weight<35)return null
   error=Math.sqrt(res/weight)
-  const c=sys.solve(prior)
+  // Cold-start on a large out-of-plane turn or a new detection.
+  if(prev&&!step&&error>4)return fitHead(xy,variance,span,{fixed})
+  const c=sys.solve(fixed?i=>i<6?0:4:prior)
+  coefficients=c
   if(!c||Math.abs(c[0])>.6)return null
   tx+=c[4]*scale;ty+=c[5]*scale;scale*=1+c[0]
   rotate(R,c[1],c[2],c[3])
-  for(let i=0;i<729;i++)deform(p,i*3,neutralShape,shape[i],c,6)
+  for(let i=0;i<729;i++)deform(p,i*3,rest,rows[i],c,6)
  }
  const yaw=Math.atan2(R[2],R[8]),pitch=Math.asin(-R[5]),roll=Math.atan2(R[3],R[4])
  if(!(error<7&&Math.abs(yaw)<1.35&&Math.abs(pitch)<1.1))return null
@@ -155,10 +207,12 @@ export function fitHead(xy,variance,span){
   confidence+=w
   sys.add(local[k],0,R,x,y,w)
  }
+ if(prev)for(let k=0;k<18;k++)sys.constrain(k,prev.oral[k],1.2*retain)
  const c=sys.solve(()=>2)
  if(!c)return null
  for(let k=0;k<tongue.length;k++)deform(p,3*tongue[k],p,local[k],c,0)
  const plane=lipPlane(p)
  const sensitivity=plane.valid?sys.uncertainty(local[tongue.indexOf(plane.tip)],plane.normal):Infinity
- return {yaw,pitch,roll,points:p,camera:{R,scale,tx,ty},error,plane,sensitivity,confidence:confidence/tongue.length}
+ return {yaw,pitch,roll,points:p,camera:{R,scale,tx,ty},error,plane,sensitivity,confidence:confidence/tongue.length,
+  identity:fixed?.identity??coefficients.slice(6,26),expression:coefficients.slice(offset),oral:c}
 }

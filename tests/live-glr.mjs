@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import {measureGLR,tongueAxes} from '../model/live/glr-face.mjs'
+import {createGlrTracker} from '../model/live/glr-track.mjs'
 import {solveGLR} from '../model/live/glr-solve.mjs'
 import {createGlrCapture} from '../model/live/glr-capture.mjs'
 import {assetReader} from '../model/live/remote-assets.mjs'
@@ -15,7 +16,7 @@ import {basis,articulation,oral} from '../model/live/gnm-data.mjs'
 import {neutralShape,lipPlane} from '../model/live/glr-pose.mjs'
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer
 const ids=new Uint16Array(bytes(oral))
-function fixture({closed=false,open=false,look=0,gaze=0,tilt=0,yaw=0,pitch=0,tip=0,side=0,height=0}={}){
+function fixture({identity=0,closed=false,open=false,look=0,gaze=0,tilt=0,yaw=0,pitch=0,tip=0,side=0,height=0}={}){
  const p=neutralShape.slice()
  function add([s,d],mode,value,indices){
   if(!value)return
@@ -24,6 +25,7 @@ function fixture({closed=false,open=false,look=0,gaze=0,tilt=0,yaw=0,pitch=0,tip
   for(let i=0;i<n;i++)for(let k=0;k<3;k++)
    p[3*(indices?indices[i]:i)+k]+=scale*data[3*(mode*n+i)+k]
  }
+ add(basis,0,identity)
  if(open)add(basis,20,-3.6)
  add(articulation,13,tip/.65,ids)
  add(articulation,side>0?14:15,Math.abs(side)*10,ids)
@@ -99,6 +101,67 @@ test('GLR partial eyelid closure reaches the mirrored VRM once, without a second
  }
 })
 
+test('live fit locks calibration but still follows head turns, blinks and jaw motion',()=>{
+ const tracker=createGlrTracker()
+ let now=0
+ const take=(frame,ms=40)=>tracker.measure(frame.xy,frame.v,null,false,now+=ms)
+ const rest=fixture({identity:.8}),home=take(rest)
+ assert.ok(home.identity[0]>.1)
+ tracker.calibrate(home.identity)
+ const nod=fixture({identity:.8,yaw:.35,pitch:.25})
+ for(let i=0;i<4;i++)take(nod)
+ const settled=take(nod)
+ assert.deepEqual(settled.identity,home.identity)
+ assert.ok(Math.abs(settled.yaw-.35)<.01&&Math.abs(settled.pitch-.25)<.01)
+ const blink=fixture({identity:.8,closed:true,open:true,yaw:.35,pitch:.25})
+ take(blink)
+ const f=solveGLR(take(blink),home)
+ assert.ok(f.l>.9&&f.r<.1&&f.jaw>.4)
+ for(let i=0;i<4;i++)take(rest)
+ const reset=solveGLR(take(rest),home)
+ assert.ok(reset.l<.05&&reset.r<.05&&reset.jaw<.04)
+ const other=fixture({identity:-.8})
+ assert.deepEqual(take(other,600).identity,home.identity)
+ const newSession=createGlrTracker().measure(other.xy,other.v,null,false,100)
+ assert.ok(newSession.identity[0]<-.1)
+})
+
+test('tongue confidence tolerates a marginal frame, releases on occlusion, retraction and gaps',()=>{
+ const tracker=createGlrTracker()
+ let time=0
+ const take=({xy,v},ms=40)=>tracker.measure(xy,v,null,false,time+=ms)
+ const out=fixture({open:true,tip:.92,yaw:.5})
+ const span=Math.hypot(out.xy[1092]-out.xy[350],out.xy[1093]-out.xy[351])
+ const weak={...out,v:out.v.slice()}
+ // Test the single tip against the old 13 mm boundary while keeping
+ // the other tongue observations reliable.
+ for(const i of [391,393,394,381,384,724,725])weak.v[i]=(13.3*span/90)**2
+ assert.equal(take(out).tongue.out,1)
+ assert.ok(take(weak).tongue.out>.55)
+ const occluded={...out,v:out.v.slice()}
+ for(const i of ids)occluded.v[i]=90000
+ assert.equal(take(occluded).tongue.out,0)
+ assert.equal(take(weak,500).tongue.out,0)
+ assert.ok(take(out).tongue.out>.9)
+ const hidden=fixture({open:true,yaw:.5})
+ take(hidden)
+ assert.equal(take(hidden).tongue.out,0)
+ assert.equal(take(fixture({yaw:.5})).tongue.out,0)
+})
+
+test('small iris jitter is attenuated, but an intentional saccade is not lost',()=>{
+ const tracker=createGlrTracker()
+ const home=fixture(),a=fixture({look:.5}),b=fixture({look:-.5})
+ let now=0
+ const take=f=>solveGLR(tracker.measure(f.xy,f.v,null,false,now+=40),home.dense)
+ tracker.calibrate(home.dense.identity)
+ take(home)
+ const noise=Array.from({length:20},(_,i)=>take(i%2?a:b).gx)
+ const raw=Math.abs(solveGLR(a.dense,home.dense).gx-solveGLR(b.dense,home.dense).gx)
+ assert.ok(Math.max(...noise)-Math.min(...noise)<.75*raw)
+ assert.ok(take(fixture({look:4})).gx<-.55)
+})
+
 test('3D fit separates speech, contact and protrusion and rejects hidden depth',()=>{
  const home=fixture().dense
  assert.equal(solveGLR(home,home).tongueOut,0)
@@ -168,7 +231,7 @@ test('tip motion is mirrored and retracts before the jaw closes even on dropout'
 test('exclusive face sources skip inactive graphs, cancel old samples and never silently switch',async t=>{
  t.mock.method(performance,'now',()=>2000)
  const workers=[],reads=[],root={dataset:{}},output=[]
- const fields={faceModel:{value:'mediapipe'},faceStatus:{},glrInfo:{},tongueLine:{}}
+ const fields={faceModel:{value:'mediapipe'},faceStatus:{},glrInfo:{},tongueLine:{},half:{},halfRow:{}}
  const old=globalThis.Worker
  globalThis.Worker=class {
   constructor(){workers.push(this)}
@@ -189,7 +252,8 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  assert.deepEqual(capture.request([]),{})
  const w=workers[0]
  assert.ok(w.last.init)
- w.reply({ready:true})
+ w.reply({ready:true,supportsHalf:true,precision:'fp32'})
+ assert.equal(fields.halfRow.hidden,false)
  const job=capture.request([])
  assert.equal(job.mode,'glr')
  assert.equal(job.graphs,undefined)
@@ -211,6 +275,7 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  assert.equal(output.at(-1).r,0)
  submit(rest)
  assert.ok(capture.calibrate())
+ assert.deepEqual(w.last.calibrate,rest.identity)
  assert.equal(submit(relaxed).r,0)
  assert.ok(submit(relaxed).r>.6)
  submit(rest)
@@ -243,12 +308,21 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  w.reply({sample,time})
  assert.equal(output.at(-1),null)
  assert.equal(root.dataset.faceModel,'mediapipe')
+ assert.ok(fields.halfRow.hidden)
  await toggle('glr')
  capture.sample({...media,f:{jaw:.8}})
  assert.equal(output.at(-1),null)
  t.mock.method(console,'warn',()=>{})
- workers[1].reply({error:'network'})
- assert.ok(workers[1].stopped)
+ workers[1].reply({ready:true,supportsHalf:true,precision:'fp32'})
+ fields.half.checked=true
+ await fields.half.onchange()
+ assert.ok(workers[1].stopped&&workers[2].last.half)
+ workers[2].reply({error:'unsupported precision'})
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.ok(workers[2].stopped)
+ assert.equal(workers[3].last.half,false)
+ workers[3].reply({error:'network'})
+ assert.ok(workers[3].stopped)
  assert.equal(fields.faceModel.value,'glr')
  assert.equal(root.dataset.faceModel,undefined)
  assert.deepEqual(capture.request([]),{})

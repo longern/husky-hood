@@ -5,11 +5,11 @@ import {createFitView} from './gnm-view.mjs'
 // box for GLR, or runs MediaPipe, while the pose pipeline stays live.
 export function createGlrCapture(root,$,readTracking,msg,emit,reset){
  const inspector=createFitView($)
- const mode=$('faceModel'),status=$('faceStatus')
+ const mode=$('faceModel'),status=$('faceStatus'),half=$('half'),halfRow=$('halfRow')
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  // Bootstrap only the two open-lid references, independently of the
  // explicit pose/gaze calibration. One bad frame must not define rest.
- let lastSample,faceHz=0,eyeRest
+ let lastSample,faceHz=0,eyeRest,precision='FP32'
  const openings=[]
  function learnEyes({l,r,yaw,pitch},interval){
   if(eyeRest||neutral)return
@@ -41,6 +41,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   lastSample=eyeRest=null
   faceHz=0
   openings.length=0
+  if(halfRow)halfRow.hidden=true
   inspector?.reset(mode.value==='glr')
   reset()
   delete root.dataset.faceModel
@@ -48,6 +49,11 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   show(mode.value==='glr'?'开启摄像头后加载':'478 个关键点')
  }
  function failed(error){
+  if(mode.value==='glr'&&half?.checked){
+   half.checked=false
+   msg('半精度不可用，正在恢复 GLR 全精度',3200)
+   return sync()
+  }
   console.warn('Face tracking unavailable',error)
   release()
   const other=mode.value==='glr'?'MediaPipe':'GLR-Small'
@@ -90,6 +96,9 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     if(data.status){wait(190000);show(data.status);return}
     clearTimeout(timeout)
     if(data.ready){
+     precision=data.precision==='fp16'?'FP16':'FP32'
+     if(half)half.checked=precision==='FP16'
+     if(halfRow)halfRow.hidden=!data.supportsHalf
      inspector?.ready(data.surface)
      ready=true
      root.dataset.faceModel='glr'
@@ -99,6 +108,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     pending=false
     const now=performance.now()
     if(!data.sample||now-data.time>500){
+     if(data.sample)worker.postMessage({clear:true})
      lastSample=recent=null
      inspector?.update(null)
      emit(null)
@@ -113,7 +123,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     const hz=Math.round(faceHz)
     if(!previous)msg('GLR-Small 已启用 · 请睁眼、闭嘴后校准',3200)
     previous=now
-    show('729 点 · WebGPU'+(hz?' · '+hz+' fps':'')+(neutral?'':' · 请校准'))
+    show('729 点 · '+precision+(hz?' · '+hz+' fps':'')+(neutral?'':' · 请校准'))
     learnEyes(recent,interval)
     const f=solveGLR(recent,neutral,eyeRest)
     // Reject isolated wink and protrusion spikes before the animation
@@ -127,16 +137,17 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     inspector?.update(recent,stable)
     emit(stable)
    }
-   worker.postMessage({init:true})
+   worker.postMessage({init:true,half:!!half?.checked})
   }catch(e){if(!signal.aborted)failed(e)}
  }
  mode.onchange=sync
+ if(half)half.onchange=sync
  release()
  return {
   start(){started=true;sync()},
   stop(){started=false;installed=false;release()},
-  get fps(){return recent&&performance.now()-previous<500?Math.round(faceHz):0},
   get active(){return mode.value==='glr'},
+  get available(){return ready&&!pending},
   // Called synchronously just before sending a new video frame.
   request(transfer){
    if(!ready||pending)return {}
@@ -155,6 +166,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
    if(!('crop' in data))return
    const {crop,time,roi}=data
    if(!crop){
+    if(recent)worker.postMessage({clear:true})
     lastSample=recent=null
     inspector?.update(null)
     emit(null)
@@ -170,6 +182,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   calibrate(){
    if(!recent||Math.min(recent.l.quality,recent.r.quality)<=.4||
       Math.min(recent.l.open,recent.r.open)<.14)return null
+   if(recent.identity)worker.postMessage({calibrate:recent.identity})
    neutral=recent
    lastSample=null
    return solveGLR(recent,neutral)

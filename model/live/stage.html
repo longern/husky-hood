@@ -114,6 +114,7 @@
             <select id="faceModel" aria-describedby="faceStatus glrInfo"><option value="mediapipe">MediaPipe</option><option value="glr">GLR-Small · 含舌部</option></select>
           </div>
           <p id="glrInfo" hidden>GLR 关键点拟合 GNM 三维人脸。睁眼闭嘴后校准。展开面部读数可查看 3D 解算，切换眼部与口腔细节。虚线表示唇面，单目深度仅供参考。首次从 <a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">Hugging Face</a> 下载约 33 MB 模型，另需约 11 MB 运行库。</p>
+          <label class="switch" id="halfRow" hidden><span>FP16 半精度<small>实验选项，切换后需重新校准</small></span><input id="half" type="checkbox"></label>
         </div>
         <div class="pick">
           <div class="line"><label for="bodyModel">身体追踪</label><small id="bodyStatus" role="status"></small></div>

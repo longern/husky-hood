@@ -242,6 +242,8 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     releaseBase.resolve()
     const waitForFrames = () => page.waitForFunction(() => document.querySelector('#liveHost').shadowRoot.querySelector('#fps').textContent,{},{timeout:90000})
     await waitForFrames()
+    assert.match(await page.textContent('#fps'),/画面 [0-9.]+ · 面捕 [0-9.]+ fps/)
+    assert.equal(await page.isVisible('#halfRow'),false)
     assert.equal(handLoads(), 0)
     assert.equal(hmrLoads(), 0)
     assert.equal(glrLoads(),1)

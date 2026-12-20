@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {liveBudget} from './live-budget.mjs'
 
 import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
 import {createGlrCapture} from './glr-capture.mjs'
@@ -12,8 +13,17 @@ const {renderer,scene,camera,controls,ground,setview,ui}=view
 const {selectShot}=ui
 const bone=name=>view.rig.bone(name)
 const $=id=>root.querySelector('#'+id)
-let shot=ui.shot,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
+let shot=ui.shot,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0
 let arms={}
+const budget=liveBudget()
+function liveStats(now){
+ const rates=budget.sample(now)
+ if(!rates)return
+ const fps=v=>v===0?'0':v<1?v.toFixed(1):Math.round(v)
+ $('fps').textContent='画面 '+fps(rates.render)+' · 面捕 '+fps(rates.face)+' fps'
+ const ratio=budget.ratio(width,height,devicePixelRatio)
+ if(Math.abs(renderer.getPixelRatio()-ratio)>.01)renderer.setPixelRatio(ratio)
+}
 let delay=150,prevResult=0,average=.02,lowered=false
 const video=$('input'),clock=new T.Clock()
 let match=createCameraMatch(camera,controls,bone)
@@ -197,7 +207,7 @@ function applyBody(sample,captured,now){
  }
 }
 const glr=createGlrCapture(root,$,readTracking,msg,sample=>{
- if(sample){face=sample;ft=glr.active?performance.now():prevResult}
+ if(sample){budget.tracked();face=sample;ft=glr.active?performance.now():prevResult}
  else if(glr.active){face=null;ft=0}
 },()=>{
  face=null;ft=0
@@ -213,6 +223,11 @@ function stop(text){
  session?.abort()
  session=null
  delete root.dataset.inference
+ if(hot&&!signal.aborted){
+  budget.reset(performance.now())
+  renderer.setPixelRatio(budget.ratio(width,height,devicePixelRatio))
+  lowered=false
+ }
  const wasMatched=!controls.enabled
  cam=false;hot=false;busy=false;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;worker?.terminate();worker=null
  match.clear()
@@ -221,7 +236,7 @@ function stop(text){
   if(wasMatched)framing()
   else refreshFraming()
  }
- face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;count=0;prevResult=0;delay=150;demo=true
+ face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;prevResult=0;delay=150;demo=true
  $('readout').hidden=true;$('fps').textContent='';$('cam').classList.remove('on');$('cam').disabled=!renderer.backend.isWebGPUBackend;$('cam').querySelector('span').textContent='开启摄像头'
  motionLabel('pause','暂停演示');$('mode').querySelector('i').classList.remove('active')
  if(renderer.backend.isWebGPUBackend)msg(text||'动作演示中',2600)
@@ -271,7 +286,9 @@ async function start(){
    if(error){fail(Error(error));return}
    if(ready){
     root.dataset.inference='WebGPU'
-    hot=true;hands.start(init);hmr.start();frameStart=performance.now()
+    hot=true;hands.start(init);hmr.start()
+    budget.reset(performance.now())
+    lowered=true
     msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
     return
    }
@@ -281,7 +298,6 @@ async function start(){
    prevResult=time
    glr.sample(e.data)
    hmr.sample(e.data,time)
-   count++;if(time-frameStart>=1000){$('fps').textContent=glr.active?'GLR '+(glr.fps||'–')+' fps':Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
   }
   worker.postMessage({init},[init.locator,init.pose])
   cam=true;demo=false
@@ -307,17 +323,24 @@ function present(){
  // Share GPU time with inference without building a queue of stale poses.
  if(queue){
   pendingDraw=true
-  queue.onSubmittedWorkDone().then(()=>{pendingDraw=false},()=>{pendingDraw=false})
- }
+  const owner=session
+  queue.onSubmittedWorkDone().then(()=>{
+   pendingDraw=false
+   if(owner&&owner===session&&hot)budget.rendered()
+  },()=>{pendingDraw=false})
+ }else if(cam)budget.rendered()
 }
 async function consume(now){
- if(busy||!hot||now-stamp<30||lastCapture===video.currentTime||video.readyState<2)return
+ if(busy||!hot||now-stamp<20||lastCapture===video.currentTime||video.readyState<2)return
+ const {poseDue,faceDue}=budget.request(now,glr.available)
+ if(!poseDue&&!faceDue)return
  lastCapture=video.currentTime;stamp=now;busy=true
  const source=worker
  try{const frame=await createImageBitmap(video)
  if(source!==worker||!cam){frame.close();return}
  const transfer=[frame]
- worker.postMessage({frame,time:Math.round(now),refine:hmr.needsFrame,...glr.request(transfer)},transfer)
+ const request=faceDue?glr.request(transfer):{}
+ worker.postMessage({frame,time:Math.round(now),poseDue,refine:hmr.needsFrame,...request},transfer)
  }catch(e){if(source===worker)fail(e)}
 }
 const drive=createFaceDriver()
@@ -336,11 +359,11 @@ function draw(){
    renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(width*height))))
    lowered=false
  }
- if((demo||cam)&&average>.068 && !lowered && elapsed>.48){
+ if(demo&&!cam&&average>.068 && !lowered && elapsed>.48){
    lowered=true
    renderer.setPixelRatio(Math.max(.52,Math.min(1,Math.sqrt(445000/(width*height)))))
  }
- if(cam){consume(now);hands.capture(video,now)}
+ if(cam&&hot){liveStats(now);consume(now);hands.capture(video,now)}
  elapsed+=dt
  const t=elapsed,ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
  // A long GPU frame can span the entire dropout grace period.

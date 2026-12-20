@@ -158,7 +158,11 @@ header {
 #signals span {display:flex;align-items:center;gap:5px}
 #signals svg {width:14px;transition:transform .2s}
 #signals[aria-expanded="true"] svg {transform:rotate(180deg)}
-#fps {font-variant-numeric:tabular-nums;min-width:32px}
+#fps {font-variant-numeric:tabular-nums;min-width:32px;white-space:nowrap}
+@container (max-width:360px) {
+  #signals {gap:7px;padding-inline:8px}
+  #fps {font-size:10px}
+}
 #measures label,#handLine {justify-content:space-between;margin:8px 0;gap:10px;color:var(--secondary)}
 #measures meter {width:70%;height:9px;accent-color:var(--accent)}
 meter::-webkit-meter-bar {border:0;background:#d9dceb}
@@ -220,6 +224,7 @@ h2:not(:first-child),#enhanceRow {border-top:1px solid var(--rule);margin-top:va
 .line label {white-space:nowrap;font-weight:500}
 .line small {text-align:right;line-height:1.5;font-variant-numeric:tabular-nums}
 [data-face-model="glr"] #faceStatus,[data-body-model="hmr"] #bodyStatus {color:#078064}
+#halfRow {grid-column:1/-1;margin-top:10px}
 .pick+.pick {margin-top:calc(var(--space) - 4px)}
 .select {position:relative}
 .select svg {position:absolute;top:50%;left:13px;transform:translateY(-50%);pointer-events:none;color:#5b6079}

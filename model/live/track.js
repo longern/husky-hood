@@ -1,14 +1,24 @@
 import {measureBody,measureFaces} from './landmarks.mjs'
 // One in-flight frame. Upload once for both WebGPU pipelines.
 let nets,lastPose=-1000
-let history={}
+let history={},lastCrop
 // GLR receives an upright square with black padding. The short-range
 // detector supplies only a box. No 478-point or blendshape pass runs here.
-function faceCrop(frame,box){
- if(!box)return null
+function faceCrop(frame,box,time,epoch){
+ if(!box){lastCrop=null;return null}
  const size=Math.round(box.size*1.10)
  if(size<40||size>2*Math.max(frame.width,frame.height))return null
- return {left:Math.round(box.x-size/2),top:Math.round(box.y-size/2),size,height:frame.height}
+ // Ignore sub-percent detector jitter before resizing to 448 pixels.
+ // Anchor to the last crop actually sent, so slow motion accumulates.
+ const old=lastCrop
+ if(old&&epoch===old.epoch&&time-old.time<250&&frame.width===old.width&&frame.height===old.roi.height&&
+    Math.hypot(box.x-old.x,box.y-old.y)<.008*size&&Math.abs(size-old.roi.size)<.012*size){
+  old.time=time
+  return old.roi
+ }
+ const roi={left:Math.round(box.x-size/2),top:Math.round(box.y-size/2),size,height:frame.height}
+ lastCrop={x:box.x,y:box.y,width:frame.width,roi,time,epoch}
+ return roi
 }
 self.onmessage=async e=>{
  const {init,frame,time}=e.data
@@ -23,14 +33,14 @@ self.onmessage=async e=>{
    if(graphs)nets.installFace(graphs)
    if(mode==='glr'){
     // Forward the crop before pose estimation to overlap the two workers.
-    const roi=faceCrop(frame,await nets.locate(frame))
+    const roi=faceCrop(frame,await nets.locate(frame),time,epoch)
     const crop=roi?await createImageBitmap(frame,roi.left,roi.top,roi.size,roi.size,
      {resizeWidth:448,resizeHeight:448,resizeQuality:'low'}):null
     self.postMessage({crop,time,epoch,roi},crop?[crop]:[])
    }
    const face=mode==='mediapipe'?await nets.face(frame,time):null
    const f=face?measureFaces(face,frame.width/frame.height):null
-   const run=time-lastPose>72
+   const run=e.data.poseDue??(time-lastPose>72)
    const pose=run?await nets.pose(frame,time):null
    if(time-lastPose>750||history.width!==frame.width||history.height!==frame.height)
     history={width:frame.width,height:frame.height}

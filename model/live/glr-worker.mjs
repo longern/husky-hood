@@ -4,7 +4,9 @@ import {loadLiteRt,loadAndCompile,Tensor,getWebGpuDevice} from '@litertjs/core'
 import {prepareGLR} from './glr-graph.mjs'
 import {assetReader} from './remote-assets.mjs'
 import {surface} from './glr-pose.mjs'
-import {measureGLR} from './glr-face.mjs'
+import {createGlrTracker} from './glr-track.mjs'
+
+const track=createGlrTracker()
 
 const cdn='https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/litert_wasm_internal.'
 const weights='https://huggingface.co/google/glr-v4/resolve/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a/v4_0/tflite/glr_head_small/model.tflite'
@@ -17,7 +19,7 @@ const status=status=>self.postMessage({status})
 const fail=error=>self.postMessage({error:String(error).slice(0,400)})
 const rgb=new Uint8Array(448*448*3)
 let model,ctx
-async function start(){
+async function start(requestHalf){
  if(!navigator.gpu)throw Error('WebGPU unavailable')
  const read=await assetReader('husky-glr-v1',files,status)
  const [glue,wasm,bytes]=await Promise.all([read('glue'),read('wasm'),read('graph')])
@@ -35,16 +37,18 @@ async function start(){
  if(!device)throw Error('WebGPU device unavailable')
  device.lost.then(info=>fail(info.message||'WebGPU device lost'))
  device.addEventListener('uncapturederror',e=>fail(e.error))
- status('正在编译 GLR-Small')
- model=await loadAndCompile(prepareGLR(bytes),{accelerator:'webgpu',gpuOptions:{precision:'fp32'}})
+ const supportsHalf=device.features.has('shader-f16')
+ const precision=requestHalf&&supportsHalf?'fp16':'fp32'
+ status('正在编译 GLR-Small · '+precision.toUpperCase())
+ model=await loadAndCompile(prepareGLR(bytes),{accelerator:'webgpu',gpuOptions:{precision}})
  const outputs=model.getOutputDetails()
  if(outputs.length!==2||outputs[0].name!=='landmarks_pixel'||outputs[1].name!=='landmarks_variances')
   throw Error('Unexpected GLR outputs')
  ctx=new OffscreenCanvas(448,448).getContext('2d',{willReadFrequently:true,alpha:false})
- self.postMessage({ready:true,surface})
+ self.postMessage({ready:true,surface,supportsHalf,precision})
 }
 
-async function estimate(crop,roi,inspect){
+async function estimate(crop,roi,inspect,time){
  ctx.drawImage(crop,0,0,448,448)
  const rgba=ctx.getImageData(0,0,448,448).data
  for(let i=0,j=0;i<rgba.length;i+=4){
@@ -56,7 +60,7 @@ async function estimate(crop,roi,inspect){
   outputs=await model.run(input)
   if(!outputs.every(t=>t.accelerator==='webgpu'))throw Error('GLR requires WebGPU')
   const [xy,variances]=await Promise.all(outputs.map(t=>t.data()))
-  return measureGLR(xy,variances,roi,inspect)
+  return track.measure(xy,variances,roi,inspect,time)
  }finally{
   input.delete()
   for(const tensor of outputs||[])tensor.delete()
@@ -65,8 +69,10 @@ async function estimate(crop,roi,inspect){
 
 self.onmessage=async({data})=>{
  try{
-  if(data.init)await start()
-  else self.postMessage({sample:await estimate(data.crop,data.roi,data.inspect),time:data.time})
+  if(data.init)await start(data.half)
+  else if(data.calibrate)track.calibrate(data.calibrate)
+  else if(data.clear)track.clear()
+  else self.postMessage({sample:await estimate(data.crop,data.roi,data.inspect,data.time),time:data.time})
  }catch(e){fail(e)}
  finally{data.crop?.close()}
 }
