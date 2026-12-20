@@ -43,7 +43,7 @@ export function Header({store}: {store: Store}) {
     </svg>
     Headform
   </div>
-    <span id="status">{store.status.value}</span>
+    <span id="status" hidden={store.phase.value === 'idle'}>{store.status.value}</span>
     <button id="liveOpen" class="glass" data-icon="motion" aria-haspopup="dialog" aria-controls="liveDialog"
       onClick={() => { store.panel.value = null; store.motion.value = true }}>
       <Icon name="motion" />动捕

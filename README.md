@@ -2,7 +2,7 @@
 
 [打开 S18 头套](https://husky-hood.pupplay.men/)　·　[设计图视角 32°](https://husky-hood.pupplay.men/?view=32)　·　[45°](https://husky-hood.pupplay.men/?view=45)　·　[侧面](https://husky-hood.pupplay.men/?view=side)　·　[半透明背面](https://husky-hood.pupplay.men/?view=back&opacity=35)　·　[去耳背面](https://husky-hood.pupplay.men/?view=back&ears=off)
 
-首页默认显示 **S18 哈士奇乳胶头套**，搭配头围 56 cm 的 AM-056 头模。眼孔贯通，每眼一片冲孔 PVC，暖白眼周也有孔。点击「动捕」时才加载独立的 S18 全身角色。
+在首页点击「加载模型」后显示 **S18 哈士奇乳胶头套**，搭配头围 56 cm 的 AM-056 头模。眼孔贯通，每眼一片冲孔 PVC，暖白眼周也有孔。点击「动捕」时才加载独立的 S18 全身角色。
 
 [头套 GLB](https://husky-hood.pupplay.men/docs/Husky-S18.glb)　·　[Blender 工程](https://husky-hood.pupplay.men/docs/Husky-S18.blend)　·　[手工上色参考](docs/Paint-Guide-S18.pdf)　·　[设计图与尺寸剖面](docs/Husky-S18-design.pdf)　·　[三视图原图](docs/Husky-S18-design.png)
 
@@ -26,7 +26,7 @@
 
 桌面端的动捕设置默认在预览右侧，点右上角的设置图标可以收起。手机竖屏时从底栏打开「设置」，下滑顶部短条可收起。横屏时设置移到右侧。预览底部可切换半身、全身、面部和回正视角，支持拖动旋转、滚轮或双指缩放。
 
-动捕设置会先显示。角色加载时即可调整追踪、动作和画面，也可以点击下载。预览和下载共用同一份 VRM 数据。首次下载需要等文件传完，预览失败仍可保存文件。直接打开[独立动捕页](https://husky-hood.pupplay.men/live/)可跳过静态头套和假人模型的加载。
+动捕设置会先显示。角色加载时即可调整追踪、动作和画面，也可以点击下载。预览和下载共用同一份 VRM 数据。首次下载需要等文件传完，预览失败仍可保存文件。从首页直接点「动捕」或打开[独立动捕页](https://husky-hood.pupplay.men/live/)，都可以跳过静态头套和假人模型的加载。
 
 设置顶部的角色名旁有打开和下载按钮。可以导入本机的 VRM 0.x 或 1.0 文件，桌面也可直接拖入。换模保留已开启的摄像头，文件只在本机解析。内置角色可点「下载 S18」保存播放器正在使用的 VRM 1.0，换模后可一键恢复。
 

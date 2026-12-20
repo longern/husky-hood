@@ -8,7 +8,9 @@ import type {Assets} from './assets'
 function Viewport({store}: {store: Store}) {
   const surface = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
+  const idle = store.phase.value === 'idle'
   useLayoutEffect(() => {
+    if (idle) return
     const lifetime = new AbortController()
     const {signal} = lifetime
     async function mount() {
@@ -22,11 +24,12 @@ function Viewport({store}: {store: Store}) {
       store.status.value = '未连接'
     })
     return () => lifetime.abort()
-  }, [store])
+  }, [store, idle])
   return <main aria-label="S18 三维预览">
     <div ref={surface} id="surface" />
     <div ref={frame} id="frame" />
-    <div id="wait" role="status" hidden={store.phase.value === 'ready'}>
+    {idle && <button id="loadModel" onClick={() => { store.phase.value = 'loading' }}>加载模型</button>}
+    <div id="wait" role="status" hidden={idle || store.phase.value === 'ready'}>
       {store.phase.value === 'error' ? '模型加载失败，请检查网络并刷新，或直接下载 GLB' : '正在加载头模和头套…'}
     </div>
   </main>

@@ -39,6 +39,9 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     })
     const url = new URL('?view=45&gaze=keen', process.env.SITE_URL || 'http://127.0.0.1:3000/')
     await page.goto(url.href)
+    assert.equal(await page.isVisible('#loadModel'),true)
+    assert.equal(requests.some(p=>/\.glb$|chunks\//.test(p)),false)
+    await page.click('#loadModel')
     await page.locator('#wait').waitFor({state:'hidden',timeout:90000})
     assert.equal(requests.some(path => /studio\.js|mocap|Live-(Tracking|Hands|HMR|GLR)|\.vrm|\/live\//.test(path)), false)
 
@@ -347,6 +350,14 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     // when its renderer is unavailable and there is no access to the VRM URL.
     await page.route('**/*.vrm*',r=>r.abort())
     await page.route('**/mocap.js*',r=>r.abort())
+    await page.goto(url.href)
+    assert.equal(await page.isVisible('#loadModel'),true)
+    const beforeDialog = requests.length
+    await page.click('#liveOpen')
+    await page.waitForSelector('#liveRetry')
+    await page.click('#liveHome')
+    assert.equal(await page.isVisible('#loadModel'),true)
+    assert.equal(requests.slice(beforeDialog).some(p=>/\.glb$|viewer-/.test(p)),false)
     const beforeLive = requests.length
     await page.goto(new URL('live/',url).href)
     await page.waitForSelector('#liveRetry')

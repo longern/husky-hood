@@ -17,7 +17,7 @@ export type Scene = {
 export function createStore(assets: Assets) {
   const options = signal(parseOptions().options)
   const status = signal('初始化')
-  const phase = signal<'loading' | 'ready' | 'error'>('loading')
+  const phase = signal<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const activeView = signal<View | null>('front')
   const spin = signal(false)
   const zoom = signal(100)

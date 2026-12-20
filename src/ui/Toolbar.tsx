@@ -90,7 +90,7 @@ function Accessories({store}: Props) {
 }
 
 export function Toolbar({store}: Props) {
-  return <footer>
+  return <footer hidden={store.phase.value === 'idle'}>
     <div class="hint"><Icon name="mouse" />拖动旋转<span>·</span>滚轮缩放</div>
     <nav id="dock" aria-label="模型工具" inert={store.phase.value !== 'ready'}>
       <Panel store={store} id="views" label="视角" icon="cube">

@@ -31,9 +31,7 @@ export async function page(assets, {css, app, markup = '', base = false}) {
   const head = [
     '<!-- Generated from src/index.html and Preact. Edit src/ and run npm run build. -->',
     ...(base ? ['<base href="./docs/">'] : []),
-    '<link rel="stylesheet" href="' + css + '">',
-    '<link id="headModel" rel="preload" as="fetch" href="' + assets.head.url + '" crossorigin>',
-    '<link rel="preload" as="fetch" href="' + assets.hood.url + '" crossorigin>'
+    '<link rel="stylesheet" href="' + css + '">'
   ]
   return template.replace('<!-- head -->', head.join('\n'))
     .replace('<!-- app -->', () => markup)

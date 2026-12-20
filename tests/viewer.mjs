@@ -49,7 +49,14 @@ test('Pages viewer hydrates, keeps links usable, and loads accessories on demand
       assert.equal(await page.getAttribute(selector, 'aria-pressed'), String(active), selector)
 
     await page.goto(new URL('docs/?view=45&eyeMesh=off&opacity=40', site).href)
+    assert.equal(await page.innerText('#loadModel'), '加载模型')
+    await click('#download')
+    assert.equal(await page.locator('#downloads a').count(), 7)
+    await page.keyboard.press('Escape')
+    assert.equal(paths.some(path => /\.glb$|\.bin$|\.vrm$|chunks\/|studio\.js|mocap\.js/.test(path)), false)
+    await click('#loadModel')
     await page.waitForSelector('#dock:not([inert])')
+    assert.equal(await page.isVisible('#loadModel'),false)
     assert.equal(await page.innerText('#status'), 'CPU 3D')
     await pressed('[data-view="45"]', true)
     await pressed('#translucent', true)
@@ -111,6 +118,7 @@ test('Pages viewer hydrates, keeps links usable, and loads accessories on demand
     await page.route('**/Husky-S18.glb*', route => route.abort())
     await page.setViewportSize({width: 1200, height: 800})
     await page.goto(site)
+    await click('#loadModel')
     await page.getByText(/模型加载失败/).waitFor()
     await click('#download')
     const links = await page.locator('#downloads a').evaluateAll(items =>

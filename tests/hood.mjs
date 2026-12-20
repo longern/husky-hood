@@ -31,7 +31,8 @@ test('both Pages entry points share the same S18 downloads and content keys', ()
     assert.ok(createHash('sha256').update(read(name)).digest('hex').startsWith(key),name)
   }
   assert.match(html, /data-avatar="\.\.\/live\/S18-Live-1\.0\.vrm\?v=/)
-  assert.match(html, /rel="preload" as="fetch" href="Husky-S18\.glb\?v=/)
+  assert.match(html, /id="loadModel">加载模型<\/button>/)
+  assert.doesNotMatch(html, /rel="(?:module)?preload"[^>]+(?:\.glb|viewer-|three-)/)
 })
 
 test('S18 preview patches, printed PVC faces and shadow layers match the meshes', () => {
