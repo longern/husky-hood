@@ -88,7 +88,7 @@ node --test tests/live-*.mjs
 
 首页点「动捕」后，在同一文档内打开全屏对话框。进入前只加载启动按钮和对话框逻辑。角色演示和摄像头跟踪分开加载。静态头套和头模只在点击「加载模型」后请求。首页直接进入动捕或访问 `/live/` 都不会下载这两份 GLB。
 
-在线模式下，`remote-assets.mjs` 对内置 VRM 和五个 `Live-*.bin` 使用同源 Cache Storage 分区 `husky-motion-v1`。缓存键带文件内容版本，读取和写入前均校验文件大小和 SHA-256。写入新版本后清理同路径旧版本。GLR 和 InstantHMR 通过各自的 Worker 在独立分区校验、复用和更新固定版本的外部资源。存储不可用时可以直接联网加载。无需 Service Worker。开发服务器上的无版本资源跳过持久缓存。
+在线模式下，`remote-assets.mjs` 对内置 VRM 和五个 `Live-*.bin` 使用同源 Cache Storage 分区 `husky-motion-v1`。缓存键带文件内容版本，读取和写入前均校验文件大小和 SHA-256。发布期间若 CDN 返回 404 或文件大小、摘要不匹配，会保留原版本号并更换请求地址重试一次。校验通过并写入新版本后才清理同路径旧版本。GLR 和 InstantHMR 通过各自的 Worker 在独立分区校验、复用和更新固定版本的外部资源。存储不可用时可以直接联网加载。无需 Service Worker。开发服务器上的无版本资源跳过持久缓存。
 
 | 操作 | 新加载的资源 |
 | --- | --- |
@@ -98,7 +98,7 @@ node --test tests/live-*.mjs
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 5.17 MB，含 WebGPU 推理代码、人脸框定位和 Pose Lite |
 | 摄像头就绪且选中 MediaPipe | `docs/Live-Face.bin` 约 3.12 MB，含 478 点人脸和表情模型 |
 | 摄像头就绪且选中 GLR-Small | `docs/Live-GLR.bin` 约 114 KB，首次加载约 33.36 MB 权重和 11.41 MB 运行库 |
-| 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.8 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
+| 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.9 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
 | 摄像头就绪且开启「双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
 
 `src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/studio.ts` 把 `stage.html` 和 `stage.css` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `stage-session.mjs`、`stage-ui.mjs`、`view.mjs` 和 `motion.js`。设置分为追踪、动作和画面三个标签页。桌面使用右侧栏，手机竖屏使用底部抽屉，横屏改用紧凑侧栏。切换布局时根据预览区的实际尺寸重新取景，保留当前景别和手动缩放。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。

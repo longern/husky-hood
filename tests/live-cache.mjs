@@ -49,6 +49,28 @@ test('cached VRM is verified, reused and retired only after a successful replace
  assert.ok(records.has(old)&&!records.has(key))
 })
 
+test('a stale Pages response retries once, validates the replacement and caches the canonical version',async t=>{
+ const {network,records}=setup(t)
+ for(const stale of [new Response(null,{status:404}),new Response('abc'),new Response('oops'),new Response('abcde')]){
+  records.clear()
+  const requested=[]
+  network.mock.mockImplementation(async url=>{
+   requested.push(String(url))
+   return requested.length===1?stale:new Response(data)
+  })
+  assert.deepEqual(await load(),data)
+  assert.deepEqual(await load(),data)
+  assert.deepEqual(requested,[key,key+'&retry=1'])
+  assert.deepEqual([...records.keys()],[key])
+ }
+ records.clear()
+ network.mock.resetCalls()
+ network.mock.mockImplementation(async()=>new Response('oops'))
+ await assert.rejects(load(),/Invalid digest/)
+ assert.equal(network.mock.callCount(),2)
+ assert.equal(records.size,0)
+})
+
 test('blocked storage and quota failure still permit a verified download',async t=>{
  const {records,cache,network}=setup(t)
  records.set(old,new Response('previous version'))

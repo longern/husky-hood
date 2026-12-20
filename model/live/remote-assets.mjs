@@ -4,6 +4,8 @@ async function openBucket(name){
  try{return await caches.open(name)}catch{return null}
 }
 
+class AssetMismatch extends Error{}
+
 async function verified(response,size,digest,signal,progress){
  if(!response.ok||!response.body)throw Error('HTTP '+response.status)
  const reader=response.body.getReader(),data=new Uint8Array(size)
@@ -17,7 +19,7 @@ async function verified(response,size,digest,signal,progress){
    if(chunk.done)break
    if(offset+chunk.value.length>size){
     cancel()
-    throw Error('Unexpected asset size')
+    throw new AssetMismatch('Unexpected asset size')
    }
    data.set(chunk.value,offset)
    offset+=chunk.value.length
@@ -28,10 +30,10 @@ async function verified(response,size,digest,signal,progress){
   reader.releaseLock()
  }
  signal.throwIfAborted()
- if(offset!==size)throw Error('Incomplete asset')
+ if(offset!==size)throw new AssetMismatch('Incomplete asset')
  const sha=await crypto.subtle.digest('SHA-256',data)
  const hex=Array.from(new Uint8Array(sha),b=>b.toString(16).padStart(2,'0')).join('')
- if(hex!==digest)throw Error('Invalid digest')
+ if(hex!==digest)throw new AssetMismatch('Invalid digest')
  return data
 }
 
@@ -49,15 +51,20 @@ async function read(cache,[url,size,digest],signal,progress,local=false){
   }
  }
  const options={signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'}
- let response=await fetch(url,options)
- // A CDN edge can hold a 404 during a Pages rollout. Keep the version in
- // the retry URL but save successful bytes under the original URL only.
- if(local&&response.status===404){
+ const response=await fetch(url,options)
+ const check=res=>verified(res,size,digest,signal,n=>progress(n,false))
+ let bytes
+ try{
+  bytes=await check(response)
+ }catch(error){
+  signal.throwIfAborted()
+  // Pages can briefly serve the previous build with HTTP 200. Retry
+  // once on a fresh CDN key, keeping the original version and digest.
+  if(!local||!(response.status===404||error instanceof AssetMismatch))throw error
   const retry=new URL(url)
   retry.searchParams.set('retry','1')
-  response=await fetch(retry,options)
+  bytes=await check(await fetch(retry,options))
  }
- const bytes=await verified(response,size,digest,signal,n=>progress(n,false))
  signal.throwIfAborted()
  if(cache){
   try{
@@ -83,8 +90,10 @@ export async function readMotionAsset(asset,signal,progress){
  let previous=-1
  const bytes=await read(cache,[url,asset.bytes,asset.sha256],signal,(n,hit)=>{
   const percent=Math.floor(n*100/asset.bytes)
-  if(previous!==percent)progress?.(percent,hit)
-  previous=percent
+  if(percent>previous){
+   progress?.(percent,hit)
+   previous=percent
+  }
  },true)
  return bytes.buffer
 }
