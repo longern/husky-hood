@@ -1,6 +1,50 @@
 // Mounted in both a ShadowRoot and the standalone document. Use the same
 // controls in each layout so changing orientation never resets a tracker.
-export function bindStage(root,$,canvas,signal){
+export function bindStage(root,$,signal){
+ const canvas=$('viewport')
+ const ui={settings,shot:0}
+ function selectShot(number){
+  for(const button of root.querySelectorAll('[data-shot]')){
+   const selected=+button.dataset.shot===number
+   button.classList.toggle('selected',selected)
+   button.setAttribute('aria-pressed',String(selected))
+  }
+ }
+ ui.selectShot=selectShot
+ root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>{
+  ui.shot=+el.dataset.shot
+  selectShot(ui.shot)
+  $('match').checked=false
+  $('lensPanel').hidden=true
+  ui.frame?.(ui.shot)
+ })
+ root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
+  root.classList.remove('green','dark')
+  if(el.dataset.bg)root.classList.add(el.dataset.bg)
+  root.querySelectorAll('[data-bg]').forEach(e=>{
+   e.classList.toggle('selected',el===e)
+   e.setAttribute('aria-pressed',String(el===e))
+  })
+  ui.background?.(el.dataset.bg)
+ })
+ // These settings can change before the renderer or camera drivers exist.
+ $('match').onchange=()=>{$('lensPanel').hidden=!$('match').checked}
+ function hint(model,status,info,choice,points){
+  const update=()=>{
+   const extra=$(model).value===choice
+   $(info).hidden=!extra
+   $(status).textContent=extra?'开启摄像头后加载':points+' 个关键点'
+  }
+  $(model).onchange=update
+  update()
+ }
+ hint('faceModel','faceStatus','glrInfo','glr',478)
+ hint('bodyModel','bodyStatus','hmrInfo','hmr',33)
+ ui.correction=()=>{
+  $('driveInfo').textContent=$('enhanced').checked?'按姿势修正关节和吻部。关闭可对比基础绑定。':'仅使用基础绑定。其他软件的灯光和约束支持可能不同。'
+ }
+ $('enhanced').onchange=ui.correction
+ ui.correction()
  const panel=$('panel'),prefs=$('prefs'),measures=$('measures')
  const wide=matchMedia('(min-width:761px) and (min-height:531px)')
  const signals=$('signals')
@@ -81,7 +125,7 @@ export function bindStage(root,$,canvas,signal){
  },{signal})
  let tap=-Infinity,origin
  canvas.addEventListener('pointerdown',e=>{
-  origin=e.isPrimary?e:null
+  origin=e.isPrimary&&e.target.tagName==='CANVAS'?e:null
  },{signal})
  canvas.addEventListener('pointerup',e=>{
   // Orbiting or pinching the preview should leave its controls in place.
@@ -93,5 +137,5 @@ export function bindStage(root,$,canvas,signal){
    tap=e.timeStamp
   }else if(!wide.matches&&!panel.hidden)settings(false)
  },{signal})
- return {settings}
+ return ui
 }

@@ -2,7 +2,7 @@ import {build as bundle} from 'esbuild'
 import {build} from 'vite'
 import {createHash} from 'node:crypto'
 import {mkdir, readFile, readdir, unlink, writeFile} from 'node:fs/promises'
-import {asset, catalog, page} from './page.mjs'
+import {asset, catalog, page, livePage} from './page.mjs'
 
 // Render the same component tree at build time. There is no Node server on
 // Pages. The client hydrates this shell and loads Three.js independently.
@@ -24,6 +24,7 @@ function reference(name) {
   return asset(name, Buffer.byteLength(content), createHash('sha256').update(content).digest('hex'))
 }
 assets.motion = reference('mocap.js')
+assets.studio = reference('studio.js')
 const settings = {
   markup: await prerender(assets),
   css: reference('viewer.css').url,
@@ -40,6 +41,7 @@ for (const [name, contents] of files) {
   console.log(name, Buffer.byteLength(contents), 'bytes')
 }
 await writeFile('index.html', root)
+await writeFile('live/index.html', await livePage(assets))
 for (const name of await readdir('docs/chunks')) {
   if (/^[\w.-]+-[\w-]{8}\.js$/.test(name) && !files.has('chunks/' + name)) {
     await unlink('docs/chunks/' + name)

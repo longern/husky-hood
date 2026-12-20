@@ -1,27 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="data:,"><title>S18 · 哈士奇动捕</title>
 <style>body{margin:0}</style></head><body>
 <!--stage-->
+<script><!--bootstrap--></script>
 <!--asset-->
-<script type="module">
-const raw=async k=>{const s=document.getElementById('pkg-'+k).textContent.trim();const b=Uint8Array.fromBase64?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
-async function tracking(signal,kind='base') {
-  const files = {}
-  const sources = {glr:['glr'], hmr:['hmr'], hands:['detector','hand'], base:['track','vision','face','pose']}
-  for (const key of sources[kind]) {
-    signal.throwIfAborted()
-    files[key] = await raw(key)
-  }
-  return files
-}
-try {
-  const url = URL.createObjectURL(new Blob([await raw('main')],{type:'text/javascript'}))
-  const {mountLive} = await import(url)
-  URL.revokeObjectURL(url)
-  const player = await mountLive(document.querySelector('.studio'), await raw('avatar'), tracking, new AbortController().signal)
-  Object.defineProperty(window,'vrm',{get:()=>player.vrm})
-  window.setview = player.setview
-  window.renderOnce = () => player.renderer.render(player.scene, player.camera)
-  window.ready = true
-}
-catch(e){document.getElementById('loading').innerText='载入失败，请用支持 WebGPU 的新版浏览器重试';console.error(e)}
-</script></body></html>
+</body></html>

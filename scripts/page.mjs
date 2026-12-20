@@ -17,7 +17,11 @@ export async function catalog(dev = false) {
     const {size} = await stat(path)
     const hash = createHash('sha256')
     if (!dev) for await (const chunk of createReadStream(path)) hash.update(chunk)
-    result[id] = asset(name, size, dev ? null : hash.digest('hex'))
+    const digest = dev ? null : hash.digest('hex')
+    result[id] = asset(name, size, digest)
+    if (!dev && ['avatar','tracking','hands','hmr','glr'].includes(id)) {
+      Object.assign(result[id], {bytes: size, sha256: digest})
+    }
   }
   return result
 }
@@ -35,4 +39,10 @@ export async function page(assets, {css, app, markup = '', base = false}) {
     .replace('<!-- app -->', () => markup)
     .replace('<!-- assets -->', () => JSON.stringify(assets).replaceAll('<', '\\u003c'))
     .replace('/src/main.tsx', app)
+}
+
+export async function livePage(assets) {
+  const template = await readFile('src/motion/standalone.html', 'utf8')
+  const references = Object.fromEntries(['studio','motion','avatar','tracking','hands','hmr','glr'].map(id => [id, assets[id]]))
+  return template.replace('<!-- assets -->', () => JSON.stringify(references).replaceAll('<', '\\u003c'))
 }

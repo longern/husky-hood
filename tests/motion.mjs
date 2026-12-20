@@ -40,20 +40,54 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const url = new URL('?view=45&gaze=keen', process.env.SITE_URL || 'http://127.0.0.1:3000/')
     await page.goto(url.href)
     await page.locator('#wait').waitFor({state:'hidden',timeout:90000})
-    assert.equal(requests.some(path => /mocap|Live-(Tracking|Hands|HMR|GLR)|\.vrm|\/live\//.test(path)), false)
+    assert.equal(requests.some(path => /studio\.js|mocap|Live-(Tracking|Hands|HMR|GLR)|\.vrm|\/live\//.test(path)), false)
 
-    // A one-off network failure must offer an in-page retry.
+    // The settings are live while the VRM is still in flight, and a failed
+    // renderer must not cancel the user's download or reset any controls.
+    const held = Promise.withResolvers()
+    await page.route('**/S18-Live-1.0.vrm*', route => held.resolve(route), {times:1})
     await page.route('**/mocap.js*', route => route.abort(), {times:1})
     await page.click('#liveOpen')
+    await page.waitForSelector('#liveRetry')
+    assert.equal(await page.isEnabled('#cam'),false)
+    await page.click('#prefs')
+    await page.selectOption('#faceModel','glr')
+    assert.equal(await page.isVisible('#glrInfo'),true)
+    await page.click('#motionTab')
+    await page.uncheck('#enhanced')
+    await page.locator('#gain').press('ArrowRight')
+    await page.click('#sceneTab')
+    await page.click('[data-bg="dark"]')
+    await page.check('#match')
+    const early = page.waitForEvent('download')
+    await page.click('#downloadVRM')
+    assert.equal(await page.isDisabled('#downloadVRM'),true)
+    await (await held.promise).continue()
+    const file = await early
+    assert.ok(readFileSync(await file.path()).equals(readFileSync('live/S18-Live-1.0.vrm')))
+    assert.equal(await page.isVisible('#liveRetry'),true)
     await page.click('#liveRetry')
     await page.waitForSelector('#cam:enabled')
+    assert.equal(await page.isVisible('#scene'),true)
+    assert.equal(await page.isVisible('#lensPanel'),true)
+    assert.equal(await page.isVisible('.studio.dark'),true)
+    await page.uncheck('#match')
+    await page.click('[data-bg=""]')
+    await page.click('#motionTab')
+    assert.equal(await page.isChecked('#enhanced'),false)
+    assert.equal(await page.innerText('#gainValue'),'1.25×')
+    await page.check('#enhanced')
+    await page.click('#defaults')
+    await page.click('#trackingTab')
+    assert.equal(await page.inputValue('#faceModel'),'glr')
+    await page.selectOption('#faceModel','mediapipe')
+    await page.click('#panelClose')
     assert.equal(await page.getAttribute('.studio','data-renderer'), 'WebGPU')
     await page.waitForFunction(() => window.skinShaderSeen)
     assert.equal(page.url(), url.href)
     assert.equal(await page.evaluate(() => window.cameraRequests), 0)
-    // The failed module request can cancel a parallel VRM request before the retry.
     const avatars = requests.filter(path => path.endsWith('.vrm'))
-    assert.deepEqual([...new Set(avatars)], ['/live/S18-Live-1.0.vrm'])
+    assert.deepEqual(avatars, ['/live/S18-Live-1.0.vrm'])
     assert.equal(await page.innerText('.studio .brand b'), 'S18 动捕')
     // The production player and viewer must reuse a single Three.js module.
     const engineRequests = requests.filter(path => /\/chunks\/three-.*\.js$/.test(path))
@@ -183,19 +217,33 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
         return stream
       }
     }, photo ? readFileSync(photo).toString('base64') : null)
+    // Both downloads begin after permission, before either one finishes.
+    // Pose Lite must run even with the GLR request held indefinitely.
+    const base = Promise.withResolvers(), weights = Promise.withResolvers()
+    const releaseBase = Promise.withResolvers(), releaseGLR = Promise.withResolvers()
+    await page.route('**/Live-Tracking.bin*', async route=>{
+      base.resolve()
+      await releaseBase.promise
+      await route.continue()
+    })
+    // Hold the actual Hugging Face weights and runtime requests. No external
+    // network or paid service is needed for this test.
+    await page.context().route(/https:\/\/(huggingface\.co|cdn\.jsdelivr\.net)\//, async route=>{
+      if(route.request().url().endsWith('/model.tflite'))weights.resolve()
+      await releaseGLR.promise
+      await route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}})
+    })
+    await page.selectOption('#faceModel','glr')
     await page.click('#cam')
-    await page.waitForFunction(() => document.querySelector('#liveHost').shadowRoot.querySelector('#fps').textContent,{},{timeout:90000})
+    await Promise.all([base.promise,weights.promise])
+    releaseBase.resolve()
+    const waitForFrames = () => page.waitForFunction(() => document.querySelector('#liveHost').shadowRoot.querySelector('#fps').textContent,{},{timeout:90000})
+    await waitForFrames()
     assert.equal(handLoads(), 0)
     assert.equal(hmrLoads(), 0)
-    assert.equal(glrLoads(),0)
-    let waitForGLR
-    const cancelled = new Promise(resolve=>{waitForGLR=resolve})
-    await page.route('**/Live-GLR.bin*', route=>waitForGLR(route), {times:1})
-    await page.selectOption('#faceModel','glr')
-    const pendingGLR = await cancelled
+    assert.equal(glrLoads(),1)
     await page.selectOption('#faceModel','mediapipe')
-    await pendingGLR.abort()
-    await page.route('**/litert_wasm_internal.js', route=>route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}}), {times:1})
+    releaseGLR.resolve()
     await page.selectOption('#faceModel','glr')
     await page.locator('#faceStatus').filter({hasText:'已恢复 MediaPipe'}).waitFor()
     assert.equal(await page.inputValue('#faceModel'),'mediapipe')
@@ -256,6 +304,23 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.evaluate(() => clearInterval(window.timer))
     assert.equal(await page.evaluate(() => window.testStream.getTracks()[0].readyState), 'ended')
 
+    // Restart with the network cache disabled by Playwright routing. Both
+    // the base and hand packages should be read from Cache Storage.
+    await page.check('#hands')
+    await page.click('#cam')
+    await waitForFrames()
+    await page.waitForFunction(()=>!document.querySelector('#liveHost').shadowRoot.querySelector('#handLine').hidden)
+    assert.equal(handLoads(),1)
+    assert.equal(requests.filter(p=>p.endsWith('Live-Tracking.bin')).length,1)
+    await page.click('#cam')
+    await page.evaluate(() => clearInterval(window.timer))
+    const stored = await page.evaluate(async () => {
+      const cache = await caches.open('husky-motion-v1')
+      const urls = (await cache.keys()).map(r => r.url)
+      await cache.delete(urls.find(s => s.includes('/Live-Tracking.bin?')))
+      return urls.map(url => new URL(url).pathname.split('/').pop()).sort()
+    })
+    assert.deepEqual(stored,['Live-GLR.bin','Live-Hands.bin','Live-Tracking.bin','S18-Live-1.0.vrm'])
     // Hold the tracking download in flight while the user leaves the player.
     let requested
     const pending = new Promise(resolve => {requested = resolve})
@@ -278,6 +343,19 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.locator('#liveDialog').isVisible(), false)
     assert.equal(await page.getAttribute('[data-view="45"]', 'aria-pressed'), 'true')
     assert.equal(await page.getAttribute('[data-gaze="keen"]', 'aria-pressed'), 'true')
+    // The standalone online entry shares the same cached avatar, including
+    // when its renderer is unavailable and there is no access to the VRM URL.
+    await page.route('**/*.vrm*',r=>r.abort())
+    await page.route('**/mocap.js*',r=>r.abort())
+    const beforeLive = requests.length
+    await page.goto(new URL('live/',url).href)
+    await page.waitForSelector('#liveRetry')
+    await page.click('#prefs')
+    const fromCache = page.waitForEvent('download')
+    await page.click('#downloadVRM')
+    assert.ok(readFileSync(await (await fromCache).path()).equals(readFileSync('live/S18-Live-1.0.vrm')))
+    assert.equal(requests.filter(path => path.endsWith('.vrm')).length,1)
+    assert.equal(requests.slice(beforeLive).some(p=>p.endsWith('.glb')),false)
     assert.deepEqual(errors, [])
   } finally {
     await browser.close()

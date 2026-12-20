@@ -7,7 +7,7 @@ import {loadRig} from './avatar-runtime.mjs'
 import {bindMotion} from './motion.js'
 
 // The standalone player and the homepage both mount this scene.
-export async function mountLive(root, avatar, readTracking, signal) {
+export async function mountLive(root, avatar, readTracking, signal, ui) {
 const renderer=new T.WebGPURenderer({antialias:true,alpha:true})
 await renderer.init()
 // The preview owns its device. Three r180 disposes renderer resources
@@ -67,7 +67,7 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.
  camera.position.set(cx+d*Math.sin(y)*Math.cos(pitch),cy+d*Math.sin(pitch),cz+d*Math.cos(y)*Math.cos(pitch));controls.update()
  renderer.render(scene,camera)
 }
-const view={renderer,scene,camera,controls,ground,get rig(){return rig},get vrm(){return rig.vrm},setview}
+const view={ui,renderer,scene,camera,controls,ground,get rig(){return rig},get vrm(){return rig.vrm},setview}
 const changed=bindMotion(root,view,readTracking,signal)
 const $=id=>root.querySelector('#'+id)
 const file=$('vrmFile'), status=$('modelStatus'),enhanced=$('enhanced')
@@ -92,33 +92,26 @@ function portrait(){
  ground.visible=!root.classList.contains('green')
  renderer.render(scene,camera)
 }
-function describe(original){
+function describe(original,initial=false){
  $('modelName').textContent=rig.name
  $('modelVersion').textContent='VRM '+rig.version
  $('downloadVRM').hidden=!original
  $('restore').hidden=original
  root.querySelector('.brand b').textContent=rig.canCorrect?'S18 动捕':'VRM 动捕'
  $('enhanceRow').hidden=!rig.canCorrect
- enhanced.checked=rig.enhanced
+ if(!initial)enhanced.checked=rig.enhanced
  updateCorrection()
  root.dataset.vrm=rig.version
  status.classList.remove('error')
  status.textContent=''
  portrait()
 }
-describe(true)
+describe(true,true)
 function updateCorrection(){
  rig.enhanced=rig.canCorrect && enhanced.checked
- $('driveInfo').textContent=rig.enhanced?'按姿势修正关节和吻部。关闭可对比基础绑定。':'仅使用基础绑定。其他软件的灯光和约束支持可能不同。'
+ ui.correction()
 }
 enhanced.onchange=updateCorrection
-$('downloadVRM').onclick=()=>{
- const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([avatar],{type:'model/gltf-binary'}))
- link.download='S18-Live-1.0.vrm'
- link.click()
- setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-}
 let switching=false
 async function replace(local){
  if(switching||signal.aborted)return
@@ -162,9 +155,8 @@ root.addEventListener('dragover',e=>e.preventDefault(),{signal})
 root.addEventListener('drop',e=>{
  e.preventDefault()
  if(!e.dataTransfer.files.length||root.classList.contains('hide'))return
- view.settings(true)
+ ui.settings(true)
  replace(e.dataTransfer.files[0])
 },{signal})
-$('loading').hidden=true
 return view
 }

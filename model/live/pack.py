@@ -12,7 +12,7 @@ from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
 LIVE = HERE.parents[1] / "live"
-PAGE = LIVE / "index.html"
+PAGE = LIVE / "offline.html"
 TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
 HANDS = TRACKING.with_name("Live-Hands.bin")
 HMR = TRACKING.with_name("Live-HMR.bin")
@@ -105,6 +105,8 @@ def build(check):
     html = (HERE / "shell.html").read_text().replace("<!--asset-->", "\n".join(tags))
     stage = "<style>\n" + (HERE / "stage.css").read_text() + "</style>\n"
     html = html.replace("<!--stage-->", stage + (HERE / "stage.html").read_text())
+    bootstrap = bundle("offline.mjs").decode().replace("</script", r"<\/script")
+    html = html.replace("<!--bootstrap-->", bootstrap)
     license_data = (TRACKING.parent / "InstantHMR-SAM.txt").read_bytes()
     html = html.replace('href="InstantHMR-SAM.txt"', 'download="InstantHMR-SAM.txt" href="data:text/plain;base64,'
                         + base64.b64encode(license_data).decode("ascii") + '"')

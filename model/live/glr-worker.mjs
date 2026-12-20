@@ -19,7 +19,7 @@ let model,ctx
 async function start(){
  if(!navigator.gpu)throw Error('WebGPU unavailable')
  const read=await assetReader('husky-glr-v1',files,status)
- const glue=await read('glue'),wasm=await read('wasm')
+ const [glue,wasm,bytes]=await Promise.all([read('glue'),read('wasm'),read('graph')])
  const script=URL.createObjectURL(new Blob([glue],{type:'text/javascript'}))
  const binary=URL.createObjectURL(new Blob([wasm],{type:'application/wasm'}))
  try{
@@ -34,7 +34,6 @@ async function start(){
  if(!device)throw Error('WebGPU device unavailable')
  device.lost.then(info=>fail(info.message||'WebGPU device lost'))
  device.addEventListener('uncapturederror',e=>fail(e.error))
- const bytes=await read('graph')
  status('正在编译 GLR-Small')
  model=await loadAndCompile(prepareGLR(bytes),{accelerator:'webgpu',gpuOptions:{precision:'fp32'}})
  const outputs=model.getOutputDetails()

@@ -26,6 +26,8 @@
 
 桌面端的动捕设置默认在预览右侧，点右上角的设置图标可以收起。手机竖屏时从底栏打开「设置」，下滑顶部短条可收起。横屏时设置移到右侧。预览底部可切换半身、全身、面部和回正视角，支持拖动旋转、滚轮或双指缩放。
 
+动捕设置会先显示。角色加载时即可调整追踪、动作和画面，也可以点击下载。预览和下载共用同一份 VRM 数据。首次下载需要等文件传完，预览失败仍可保存文件。直接打开[独立动捕页](https://husky-hood.pupplay.men/live/)可跳过静态头套和假人模型的加载。
+
 设置顶部的角色名旁有打开和下载按钮。可以导入本机的 VRM 0.x 或 1.0 文件，桌面也可直接拖入。换模保留已开启的摄像头，文件只在本机解析。内置角色可点「下载 S18」保存播放器正在使用的 VRM 1.0，换模后可一键恢复。
 
 「关节与吻部修正」默认开启。S18 的蒙皮、18 个骨骼约束、尾巴弹簧骨和 79 个动态修正通道都在 VRM 1.0 文件里。网页将动作映射到这些通道。关闭修正可对比只使用基础绑定和常规表情的效果。第三方软件是否自动应用额外修正，取决于它能否根据关节角度驱动自定义表情。[查看同姿势渲染对照](review/S18-VRM.png) · [绑定与导入说明](model/live/README.md)
@@ -46,7 +48,7 @@
 
 1. 用新版 Chrome 或 Edge 打开首页，点右上角「动捕」进入角色演示。点击「开启摄像头」后才会请求视频权限，授权后再加载人脸与姿态识别模型。页面在本机识别动作，不申请麦克风权限，不录制或上传画面。
 2. 面向镜头，露出双肩，双眼自然睁开、嘴巴轻闭后点「校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。在「设置 → 动作」可调整口型幅度和动作平滑程度。点击预览左上角的面部和躯干状态可展开实时读数、查看摄像头画面。
-3. 「设置 → 追踪 → 面部追踪」默认使用 MediaPipe。可选「GLR-Small · 增强」，首次从 [Hugging Face](https://huggingface.co/google/glr-v4) 下载约 33 MB 模型，从 jsDelivr 获取约 11 MB 运行库。看到「729 点」后，正视镜头、睁眼、轻闭嘴巴，再点「校准」。眼睑、视线和嘴型会结合两套模型的结果。下载失败或持续延迟过高会自动切回原版。
+3. 「设置 → 追踪 → 面部追踪」默认使用 MediaPipe。可选「GLR-Small · 增强」，摄像头授权后，它和基础包并行加载。首次从 [Hugging Face](https://huggingface.co/google/glr-v4) 下载约 33 MB 模型，从 jsDelivr 获取约 11 MB 运行库。看到「729 点」后，正视镜头、睁眼、轻闭嘴巴，再点「校准」。眼睑、视线和嘴型会结合两套模型的结果。下载失败或持续延迟过高会自动切回原版。
 4. 「设置 → 追踪 → 身体追踪」默认使用 Pose Lite。选「InstantHMR · 70 点」后，摄像头就绪才会加载 Medium-commercial Fit 1。第一次需要联网下载约 125 MB，已校验的资源可在浏览器缓存。模型准备时沿用原版，首次跟踪成功后请重新校准。可随时切回原版，摄像头保持开启。加载失败会回到原版。
 5. 想让画面跟随真人位置时，打开「设置 → 画面 → 匹配摄像头视角」，站直看向镜头并点「校准」。虚拟相机会跟随左右位置和远近。长边视角默认按 68° 估计，已知镜头视角时可调整。改变手机朝向或机位后请重新校准。点任一景别或「回正」退出匹配。
 6. 需要做手势时，在「设置 → 追踪」打开「双手与手指」。开启摄像头并勾选后，首页才会下载约 5.9 MB 的手部模型。保持手腕和手指完整入镜，想让手腕跟着转动时请同时开启手臂跟踪。
@@ -57,7 +59,9 @@
 
 眼睛可独立眨动，闭合时以上眼睑下落为主。转头时上下颌一起随头骨转动。说话时下排牙齿、牙龈和舌头随下颌运动，舌面随元音略微抬起或后收。网页可单独抬眉和闭口噘唇，第三方播放器的噘唇效果取决于对自定义表情 `pucker` 的支持。动捕网格仅用于实时显示，制作实物请下载上方的头套模型。
 
-[离线网页源文件](live/index.html)内嵌角色与原版识别模型。下载原始 HTML 后可用浏览器离线运行原版。GLR-Small 和 InstantHMR 首次使用需要连接 Hugging Face 与 jsDelivr。浏览器允许时，两者会把校验过的资源存入 Cache Storage。GLR-Small 通过 LiteRT.js 调度 WebGPU。InstantHMR 通过 ONNX Runtime Web 调度 WebGPU，禁止模型算子回退到 CPU。参见 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) 和 [SAM License](docs/InstantHMR-SAM.txt)。页面开发和模型重建见[动捕说明](model/live/README.md)。
+在线动捕页和首页动捕窗口共用 Cache Storage。内置角色、基础追踪和手部识别包来自本站，增强模型的权重来自 Hugging Face。缓存有效时复用已校验的文件，无需 Service Worker。浏览器禁用缓存或存储空间不足时仍可联网使用。
+
+[离线网页源文件](live/offline.html)内嵌角色与原版识别模型。下载原始 HTML 后可用浏览器离线运行原版。GLR-Small 和 InstantHMR 首次使用需要连接 Hugging Face 与 jsDelivr。浏览器允许时，两者会把校验过的资源存入 Cache Storage。GLR-Small 通过 LiteRT.js 调度 WebGPU。InstantHMR 通过 ONNX Runtime Web 调度 WebGPU，禁止模型算子回退到 CPU。参见 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) 和 [SAM License](docs/InstantHMR-SAM.txt)。页面开发和模型重建见[动捕说明](model/live/README.md)。
 
 ## S18 单片式 PVC 眼片
 
@@ -194,7 +198,7 @@ npm start
 npm run test:browser
 ```
 
-`npm run build` 先检查 TypeScript，再生成带有初始界面和下载链接的静态页面。修改源码、下载文件或补面后重新构建。发布时一起提交根目录 `index.html`、`docs/index.html`、`docs/viewer.css`、`docs/app.js`、`docs/mocap.js`、`docs/chunks/` 和实际变动的资源。GitHub Pages 从 `main` 根目录直接发布。以上页面、脚本和样式由构建生成，`docs/chunks/` 专供分包文件，构建只清理该目录中过期的散列文件。
+`npm run build` 先检查 TypeScript，再生成带有初始界面和下载链接的静态页面。修改源码、下载文件或补面后重新构建。发布时一起提交根目录 `index.html`、`live/index.html`、`docs/index.html`、`docs/studio.js`、`docs/viewer.css`、`docs/app.js`、`docs/mocap.js`、`docs/chunks/` 和实际变动的资源。GitHub Pages 从 `main` 根目录直接发布。以上页面、脚本和样式由构建生成，`docs/chunks/` 专供分包文件，构建只清理该目录中过期的散列文件。
 
 `npm test` 检查状态、资源对应关系、模型装配数据、绑定和动捕算法。浏览器回归用 Chromium 测试工具栏、按需加载、眼网导出、失败重试和模拟摄像头释放。默认浏览器为 `/usr/bin/chromium`，可用 `CHROMIUM` 指定路径。测试其他已构建的本地站点时将 `SITE_URL` 设为带末尾斜杠的站点根地址。
 

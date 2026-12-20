@@ -1,0 +1,35 @@
+import {startStudio} from './stage-session.mjs'
+
+// The inline bootstrap executes before the large payload tags. Local files
+// need no HTTP request, service worker or storage permission.
+const embedded=new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}))
+async function raw(key){
+ await embedded
+ const text=document.getElementById('pkg-'+key).textContent.trim()
+ const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(text):Uint8Array.from(atob(text),c=>c.charCodeAt(0))
+ return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+startStudio(document.querySelector('.studio'),{
+ signal:new AbortController().signal,
+ loadAvatar:()=>raw('avatar'),
+ async loadRenderer(){
+  const url=URL.createObjectURL(new Blob([await raw('main')],{type:'text/javascript'}))
+  try{return await import(url)}
+  finally{URL.revokeObjectURL(url)}
+ },
+ async readTracking(signal,kind='base'){
+  const files={}
+  const sources={glr:['glr'],hmr:['hmr'],hands:['detector','hand'],base:['track','vision','face','pose']}
+  for(const key of sources[kind]){
+   signal.throwIfAborted()
+   files[key]=await raw(key)
+  }
+  return files
+ },
+ onReady(player){
+  Object.defineProperty(window,'vrm',{get:()=>player.vrm})
+  window.setview=player.setview
+  window.renderOnce=()=>player.renderer.render(player.scene,player.camera)
+  window.ready=true
+ }
+})

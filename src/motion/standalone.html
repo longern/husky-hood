@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <base href="../docs/">
+  <link rel="icon" href="data:,">
+  <title>S18 · 哈士奇动捕</title>
+  <style>body{margin:0;background:#eef0fa;color:#565872;font:14px system-ui}#notice{margin:40vh auto;text-align:center}</style>
+</head>
+<body>
+  <div id="stage"><div id="notice" role="status">正在打开动捕界面…</div></div>
+  <script type="application/json" id="assets"><!-- assets --></script>
+  <script type="module">
+    const assets=JSON.parse(document.getElementById('assets').textContent)
+    try {
+      const studio=await import(new URL(assets.studio.url,document.baseURI).href)
+      studio.mount(document.getElementById('stage'),assets,new AbortController().signal,player=>{
+        Object.defineProperty(window,'vrm',{get:()=>player.vrm})
+        window.setview=player.setview
+        window.renderOnce=()=>player.renderer.render(player.scene,player.camera)
+        window.ready=true
+      })
+    } catch(error) {
+      document.getElementById('stage').innerHTML='<div id="notice">界面加载失败，请刷新重试。<a download="S18-Live-1.0.vrm">下载 VRM</a></div>'
+      document.querySelector('#notice a').href=assets.avatar.url
+      console.warn(error)
+    }
+  </script>
+</body>
+</html>

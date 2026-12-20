@@ -1,19 +1,13 @@
 import type {Assets} from '../app/assets'
+import type * as Studio from './studio'
 
-type Player = typeof import('./player')
-
-// A distinct URL on retry bypasses the browser's failed module map entry.
-// The large tracking packages stay behind the live player's permission checks.
+// Load only the control surface here. Renderer failures stay inside the stage.
 export async function loadSession(host: HTMLElement, assets: Assets, attempt: number, signal: AbortSignal) {
-  const entry = new URL(assets.motion.url, document.baseURI)
+  const entry = new URL(assets.studio.url, document.baseURI)
   if (attempt) entry.searchParams.set('retry', String(attempt))
-  const [player, model]: [Player, ArrayBuffer] = await Promise.all([
-    import(/* @vite-ignore */ entry.href),
-    fetch(assets.avatar.url, {signal, cache: 'force-cache'}).then(response => {
-      if (!response.ok) throw new Error('VRM: HTTP ' + response.status)
-      return response.arrayBuffer()
-    })
-  ])
+  const studio: typeof Studio = await import(/* @vite-ignore */ entry.href)
   signal.throwIfAborted()
-  await player.mount(host, model, assets, signal)
+  const shadow = host.shadowRoot || host.attachShadow({mode: 'open'})
+  signal.addEventListener('abort', () => shadow.replaceChildren(), {once: true})
+  studio.mount(shadow, assets, signal)
 }

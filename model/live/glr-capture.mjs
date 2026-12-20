@@ -49,7 +49,7 @@ export function createGlrCapture(root,$,readTracking,msg){
   if(!started||mode.value!=='glr')return
   session=new AbortController()
   const {signal}=session
-  show('正在加载 GLR-Small · 原版跟踪中')
+  show('正在加载 GLR-Small')
   wait(190000)
   try{
    const {glr}=await readTracking(signal,'glr')
@@ -61,7 +61,7 @@ export function createGlrCapture(root,$,readTracking,msg){
    worker.onmessage=({data})=>{
     if(signal.aborted)return
     if(data.error){failed(data.error);return}
-    if(data.status){wait(190000);show(data.status+' · 原版跟踪中');return}
+    if(data.status){wait(190000);show(data.status);return}
     clearTimeout(timeout)
     if(data.ready){
      ready=true

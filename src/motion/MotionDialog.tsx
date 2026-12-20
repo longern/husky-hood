@@ -53,8 +53,9 @@ export function MotionDialog({store}: {store: Store}) {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" /></svg>
     </button>
     <div id="liveNotice" role="status" hidden={state === 'ready'}>
-      <span id="liveMessage">{state === 'error' ? '动捕加载失败，请检查网络和浏览器的 WebGPU 支持。' : '正在加载 S18 动捕角色…'}</span>
-      <button id="liveRetry" hidden={state !== 'error'} onClick={() => retry(i => i + 1)}>重新加载</button>
+      <span id="liveMessage">{state === 'error' ? '动捕界面加载失败，请检查网络。' : '正在打开动捕界面…'}</span>
+      {state === 'error' && <a href={assets.avatar.url} download="S18-Live-1.0.vrm">下载 VRM</a>}
+      <button id="liveShellRetry" hidden={state !== 'error'} onClick={() => retry(i => i + 1)}>重新加载</button>
     </div>
   </dialog>
 }

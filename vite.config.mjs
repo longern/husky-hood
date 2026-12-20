@@ -1,5 +1,5 @@
 import {defineConfig} from 'vite'
-import {catalog, page} from './scripts/page.mjs'
+import {catalog, page, livePage} from './scripts/page.mjs'
 
 // The published pages are generated. Serve the source entry in development
 // at both Pages paths without copying the binary assets or modifying docs/.
@@ -13,11 +13,13 @@ export default defineConfig({
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
         const path = req.url.split('?')[0]
-        if (!['/', '/index.html', '/docs/', '/docs/index.html'].includes(path)) return next()
+        const live = ['/live/', '/live/index.html'].includes(path)
+        if (!live && !['/', '/index.html', '/docs/', '/docs/index.html'].includes(path)) return next()
         try {
           const assets = await catalog(true)
           assets.motion = {url: '/src/motion/player.ts'}
-          const html = await page(assets, {app: '/src/main.tsx', css: '/src/viewer.css', base: !path.startsWith('/docs/')})
+          assets.studio = {url: '/src/motion/studio.ts'}
+          const html = live ? await livePage(assets) : await page(assets, {app: '/src/main.tsx', css: '/src/viewer.css', base: !path.startsWith('/docs/')})
           res.setHeader('Content-Type', 'text/html; charset=utf-8')
           res.end(await server.transformIndexHtml(path, html))
         } catch (error) { next(error) }
@@ -29,7 +31,7 @@ export default defineConfig({
     write: false,
     modulePreload: false,
     rolldownOptions: {
-      input: {app: 'src/main.tsx', mocap: 'src/motion/player.ts'},
+      input: {app: 'src/main.tsx', mocap: 'src/motion/player.ts', studio: 'src/motion/studio.ts'},
       preserveEntrySignatures: 'strict',
       output: {
         entryFileNames: '[name].js',

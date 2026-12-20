@@ -1,5 +1,4 @@
 import * as T from 'three'
-import {bindStage} from './stage-ui.mjs'
 
 import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
 import {createGlrCapture} from './glr-capture.mjs'
@@ -9,10 +8,11 @@ import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
 import {relaxedArm} from './elbow.js'
 
 export function bindMotion(root, view, readTracking, signal) {
-const {renderer,scene,camera,controls,ground,setview}=view
+const {renderer,scene,camera,controls,ground,setview,ui}=view
+const {selectShot}=ui
 const bone=name=>view.rig.bone(name)
 const $=id=>root.querySelector('#'+id)
-let shot=0,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
+let shot=ui.shot,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0,frameStart=0,count=0
 let arms={}
 let delay=150,prevResult=0,average=.02,lowered=false
 const video=$('input'),clock=new T.Clock()
@@ -28,15 +28,7 @@ function msg(text,delay=0){
  lastMessage=performance.now()+delay
 }
 const viewport=$('viewport')
-view.settings=bindStage(root,$,renderer.domElement,signal).settings
 let width=innerWidth,height=innerHeight,homeDistance=1
-function selectShot(number){
- for(const button of root.querySelectorAll('[data-shot]')){
-  const selected=+button.dataset.shot===number
-  button.classList.toggle('selected',selected)
-  button.setAttribute('aria-pressed',String(selected))
- }
-}
 function zoomLabel(){
  const ratio=homeDistance/controls.getDistance()
  const text=Math.round(100*ratio)+'%'
@@ -138,18 +130,10 @@ $('match').onchange=()=>{
  if(!$('match').checked)framing()
 }
 $('lens').addEventListener('input',()=>updateMatch(true),{signal})
-root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>{
- setMatch(false)
- framing(+el.dataset.shot)
-})
-root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
- root.classList.remove('green','dark');if(el.dataset.bg)root.classList.add(el.dataset.bg)
- ground.visible=el.dataset.bg!=='green'
- root.querySelectorAll('[data-bg]').forEach(e=>{
-  e.classList.toggle('selected',el===e)
-  e.setAttribute('aria-pressed',String(el===e))
- })
-})
+ui.frame=number=>{setMatch(false);framing(number)}
+ui.background=bg=>{ground.visible=bg!=='green'}
+ui.background(root.querySelector('[data-bg].selected').dataset.bg)
+signal.addEventListener('abort',()=>{ui.frame=ui.background=null},{once:true})
 $('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'}
 
 // Distinguish a slow, successful inference from an explicit miss.
@@ -253,6 +237,9 @@ async function start(){
   $('cam').disabled=false
   $('cam').classList.add('on')
   $('cam').querySelector('span').textContent='关闭摄像头'
+  // GLR needs a face crop for inference, but its download can overlap
+  // the MediaPipe/Pose Lite package. Neither waits on the other to load.
+  glr.start()
   const files=await readTracking(cameraSignal)
   if(cameraSignal.aborted)return
   const urls=[]
@@ -271,7 +258,7 @@ async function start(){
    if(error){fail(Error(error));return}
    if(ready){
     root.dataset.inference='WebGPU'
-    hot=true;hands.start(init);hmr.start();glr.start();frameStart=performance.now()
+    hot=true;hands.start(init);hmr.start();frameStart=performance.now()
     msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
     return
    }

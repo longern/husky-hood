@@ -86,18 +86,20 @@ node --test tests/live-*.mjs
 
 ## 网页
 
-首页点「动捕」后，在同一文档内打开全屏对话框。进入前只加载启动按钮和对话框逻辑。角色演示和摄像头跟踪分开加载。
+首页点「动捕」后，在同一文档内打开全屏对话框。进入前只加载启动按钮和对话框逻辑。角色演示和摄像头跟踪分开加载。直接访问 `/live/` 可跳过首页预加载的头套和头模。
+
+在线模式下，`remote-assets.mjs` 对内置 VRM 和四个 `Live-*.bin` 使用同源 Cache Storage 分区 `husky-motion-v1`。缓存键带文件内容版本，读取和写入前均校验文件大小和 SHA-256。写入新版本后清理同路径旧版本。GLR 和 InstantHMR 通过各自的 Worker 在独立分区校验、复用和更新固定版本的外部资源。存储不可用时可以直接联网加载。无需 Service Worker。开发服务器上的无版本资源跳过持久缓存。
 
 | 操作 | 新加载的资源 |
 | --- | --- |
 | 浏览 S18 头套 | 无动捕资源 |
-| 点「动捕」 | `docs/mocap.js` 及 `live/S18-Live-1.0.vrm`，共享首页已载入的 Three.js |
+| 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和下载按钮，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 8.3 MB，含 WebGPU 推理代码、人脸和姿态模型 |
 | 摄像头就绪且选中 GLR-Small | `docs/Live-GLR.bin` 约 20 KB，首次加载约 33.36 MB 权重和 11.41 MB 运行库 |
-| 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.4 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
+| 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.8 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
 | 摄像头就绪且开启「双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
 
-`src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/player.ts` 把 `stage.html` 和 `stage.css` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `stage-ui.mjs`、`view.mjs` 和 `motion.js`。设置分为追踪、动作和画面三个标签页。桌面使用右侧栏，手机竖屏使用底部抽屉，横屏改用紧凑侧栏。切换布局时根据预览区的实际尺寸重新取景，保留当前景别和手动缩放。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
+`src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/studio.ts` 把 `stage.html` 和 `stage.css` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `stage-session.mjs`、`stage-ui.mjs`、`view.mjs` 和 `motion.js`。设置分为追踪、动作和画面三个标签页。桌面使用右侧栏，手机竖屏使用底部抽屉，横屏改用紧凑侧栏。切换布局时根据预览区的实际尺寸重新取景，保留当前景别和手动缩放。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
 
 在仓库根目录执行 `npm ci` 安装依赖。修改共用界面、渲染、跟踪逻辑或 VRM 后按以下顺序重建独立版和首页。
 
@@ -110,11 +112,11 @@ npm start
 
 访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，可在另一终端运行 `node --test tests/motion.mjs` 验证延迟加载、失败重试和摄像头关闭。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
-`pack.py` 生成可离线打开的 `live/index.html` 和首页按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌原版所需的模型，手部模型按开关解压。GLR-Small 和 InstantHMR 仅内嵌加载与推理代码，首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+`npm run build` 生成轻量在线入口 `live/index.html`。`pack.py` 生成可离线打开的 `live/offline.html` 和在线版按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌原版所需的模型，手部模型按开关解压。GLR-Small 和 InstantHMR 仅内嵌加载与推理代码，首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
 
 ### 可选的 GLR-Small 面部追踪
 
-「面部追踪」默认使用 MediaPipe。选择 GLR-Small 后，摄像头授权且基础跟踪已就绪时才会启动独立 Worker。它与身体模型和手部开关相互独立。下载或编译时保留基础跟踪。使用前请等到「729 点」出现，再睁眼、轻闭嘴巴、正视镜头并校准。
+「面部追踪」默认使用 MediaPipe。选择 GLR-Small 后，摄像头授权、视频流就绪后启动独立 Worker，与基础追踪包并行加载。GLR 权重和运行库并行读取，基础跟踪先就绪时可独立工作。它与身体模型和手部开关相互独立。下载或编译时保留基础跟踪。使用前请等到「729 点」出现，再睁眼、轻闭嘴巴、正视镜头并校准。
 
 - [Google GLR-Small v4](https://huggingface.co/google/glr-v4/tree/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a/v4_0/tflite/glr_head_small) 从同帧人脸框裁出的 448×448 RGB 图像预测 729 个二维坐标及方差。`glr-face.mjs` 利用眼睑轮廓、虹膜和内唇点计算眨眼、视线、开合及唇宽变化。校准后根据个人睁眼幅度、视线和唇形调整。头部朝向和其他表情沿用 MediaPipe。舌头仍跟随 VRM 的口型，没有单独的舌头控制通道。
 - `glr-worker.mjs` 通过 [LiteRT.js 2.6.0](https://www.npmjs.com/package/@litertjs/core/v/2.6.0) 的 WASM 运行库调度 WebGPU，检查输出张量所在设备。`glr-graph.mjs` 使用 [FlatBuffers](https://github.com/google/flatbuffers) 在内存中把四处矩阵乘法的左输入转置改成显式转置，避免该版本 GPU 编译器误用转置前的形状。原始权重保持不变。上述项目及模型采用 [Apache 2.0](vendor/APACHE-2.0.txt)。
