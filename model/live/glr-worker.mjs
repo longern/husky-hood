@@ -3,6 +3,7 @@
 import {loadLiteRt,loadAndCompile,Tensor,getWebGpuDevice} from '@litertjs/core'
 import {prepareGLR} from './glr-graph.mjs'
 import {assetReader} from './remote-assets.mjs'
+import {surface} from './glr-pose.mjs'
 import {measureGLR} from './glr-face.mjs'
 
 const cdn='https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/litert_wasm_internal.'
@@ -40,10 +41,10 @@ async function start(){
  if(outputs.length!==2||outputs[0].name!=='landmarks_pixel'||outputs[1].name!=='landmarks_variances')
   throw Error('Unexpected GLR outputs')
  ctx=new OffscreenCanvas(448,448).getContext('2d',{willReadFrequently:true,alpha:false})
- self.postMessage({ready:true})
+ self.postMessage({ready:true,surface})
 }
 
-async function estimate(crop,roi){
+async function estimate(crop,roi,inspect){
  ctx.drawImage(crop,0,0,448,448)
  const rgba=ctx.getImageData(0,0,448,448).data
  for(let i=0,j=0;i<rgba.length;i+=4){
@@ -55,7 +56,7 @@ async function estimate(crop,roi){
   outputs=await model.run(input)
   if(!outputs.every(t=>t.accelerator==='webgpu'))throw Error('GLR requires WebGPU')
   const [xy,variances]=await Promise.all(outputs.map(t=>t.data()))
-  return measureGLR(xy,variances,roi,rgb)
+  return measureGLR(xy,variances,roi,inspect)
  }finally{
   input.delete()
   for(const tensor of outputs||[])tensor.delete()
@@ -65,7 +66,7 @@ async function estimate(crop,roi){
 self.onmessage=async({data})=>{
  try{
   if(data.init)await start()
-  else self.postMessage({sample:await estimate(data.crop,data.roi),time:data.time})
+  else self.postMessage({sample:await estimate(data.crop,data.roi,data.inspect),time:data.time})
  }catch(e){fail(e)}
  finally{data.crop?.close()}
 }

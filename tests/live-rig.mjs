@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {createFaceDriver} from '../model/live/face-motion.mjs'
 import * as T from 'three'
 import {flexDriver} from '../model/live/flex.mjs'
 import {poseArm,relaxedArm,axillaWeight,trackedArm} from '../model/live/elbow.js'
@@ -504,7 +505,7 @@ test('S18 jaw and inserts follow the skull, with independent overlapping lids',(
    ? ext.VRM.blendShapeMaster.blendShapeGroups.find(g=>g.name===key).binds
    : (ext.VRMC_vrm.expressions.preset[key]??ext.VRMC_vrm.expressions.custom[key]).morphTargetBinds
   const shapes=key=>binds(key).map(b=>doc.meshes[b.mesh??doc.nodes[b.node].mesh].extras.targetNames[b.index])
-  for(const channel of ['tongueLift','tongueOut','tongueLeft','tongueRight']){
+  for(const channel of ['tongueLift','tongueOut','tongueLeft','tongueRight','tongueUp','tongueDown','tongueCurlUp','tongueCurlDown']){
    assert.deepEqual(shapes(channel),[channel])
    const [bind]=binds(channel)
    const tongue=doc.meshes[bind.mesh??doc.nodes[bind.node].mesh]
@@ -638,6 +639,45 @@ test('both VRMs rotate the entire lower dental arch around the fitted hinge',()=
      assert.ok(Math.abs((actual.get(key)??0)-wanted)<1e-6,[file,preset,name,key].join(' '))
     }
    }
+  }
+ }
+})
+
+test('the live contact weight places the tongue on both exported lip planes',()=>{
+ for(const file of ['S18-Live.vrm','S18-Live-1.0.vrm']){
+  const {doc,read}=load(file)
+  const forward=doc.extensions.VRM?-1:1
+  function posed(name,face){
+   const mesh=doc.meshes.find(m=>m.name===name),p=mesh.primitives[0]
+   const result=Float64Array.from(read(p.attributes.POSITION))
+   for(const [index,key] of mesh.extras.targetNames.entries()){
+    const knot=['jaw25','jaw50','jaw75','open'].indexOf(key)+1
+    const value=knot?Math.max(0,1-Math.abs(4*face.jaw-knot)):face.expressions[key]
+    if(!value)continue
+    const delta=read(p.targets[index].POSITION)
+    for(let j=0;j<result.length;j++)result[j]+=delta[j]*value
+   }
+   return result
+  }
+  for(const jaw of [.35,.8,1])for(const tongueOut of [0,1/3,1]){
+   const drive=createFaceDriver()
+   let face
+   for(let i=0;i<36;i++)face=drive({jaw,tongueOut},{},1/30,.38,1.2)
+   const lips=posed('Mouth',face),tongue=posed('Tongue',face)
+   const step=lips.length/18
+   const [top,base]=[0,17*step].map(start=>{
+    let k=start
+    for(let j=start;j<start+step;j+=3)if(Math.abs(lips[j])<Math.abs(lips[k]))k=j
+    return k
+   })
+   const dy=lips[top+1]-lips[base+1],dz=lips[top+2]-lips[base+2]
+   let distance=-Infinity
+   for(let j=0;j<tongue.length;j+=3){
+    const d=(tongue[j+2]-lips[top+2])*dy-(tongue[j+1]-lips[top+1])*dz
+    distance=Math.max(distance,1000*forward*d/Math.hypot(dy,dz))
+   }
+   assert.ok(tongueOut===0?distance<-20:tongueOut===1?distance>30:Math.abs(distance)<.1,
+    file+' at '+face.jaw+' tongue '+tongueOut+' measured '+distance+' mm')
   }
  }
 })

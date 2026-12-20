@@ -1,4 +1,4 @@
-import {headPose} from './glr-pose.mjs'
+import {fitHead} from './glr-pose.mjs'
 
 // Indices are positions in Google's GLR v4 dense_663_with_tongue array,
 // not GNM mesh vertex numbers. Input pixels are unmirrored.
@@ -6,133 +6,119 @@ const left={corners:[186,175],lids:[[183,180],[170,179],[171,178],[172,177]],iri
 const right={corners:[546,557],lids:[[554,551],[541,550],[542,549],[543,548]],iris:647}
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n))
 const ramp=(v,lo,hi)=>clamp((v-lo)/(hi-lo))
-const signed=v=>clamp(v,-1,1)
 
-// Tongue points are interleaved with face points: 357..394 and 701..728.
-// Hidden tongues are *also* predicted. Measure the central tip relative to
-// the inner lower lip in the mouth's frame, never use jaw opening alone.
-function tongue(x,y,variance,axis,aperture,rgb){
- const {dx,dy,width,gap}=axis
- const rim=[382,384,394,724,722],tip=[384,394,724]
- const avg=(ids,fn)=>ids.reduce((sum,i)=>sum+fn(i),0)/ids.length
- const sigma=Math.sqrt(avg(rim,i=>variance[i]))/width
- const beyond=avg(tip,i=>gap(233,i))
- const length=avg(rim,i=>gap(372,i))
- const spread=avg(tip,i=>Math.abs(gap(233,i)-beyond))
- const quality=ramp(sigma,.26,.10)*ramp(spread,.14,.035)
- const off={out:0,side:0}
- if(!quality||aperture<.065||length<.07)return off
- const u=avg(tip,x),v=avg(tip,y)
- const offset=((u-x(226))*dx+(v-y(226))*dy)/width
- if(Math.abs(offset)>.58)return off
- // A protruding tongue can occlude the lower lip. Confirm ambiguous
- // tips by checking the continuity of the central patch across that lip.
- // Compare brightness and chroma against this frame's cheeks, so a dark
- // mouth cavity or white incisors don't look like a visible tongue.
- let patch=0
- if(rgb&&beyond<.17){
-  const pixel=(a,b)=>{
-   const i=(Math.round(b)*448+Math.round(a))*3
-   if(a<0||a>447||b<0||b>447)return [0,0]
-   const r=rgb[i],g=rgb[i+1],b1=rgb[i+2]
-   return [r,(r+b1-2*g)/(r+g+b1+30)]
-  }
-  const mean=points=>[0,1].map(k=>avg(points,p=>p[k]))
-  const skin=mean([54,439,73,457].map(i=>pixel(x(i),y(i))))
-  const bands=[.62,.8,1,1.16].map(t=>mean([-.09,-.045,0,.045,.09].map(s=>{
-   const a=x(226)+t*(x(233)-x(226)),b=y(226)+t*(y(233)-y(226))
-   return pixel(a+s*width*dx,b+s*width*dy)
-  })))
-  const low=Math.min(...bands.map(p=>p[0])),high=Math.max(...bands.map(p=>p[0]))
-  const pink=avg(bands,b=>b[1])-skin[1]
-  const continuity=ramp(low/Math.max(high,1),.48,.78)*ramp(low/Math.max(60,skin[0]),.36,.68)
-  patch=continuity*ramp(pink,.025,.092)*ramp(beyond,-.21,-.07)*ramp(length,.20,.38)
- }
- const visible=Math.max(ramp(beyond,.035,.155),patch)
- const out=visible*quality*ramp(aperture,.065,.21)*ramp(length,.07,.26)
- return {out,side:signed((offset-Math.sign(offset)*Math.min(.04,Math.abs(offset)))*3.25)}
+// The lip plane moves with the human jaw. One third of the S18 travel
+// places the tongue tip on its own plane. Uncertainty gates detection,
+// never scales this reference or invents protrusion from mouth colour.
+export function tongueTravel(distance){
+ if(distance<=-2)return ramp(distance,-6,-2)/3
+ return (1+2*ramp(distance,2,20))/3
 }
 
-export function measureGLR(xy,variance,roi,rgb){
+// Signed bend of the tongue dorsum in head space. Each section combines
+// corresponding left, centre, right observations to suppress lateral tilt.
+export function tongueAxes(p){
+ const avg=(i,j,k,d)=>(p[3*i+d]+2*p[3*j+d]+p[3*k+d])/4
+ const x=avg(381,393,721,0)-(p[3*226]+p[3*233])/2
+ const y=avg(381,393,721,1)-p[3*233+1]
+ const span=Math.max(10,p[3*226+1]-p[3*233+1])
+ const deflect=(v,dead,limit)=>Math.sign(v)*ramp(Math.abs(v),dead,limit)
+ const side=deflect(x,2,16)
+ const height=deflect(y-.23*span,1.7,Math.max(10,.62*span))
+ const base=[371,373,715],mid=[388,386,726],end=[383,391,723]
+ const angle=(a,b)=>{
+  const delta=d=>avg(...b,d)-avg(...a,d)
+  return Math.atan2(delta(1),Math.hypot(delta(0),delta(2)))
+ }
+ // Remove the normal round-over of the distal edge. A rigidly raised
+ // tongue rotates both segments together, leaving the bend unchanged.
+ const curl=deflect(angle(mid,end)-angle(base,mid)+.15,.13,.76)
+ return {side,height,curl}
+}
+
+function tongue(fit,variance,span){
+ const {points,plane,confidence,sensitivity}=fit
+ const {valid,tip,distance}=plane
+ const sigma=Math.sqrt(variance[tip])*90/span
+ const weak=sensitivity>10
+ if(!valid||plane.gap<4||confidence<.055||sigma>13||Math.abs(fit.yaw)>1.05||fit.error>4||weak)
+  return {out:0,side:0,height:0,curl:0,tracked:false,weak:valid&&weak}
+ return {out:tongueTravel(distance),...tongueAxes(points),tracked:true}
+}
+
+export function measureGLR(xy,variance,roi,inspect=false){
  if(xy.length!==1458||variance.length!==729||!xy.every(Number.isFinite)||
     !variance.every(v=>Number.isFinite(v)&&v>=0))throw Error('Invalid GLR landmarks')
  const x=i=>xy[2*i],y=i=>xy[2*i+1]
  const distance=(a,b)=>Math.hypot(x(a)-x(b),y(a)-y(b))
- function axis(a,b){
-  const width=distance(a,b),dx=(x(b)-x(a))/width,dy=(y(b)-y(a))/width
-  const gap=(i,j)=>((y(j)-y(i))*dx-(x(j)-x(i))*dy)/width
-  return {width,dx,dy,gap}
- }
  function confidence(indices,width){
   const sigma=Math.sqrt(indices.reduce((s,i)=>s+variance[i],0)/indices.length)
   return ramp(sigma/width,.12,.04)
  }
+ // GNM's eight iris landmarks follow the eye joint under identity
+ // changes. Their rest centre is 13.27 mm in front of that joint.
  function eye({corners:[a,b],lids,iris}){
-  const {width,dx,dy,gap}=axis(a,b)
-  if(width<12||width>108)return {quality:0,open:0,gx:0,gy:0,irisQuality:0}
-  let open=0,cx=0,cy=0,ix=0,iy=0
+  const width=distance(a,b)
+  const ring=Array.from({length:8},(_,i)=>iris+i)
+  const mean=d=>ring.reduce((s,i)=>s+points[3*i+d],0)/8
+  const radius=13.27,cx=mean(0),cy=mean(1)+.08,cz=mean(2)-radius
+  // Elevation of each opposing margin relative to the eyeball. Angles
+  // are measured before the camera rotation, including in a downward nod.
+  const elevation=i=>Math.atan2(points[3*i+1]-cy,points[3*i+2]-cz)
+  const {R,scale,tx,ty}=fit.camera
+  const vertical=R[1]*R[1]+R[4]*R[4]
+  let upper=0,lower=0,meet=0
   for(const [i,j] of lids){
-   open+=gap(i,j)/lids.length
-   cx+=(x(i)+x(j))/(2*lids.length)
-   cy+=(y(i)+y(j))/(2*lids.length)
+   upper+=elevation(i)/lids.length
+   lower+=elevation(j)/lids.length
+   // Closures can be quicker than the face prior permits. Test contact
+   // locally with the fitted X and Z held fixed. Require agreement from
+   // multiple pairs, never a single obscured or low-resolution margin.
+   const dx=points[3*i]-points[3*j],dz=points[3*i+2]-points[3*j+2]
+   const u=(x(i)-x(j))/scale-R[0]*dx-R[2]*dz
+   const v=(y(j)-y(i))/scale-R[3]*dx-R[5]*dz
+   const gap=(R[1]*u+R[4]*v)/vertical
+   const sigma=Math.sqrt((variance[i]+variance[j])/vertical)/scale
+   if(sigma<2&&gap<Math.min(.38,.3*sigma+.05)&&gap> -3)meet++
   }
-  for(let i=iris;i<iris+8;i++){ix+=x(i)/8;iy+=y(i)/8}
-  const quality=confidence([a,b,...lids.flat()],width)
-  const irisQuality=confidence([iris,iris+2,iris+4,iris+6],width)
-  return {quality,irisQuality,open:clamp(open,0,.5),
-   gx:((ix-cx)*dx+(iy-cy)*dy)/width,gy:((iy-cy)*dx-(ix-cx)*dy)/width}
+  const quality=width>=12&&width<=108?confidence([a,b,...lids.flat()],width):0
+  const contact=meet>=3&&quality>.5
+  const open=contact?0:Math.max(0,upper-lower)
+  // Back-project the observed iris onto its sphere and undo camera
+  // rotation. Moving eyelids never serve as the gaze reference.
+  const ix=ring.reduce((s,i)=>s+x(i),0)/8,iy=ring.reduce((s,i)=>s+y(i),0)/8
+  const u=(ix-tx)/scale-(R[0]*cx+R[1]*cy+R[2]*cz)
+  const v=(-iy-ty)/scale-(R[3]*cx+R[4]*cy+R[5]*cz)
+  const w=Math.sqrt(Math.max(0,radius*radius-u*u-v*v))
+  const ray=d=>R[d]*u+R[d+3]*v+R[d+6]*w
+  const gx=ray(0)/radius,gy=ray(1)/radius
+  const irisQuality=quality?confidence(ring,width)*ramp(w/radius,.18,.6):0
+  const centre=inspect?[cx+ray(0),cy+ray(1),cz+ray(2)]:undefined
+  return {quality,irisQuality,open,gx,gy,cx,cy,centre}
  }
  const span=distance(546,175)
  if(span<75||span>320)return null
- const pose=headPose(x,y,variance,span)
- if(!pose)return null
+ const fit=fitHead(xy,variance,span)
+ if(!fit)return null
+ const {points,plane,yaw,pitch,roll}=fit
  const l=eye(left),r=eye(right)
- const lips=axis(602,232),{width,gap}=lips
+ const width=distance(602,232)
  if(width<20||width>205)return null
- const aperture=clamp((2*gap(226,233)+gap(227,234)+gap(597,603))/4,0,1.5)
  const mouth=confidence([602,232,226,233,227,234,597,603],width)
  if(Math.max(l.quality,r.quality,mouth)<.1)return null
- const brow=axis(546,175)
- const lift=(brow.gap(43,170)+brow.gap(428,541))/2
- const curve=(gap(602,226)+gap(232,226)+gap(602,233)+gap(232,233))/4
+ // Brow elevation relative to the sockets, independent of blinking.
+ const separation=l.cx-r.cx
+ if(!(separation>30))return null
+ const Y=i=>points[3*i+1]
+ const brow=[9,10,42,43,395,396,427,428].reduce((s,i)=>s+Y(i),0)/8
+ const lift=brow-(l.cy+r.cy)/2
+ // The corners follow ~30.5% of the inner lip separation in GNM's
+ // jaw_drop. Remove this component before measuring smile elevation.
+ const curve=(Y(602)+Y(232))/2-(.695*Y(226)+.305*Y(233))
+ const lipWidth=(points[3*232]-points[3*602])/separation
  const eyeY=(y(175)+y(546))/2
- return {...pose,l,r,mouth,aperture,width:width/span,lift,curve,
+ return {yaw,pitch,roll,l,r,mouth,width:lipWidth,lift,curve,
+  plane,points:inspect?points:undefined,
   eyeY:roi?(roi.top+eyeY*roi.size/448)/roi.height:eyeY/448,
-  tongue:tongue(x,y,variance,lips,aperture,rgb)}
-}
-
-// Map one GLR sample to the same unit ranges as the VRM driver. Calibration
-// changes reference distances, not the underlying pose or its coordinate axes.
-export function solveGLR(sample,neutral){
- if(!sample)return null
- const {yaw,pitch,roll,eyeY,mouth,aperture,tongue}=sample
- const out={yaw,pitch,roll,eyeY}
- let gx=0,gy=0,weight=0
- for(const key of ['l','r']){
-  const eye=sample[key],rest=neutral?.[key]
-  const opened=rest?.quality>.4?clamp(rest.open,.09,.45):.20
-  const closure=clamp((.88-eye.open/opened)/.74)*eye.quality
-  out[key]=.085+.90*closure
-  const q=eye.quality*eye.irisQuality*clamp(1-1.6*closure)
-  const calibrated=rest?.irisQuality>.35
-  gx+=q*(eye.gx-(calibrated?rest.gx:0))
-  gy+=q*(eye.gy-(calibrated?rest.gy:0))
-  weight+=q
- }
- out.gx=signed(-6.2*gx/Math.max(.25,weight))
- out.gy=signed(-10*gy/Math.max(.25,weight))
- const width=sample.width/(neutral?.width??.56)-1
- const curve=sample.curve-(neutral?.curve??.015)
- const lift=sample.lift-(neutral?.lift??.085)
- const front=ramp(Math.abs(yaw),1,.38)
- const gap=aperture-(neutral?.aperture??.014)
- out.jaw=.018+mouth*clamp(gap*1.78)
- out.round=mouth*front*clamp(-width*3.2)
- out.stretch=mouth*front*clamp(width*3.5)
- out.wide=mouth*front*clamp(4.3*curve+.85*width)
- out.brow=clamp(12*lift)
- out.angry=.15+.85*clamp(-18*lift)
- out.tongueOut=ramp(mouth,.20,.6)*front*ramp(tongue.out,.08,.57)
- out.tongueSide=tongue.side
- return out
+  tongue:tongue(fit,variance,span)}
 }

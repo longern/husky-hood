@@ -120,20 +120,24 @@ def tongue_controls(rig, obj):
     def avatar(coords):
         return coords[:, [0, 2, 1]]*[1000, 1000, -1000]
 
-    for name, low in [('tongueOut', 0.), ('tongueSide', -1.)]:
+    for name, low in [('tongueOut', 0.), ('tongueSide', -1.), ('tongueHeight', -1.), ('tongueCurl', -1.)]:
         rig[name] = 0.
         rig.id_properties_ui(name).update(min=low, max=1.)
-    # 't' moves from the incisors to the extended pose. 's' bends the
-    # exposed tip. No tongue controls can push through a closed jaw.
+    # Side and height are independent. Allow downward flexion only
+    # once the crest has cleared the lower incisors.
     expressions = {'tongueLift':'min(3*t,1.5*(1-t))', 'tongueOut':'max(0,1.5*t-.5)',
                    'tongueLeft':'max(0,1.5*t-.5)*max(0,s)',
-                   'tongueRight':'max(0,1.5*t-.5)*max(0,-s)'}
+                   'tongueRight':'max(0,1.5*t-.5)*max(0,-s)',
+                   'tongueUp':'max(0,h)*(max(0,1.5*t-.5)+.14*min(3*t,1.5*(1-t)))',
+                   'tongueDown':'max(0,-h)*(max(0,1.5*t-.5)**2+.12*min(3*t,1.5*(1-t))*min(1,max(0,10*t-2.333333)))',
+                   'tongueCurlUp':'max(0,c)*max(0,1.5*t-.5)**2',
+                   'tongueCurlDown':'max(0,-c)*max(0,1.5*t-.5)**2'}
     for name, delta in shapes(avatar(rest), avatar(opened)).items():
         block = obj.shape_key_add(name=name, from_mix=False)
         local = rest + (delta[:, [0, 2, 1]]*[.001, -.001, .001]) @ rotation(1)
         block.data.foreach_set('co', local.astype('f').ravel())
         driver = block.driver_add('value').driver
-        for k, prop in [('u','jawOpen'), ('t','tongueOut'), ('s','tongueSide')]:
+        for k, prop in [('u','jawOpen'), ('t','tongueOut'), ('s','tongueSide'), ('h','tongueHeight'), ('c','tongueCurl')]:
             ctrl = driver.variables.new()
             ctrl.name, ctrl.type = k, 'SINGLE_PROP'
             ctrl.targets[0].id = rig

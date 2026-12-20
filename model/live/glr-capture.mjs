@@ -1,10 +1,32 @@
-import {solveGLR} from './glr-face.mjs'
+import {solveGLR} from './glr-solve.mjs'
+import {createFitView} from './gnm-view.mjs'
 
 // Exactly one selected face source. The shared tracking worker supplies a
 // box for GLR, or runs MediaPipe, while the pose pipeline stays live.
 export function createGlrCapture(root,$,readTracking,msg,emit,reset){
+ const inspector=createFitView($)
  const mode=$('faceModel'),status=$('faceStatus')
  const show=text=>{if(status.textContent!==text)status.textContent=text}
+ // Bootstrap only the two open-lid references, independently of the
+ // explicit pose/gaze calibration. One bad frame must not define rest.
+ let lastSample,faceHz=0,eyeRest
+ const openings=[]
+ function learnEyes({l,r,yaw,pitch},interval){
+  if(eyeRest||neutral)return
+  if(interval>420)openings.length=0
+  if(Math.abs(yaw)>.45||Math.abs(pitch)>.4||Math.min(l.quality,r.quality)<.65||
+     Math.min(l.open,r.open)<.16)return
+  openings.push({l:l.open,r:r.open})
+  if(openings.length<8)return
+  const pair={}
+  for(const k of ['l','r']){
+   const a=openings.map(item=>item[k]).sort((x,y)=>x-y)
+   if(a[6]-a[1]>.22*a[4]){openings.shift();return}
+   pair[k]=Math.min(.85,(a[3]+a[4])/2)
+  }
+  eyeRest=pair
+  openings.length=0
+ }
  let started=false,session,worker,ready,pending,timeout
  let epoch=0,graphs,installed=false,recent,neutral,previous=0
  function release(){
@@ -16,6 +38,10 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   recent=neutral=null
   previous=0
   epoch++
+  lastSample=eyeRest=null
+  faceHz=0
+  openings.length=0
+  inspector?.reset(mode.value==='glr')
   reset()
   delete root.dataset.faceModel
   $('glrInfo').hidden=$('tongueLine').hidden=mode.value!=='glr'
@@ -64,6 +90,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     if(data.status){wait(190000);show(data.status);return}
     clearTimeout(timeout)
     if(data.ready){
+     inspector?.ready(data.surface)
      ready=true
      root.dataset.faceModel='glr'
      show('WebGPU 已就绪 · 请正对镜头')
@@ -72,17 +99,33 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     pending=false
     const now=performance.now()
     if(!data.sample||now-data.time>500){
-     recent=null
+     lastSample=recent=null
+     inspector?.update(null)
      emit(null)
      show(data.sample?'GLR 延迟过高 · 已丢帧':'请正对镜头')
      return
     }
     recent=data.sample
-    const hz=previous?Math.round(1000/(now-previous)):0
+    const interval=now-previous
+    const prev=interval<420?lastSample:null
+    faceHz=previous&&interval>0&&interval<1000
+     ? (faceHz ? .72*faceHz+.28*1000/interval : 1000/interval) : 0
+    const hz=Math.round(faceHz)
     if(!previous)msg('GLR-Small 已启用 · 请睁眼、闭嘴后校准',3200)
     previous=now
     show('729 点 · WebGPU'+(hz?' · '+hz+' fps':'')+(neutral?'':' · 请校准'))
-    emit(solveGLR(recent,neutral))
+    learnEyes(recent,interval)
+    const f=solveGLR(recent,neutral,eyeRest)
+    // Reject isolated wink and protrusion spikes before the animation
+    // driver can latch a full blink or open the jaw to clear the teeth.
+    const stable={...f}
+    if(!prev?.tongueOut)stable.tongueOut=0
+    for(const k of ['l','r']){
+     if(f[k]>.55&&f[k==='l'?'r':'l']<.35&&!(prev?.[k]>.35))stable[k]=0
+    }
+    lastSample=f
+    inspector?.update(recent,stable)
+    emit(stable)
    }
    worker.postMessage({init:true})
   }catch(e){if(!signal.aborted)failed(e)}
@@ -92,6 +135,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
  return {
   start(){started=true;sync()},
   stop(){started=false;installed=false;release()},
+  get fps(){return recent&&performance.now()-previous<500?Math.round(faceHz):0},
   get active(){return mode.value==='glr'},
   // Called synchronously just before sending a new video frame.
   request(transfer){
@@ -111,7 +155,8 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
    if(!('crop' in data))return
    const {crop,time,roi}=data
    if(!crop){
-    recent=null
+    lastSample=recent=null
+    inspector?.update(null)
     emit(null)
     show('等待面部入镜')
     return
@@ -119,12 +164,14 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
    pending=true
    if(!previous)show('正在识别第一帧')
    wait(60000)
-   try{worker.postMessage({crop,time,roi},[crop])}
+   try{worker.postMessage({crop,time,roi,inspect:!!inspector?.active},[crop])}
    catch(e){crop.close();failed(e)}
   },
   calibrate(){
-   if(!recent)return null
+   if(!recent||Math.min(recent.l.quality,recent.r.quality)<=.4||
+      Math.min(recent.l.open,recent.r.open)<.14)return null
    neutral=recent
+   lastSample=null
    return solveGLR(recent,neutral)
   }
  }

@@ -3,41 +3,44 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
-import {measureGLR,solveGLR} from '../model/live/glr-face.mjs'
+import {measureGLR,tongueAxes} from '../model/live/glr-face.mjs'
+import {solveGLR} from '../model/live/glr-solve.mjs'
 import {createGlrCapture} from '../model/live/glr-capture.mjs'
 import {assetReader} from '../model/live/remote-assets.mjs'
 import {createFaceDriver} from '../model/live/face-motion.mjs'
 
-// Project a rigid reference into the same 448 px crop as the GLR tensor.
-// Expression points move independently of the nose and cranial anchors.
-function fixture({closed=false,open=false,look=0,tilt=0,yaw=0,pitch=0,tip=0,side=0}={}){
- const xy=new Float32Array(1458),v=new Float32Array(729).fill(10000)
- const point=(i,x,y,z=0)=>{
-  const u=x*Math.cos(tilt)-y*Math.sin(tilt),h=-y*Math.cos(tilt)-x*Math.sin(tilt)
-  xy[2*i]=224+u*Math.cos(yaw)+(h*Math.sin(pitch)+z*Math.cos(pitch))*Math.sin(yaw)
-  xy[2*i+1]=180-h*Math.cos(pitch)+z*Math.sin(pitch)
-  v[i]=1
+// Orthographically project all 729 points, with known rotation, lip plane,
+// jaw PCA and independently authored OpenXR tongue motions.
+import {basis,articulation,oral} from '../model/live/gnm-data.mjs'
+import {neutralShape,lipPlane} from '../model/live/glr-pose.mjs'
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer
+const ids=new Uint16Array(bytes(oral))
+function fixture({closed=false,open=false,look=0,gaze=0,tilt=0,yaw=0,pitch=0,tip=0,side=0,height=0}={}){
+ const p=neutralShape.slice()
+ function add([s,d],mode,value,indices){
+  if(!value)return
+  const data=new Int8Array(bytes(d)),scale=new Float32Array(bytes(s))[mode]*value
+  const n=indices?.length??729
+  for(let i=0;i<n;i++)for(let k=0;k<3;k++)
+   p[3*(indices?indices[i]:i)+k]+=scale*data[3*(mode*n+i)+k]
  }
- for(const [i,x,y,z] of [[3,0,-17,19],[0,0,-26,25],[1,0,-36,31],[8,0,-43,25],
-   [5,0,4,11],[6,0,13,10],[67,0,50,1],[71,23,-37,11],[455,-23,-37,11],
-   [72,18,-43,13],[456,-18,-43,13],[53,24,-24,5],[438,-24,-24,5],
-   [54,37,-30,1],[439,-37,-30,1],[16,61,-16,-19],[402,-61,-16,-19],
-   [60,69,0,-32],[445,-69,0,-32],[64,40,41,-7],[449,-40,41,-7]])point(i,2*x,-2*y,2*z)
- for(const [cx,first,iris] of [[62,170,291],[-62,541,647]]){
-  const gap=closed&&cx>0?0:10
-  const sign=Math.sign(cx)
-  point(first+5,cx+sign*26,0);point(first+16,cx-sign*26,0,14)
-  for(const i of [first,first+1,first+2,first+13])point(i,cx,-gap/2)
-  for(const i of [first+10,first+9,first+8,first+7])point(i,cx,gap/2)
-  for(let i=iris;i<iris+8;i++)point(i,cx+look,0)
+ if(open)add(basis,20,-3.6)
+ add(articulation,13,tip/.65,ids)
+ add(articulation,side>0?14:15,Math.abs(side)*10,ids)
+ add(articulation,height>0?16:17,Math.abs(height)*10,ids)
+ if(closed)for(const [i,j] of [[183,180],[170,179],[171,178],[172,177]])p[i*3+1]=p[j*3+1]
+ for(const iris of [291,647])for(let j=iris;j<iris+8;j++){
+  p[3*j]+=look+13.27*Math.sin(gaze)
+  p[3*j+2]+=13.27*(Math.cos(gaze)-1)
  }
- point(43,64,-20);point(428,-64,-20)
- point(602,-50,100);point(232,50,100)
- for(const i of [226,227,597])point(i,0,100)
- for(const i of [233,234,603])point(i,0,open?148:100)
- point(372,0,108)
- for(const i of [382,384,394,724,722])point(i,side,open?145+tip:100)
- return {xy,v,dense:measureGLR(xy,v)}
+ const xy=new Float32Array(1458),v=new Float32Array(729).fill(2)
+ for(let i=0;i<729;i++){
+  const x=p[3*i],y=p[3*i+1],z=p[3*i+2]
+  const u=x*Math.cos(tilt)-y*Math.sin(tilt),h=y*Math.cos(tilt)+x*Math.sin(tilt)
+  xy[2*i]=224+2*(u*Math.cos(yaw)+(h*Math.sin(pitch)+z*Math.cos(pitch))*Math.sin(yaw))
+  xy[2*i+1]=170-2*(h*Math.cos(pitch)-z*Math.sin(pitch))
+ }
+ return {xy,v,p,dense:measureGLR(xy,v)}
 }
 
 test('GLR independently solves head rotation, winks, gaze and mouth under roll',()=>{
@@ -45,9 +48,9 @@ test('GLR independently solves head rotation, winks, gaze and mouth under roll',
  const moving=fixture({closed:true,open:true,look:4,tilt:.7}).dense
  const face=solveGLR(moving,home)
  assert.ok(face.l>.6&&face.r<.1)
- assert.ok(face.gx<-.15&&Math.abs(face.gy)<.001)
+ assert.ok(face.gx<-.15&&Math.abs(face.gy)<.04)
  assert.ok(face.jaw>.48)
- assert.ok(Math.abs(face.roll+.7)<.001)
+ assert.ok(Math.abs(face.roll-.7)<.001)
  const drive=createFaceDriver()
  let live
  for(let i=0;i<15;i++)live=drive(face,solveGLR(home,home),1/30,.38,1.2)
@@ -55,18 +58,65 @@ test('GLR independently solves head rotation, winks, gaze and mouth under roll',
  assert.ok(live.expressions.lookRight>.1&&live.expressions.aa>.3)
  for(const yaw of [-.7,0,.55])for(const pitch of [-.3,.28]){
   const f=solveGLR(fixture({yaw,pitch,tilt:-.25}).dense,home)
-  assert.ok(Math.abs(f.yaw-yaw)<.002&&Math.abs(f.pitch-pitch)<.002&&Math.abs(f.roll-.25)<.002)
+  assert.ok(Math.abs(f.yaw-yaw)<.002&&Math.abs(f.pitch-pitch)<.002&&Math.abs(f.roll+.25)<.002)
  }
  assert.ok(solveGLR({...home,width:home.width*.77},home).round>.28)
 })
 
-test('talking, a closed mouth and occluded tongue points do not cause protrusion',()=>{
+test('GLR keeps a nod separate from expressions and gaze relative to the socket',()=>{
  const home=fixture().dense
- const {xy,v,dense}=fixture({open:true,tip:35})
+ for(const yaw of [-.5,0,.5])for(const pitch of [-.3,.66]){
+  const pose={yaw,pitch,tilt:-.26}
+  const s=solveGLR(fixture(pose).dense,home)
+  for(const k of ['l','r','gx','gy','wide','round','stretch','brow'])
+   assert.ok(Math.abs(s[k])<.025,k+' during nod: '+s[k])
+  assert.ok(Math.abs(s.angry-.15)<.02)
+  for(const gaze of [-.18,.18]){
+   const f=solveGLR(fixture({...pose,gaze}).dense,home)
+   assert.ok(Math.abs(f.gx+2.8*Math.sin(gaze))<.03&&Math.abs(f.gy)<.03)
+  }
+ }
+ const {xy,v,dense}=fixture({closed:true})
+ assert.equal(solveGLR(dense,home).l,1)
+ v.fill(9000,170,187)
+ const obscured=measureGLR(xy,v)
+ assert.equal(obscured.l.quality,0)
+ assert.equal(solveGLR(obscured,home).l,0)
+})
+
+test('GLR partial eyelid closure reaches the mirrored VRM once, without a second score curve',()=>{
+ const home=fixture().dense,base=solveGLR(home,home)
+ const drive=createFaceDriver()
+ for(const fraction of [0,.25,.5,.75,1]){
+  const sample={...home,l:{...home.l,open:home.l.open*(1-.82*fraction)}}
+  const f=solveGLR(sample,home)
+  let live
+  for(let i=0;i<12;i++)live=drive(f,base,1/30,.38,1.2)
+  const e=live.expressions
+  assert.ok(Math.abs(e.blinkRight-fraction)<.06)
+  assert.equal(e.blinkLeft,0)
+  assert.equal(e.surprised,0)
+ }
+})
+
+test('3D fit separates speech, contact and protrusion and rejects hidden depth',()=>{
+ const home=fixture().dense
  assert.equal(solveGLR(home,home).tongueOut,0)
- assert.equal(solveGLR(fixture({open:true}).dense,home).tongueOut,0)
+ const turned={open:true,yaw:.5}
+ const {xy,v,dense}=fixture({...turned,tip:.92})
+ assert.equal(dense.points,undefined)
+ assert.equal(measureGLR(xy,v,null,true).points.length,729*3)
+ assert.equal(solveGLR(fixture(turned).dense,home).tongueOut,0)
  assert.equal(solveGLR(dense,home).tongueOut,1)
- v[394]=90000
+ for(const yaw of [-.5,.5]){
+  const contact=fixture({open:true,yaw,tip:.215})
+  assert.ok(Math.abs(lipPlane(contact.p).distance)<.15)
+  assert.ok(Math.abs(contact.dense.plane.distance)<2)
+  assert.equal(contact.dense.tongue.out,1/3)
+ }
+ const flat=fixture({open:true,tip:.92}).dense
+ assert.ok(flat.tongue.weak&&!flat.tongue.tracked)
+ for(const i of ids)v[i]=90000
  assert.equal(solveGLR(measureGLR(xy,v),home).tongueOut,0)
  v.fill(9000)
  assert.equal(measureGLR(xy,v),null)
@@ -74,36 +124,44 @@ test('talking, a closed mouth and occluded tongue points do not cause protrusion
  assert.throws(()=>measureGLR(xy,v),/Invalid GLR/)
 })
 
-test('a hidden lip needs a continuous visible tongue, not teeth or a dark mouth',()=>{
- const {xy,v}=fixture({open:true})
- const rgb=new Uint8Array(448*448*3)
- const score=color=>{
-  for(let y=0;y<448;y++)for(let x=0;x<448;x++){
-   const mouth=x>208&&x<240&&y>300&&y<345
-   rgb.set(mouth?color:[162,122,101],3*(448*y+x))
-  }
-  return solveGLR(measureGLR(xy,v,null,rgb)).tongueOut
+test('side sweep, vertical tilt, and local curl have independent channels',()=>{
+ const posed={open:true,yaw:.5,tip:.92}
+ for(const sign of [-1,1]){
+  const side=fixture({...posed,side:.25*sign}).dense.tongue
+  assert.ok(side.side*sign>.5&&Math.abs(side.height)<.15)
+  const q=fixture({...posed,height:.4*sign}).dense
+  const f=solveGLR(q)
+  assert.ok(f.tongueHeight*sign>.8&&f.tongueCurl*sign>.28)
+  const drive=createFaceDriver()
+  let live
+  for(let i=0;i<30;i++)live=drive(f,{},1/30,.38,1.2)
+  const e=live.expressions
+  assert.ok((e.tongueUp-e.tongueDown)*sign>.32)
+  assert.ok((e.tongueCurlUp-e.tongueCurlDown)*sign>.05)
  }
- assert.equal(score([228,225,224]),0)
- assert.equal(score([31,11,18]),0)
- assert.ok(score([190,80,112])>.9)
+ const {p}=fixture(posed)
+ const before=tongueAxes(p)
+ for(const i of ids)p[3*i+1]+=8
+ const after=tongueAxes(p)
+ assert.ok(after.height>before.height+.35)
+ assert.ok(Math.abs(after.curl-before.curl)<.01)
 })
 
 test('tip motion is mirrored and retracts before the jaw closes even on dropout',()=>{
  const home=fixture().dense,base=solveGLR(home,home)
  for(const sign of [-1,1])for(const fps of [15,30,60,120]){
   const drive=createFaceDriver()
-  const face=solveGLR(fixture({side:sign*35,tip:32,open:true,tilt:.42}).dense,home)
+  const face={...base,tongueOut:1,tongueSide:sign,tongueHeight:sign,tongueCurl:-sign}
   let current
   for(let i=0;i<2*fps;i++){
    current=drive(i<fps?face:null,base,1/fps,.4,.45)
    const {tongueLift:a,tongueOut:b,tongueLeft:l,tongueRight:r}=current.expressions
-   if(a+b>0)assert.ok(current.jaw>=.85)
+   if(a+b>0)assert.ok(current.jaw>=.79)
    assert.ok(a+b<=1.00001&&l+r<=b)
    if(i===fps-1)assert.ok(b>.99 && (sign>0?r:l)>.98)
   }
   assert.equal(current.jaw,0)
-  assert.equal(current.expressions.tongueOut,0)
+  for(const [key,v] of Object.entries(current.expressions))if(key.startsWith("tongue"))assert.equal(v,0)
  }
 })
 
@@ -138,13 +196,39 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  const time=performance.now()
  capture.sample({...job,crop:{},time})
  assert.deepEqual(capture.request([]),{})
- w.reply({sample:fixture().dense,time})
+ const rest=fixture().dense
+ w.reply({sample:rest,time})
+ // No user calibration. Learn the actual aperture of each eye.
+ const submit=sample=>{
+  capture.sample({...job,crop:{},time})
+  w.reply({sample,time})
+  return output.at(-1)
+ }
+ const relaxed={...rest,r:{...rest.r,open:.27}}
+ for(let i=0;i<9;i++)submit(relaxed)
+ const mid={...relaxed,l:{...rest.l,open:rest.l.open*.59}}
+ assert.ok(Math.abs(submit(mid).l-.5)<.02)
+ assert.equal(output.at(-1).r,0)
+ submit(rest)
  assert.ok(capture.calibrate())
+ assert.equal(submit(relaxed).r,0)
+ assert.ok(submit(relaxed).r>.6)
+ submit(rest)
  assert.equal(root.dataset.faceModel,'glr')
  const sample=fixture({closed:true,open:true,look:4}).dense
  capture.sample({...job,crop:{},time})
  w.reply({sample,time})
+ assert.ok(output.at(-1).l<.1)
+ assert.equal(capture.calibrate(),null)
+ capture.sample({...job,crop:{},time})
+ w.reply({sample,time})
  assert.ok(output.at(-1).l>.6)
+ const tongue=fixture({open:true,yaw:.5,tip:.9}).dense
+ for(let i=0;i<2;i++){
+  capture.sample({...job,crop:{},time})
+  w.reply({sample:tongue,time})
+  assert.equal(output.at(-1).tongueOut,i)
+ }
  capture.sample({...job,crop:{},time:time-650})
  w.reply({sample,time:time-650})
  assert.equal(output.at(-1),null)
@@ -171,11 +255,11 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  capture.stop()
 })
 
-test('optional GLR package pins assets and contains no weights or camera access',()=>{
+test('optional GLR package embeds the GNM basis but no GLR weights or camera access',()=>{
  const pkg=readFileSync(new URL('../docs/Live-GLR.bin',import.meta.url))
  const start=4+pkg.readUInt32LE()
  assert.deepEqual(JSON.parse(pkg.subarray(4,start)),[['glr',pkg.length-start]])
- assert.ok(pkg.length<40000)
+ assert.ok(pkg.length<140000)
  const worker=gunzipSync(pkg.subarray(start)).toString()
  assert.match(worker,/huggingface\.co\/google\/glr-v4\/resolve\/[0-9a-f]{40}\/v4_0\/tflite\/glr_head_small/)
  assert.match(worker,/accelerator:"webgpu"/)

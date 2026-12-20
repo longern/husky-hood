@@ -172,10 +172,16 @@ meter::-webkit-meter-optimum-value {background:var(--accent)}
     position:absolute;bottom:0;width:min(330px,100cqw - 2 * var(--edge));max-height:60%;
     display:grid;grid-template-columns:1fr auto;column-gap:12px
   }
-  #measures label,#handLine,#self {grid-column:1;margin:4px 0}
+  #measures label,#handLine,.inspectButtons {grid-column:1;margin:4px 0}
   #input:not(.off) {grid-area:1/2/6/3;width:clamp(90px,34cqw,135px);align-self:center;max-height:150px;object-fit:cover}
 }
-#self {width:100%;font-size:12px;height:34px;margin-top:4px}
+.inspectButtons {display:flex;gap:5px;margin-top:6px;grid-column:1/-1}
+.inspectButtons button {flex:1;padding:0 4px;font-size:12px;height:34px}
+#gnmView {display:block;width:100%;height:auto;border-radius:10px;touch-action:none;cursor:ew-resize}
+#measures:has(#gnmView:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;width:min(352px,100cqw - 2 * var(--edge));padding:8px}
+#measures:has(#gnmView:not([hidden])) :is(label,#handLine) {display:none}
+#measures:has(#gnmView:not([hidden])) #input:not(.off) {grid-area:1/2;width:clamp(64px,21cqw,96px);height:100%;max-height:131px;object-fit:cover}
+#measures:has(#gnmView:not([hidden])) .inspectButtons {margin:6px 0 0;grid-column:1/-1}
 
 /* Inspector */
 #panel {

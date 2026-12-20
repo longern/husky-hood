@@ -54,8 +54,8 @@ def validate_vrm(path, version):
     faces = (vrm["blendShapeMaster"]["blendShapeGroups"] if version == 0
              else vrm["expressions"]["preset"])
     custom = ([x['name'] for x in faces] if version == 0 else vrm["expressions"]["custom"])
-    channels = {'tongueLift', 'tongueOut', 'tongueLeft', 'tongueRight'}
-    if len(faces) != (22 if version == 0 else 17) or not (channels | {'pucker'}).issubset(custom):
+    channels = {'tongueLift', 'tongueOut', 'tongueLeft', 'tongueRight', 'tongueUp', 'tongueDown', 'tongueCurlUp', 'tongueCurlDown'}
+    if len(faces) != (26 if version == 0 else 17) or not (channels | {'pucker'}).issubset(custom):
         raise ValueError(f"Unexpected expressions in {path}")
     meshes = {m["name"]: m for m in doc["meshes"]}
     if not channels.issubset(meshes["Tongue"]["extras"]["targetNames"]):

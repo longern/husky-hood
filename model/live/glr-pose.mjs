@@ -1,76 +1,164 @@
-// Sparse, approximately rigid head template in mm, Y up, nose towards +Z.
-// Indices refer to GLR v4 output order. Exclude lids, jaw and lips so
-// speech and tongue motion cannot rotate the head. Fit a scaled orthographic
-// camera, with a robust loss for foreshortened/occluded landmarks.
-const anchors=[
- [3,0,-17,19],[0,0,-26,25],[1,0,-36,31],[8,0,-43,25],
- [5,0,4,11],[6,0,13,10],[67,0,50,1],
- [175,44,0,0],[546,-44,0,0],[186,18,0,7],[557,-18,0,7],
- [71,23,-37,11],[455,-23,-37,11],[72,18,-43,13],[456,-18,-43,13],
- [53,24,-24,5],[438,-24,-24,5],[54,37,-30,1],[439,-37,-30,1],
- [16,61,-16,-19],[402,-61,-16,-19],
- [60,69,0,-32],[445,-69,0,-32],[64,40,41,-7],[449,-40,41,-7]
-]
-
-// Rotation order YXZ as in poseHead(). Eliminate screen translation and
-// scale at each iteration, then solve a small damped normal equation.
-function project([yaw,pitch,roll],points){
- const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(pitch),b=Math.sin(pitch)
- const u=Math.cos(roll),v=Math.sin(roll)
- let X=0,Y=0,I=0,J=0,W=0
- const pairs=points.map(([x,y,z,i,j,w])=>{
-  const r=u*x-v*y,t=v*x+u*y
-  const h=c*r+s*(b*t+a*z),k=a*t-b*z
-  X+=w*h;Y+=w*k;I+=w*i;J+=w*j;W+=w
-  return [h,k,i,j,w]
+// Reduced Google GNM v4 fit. GLR supplies 2D measurements and pixel
+// variances. Model space is in mm, +Y up and +Z out of the face.
+import {mean,skin,oral,triangles,basis,articulation} from './gnm-data.mjs'
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer
+const indices=s=>new Uint16Array(bytes(s))
+export const neutralShape=Float32Array.from(new Int16Array(bytes(mean)),v=>v*.01)
+const face=indices(skin),tongue=indices(oral)
+export const surface=indices(triangles)
+function unpack([s,d],count){
+ const scales=new Float32Array(bytes(s)),deltas=new Int8Array(bytes(d))
+ return Array.from({length:count},(_,i)=>{
+  const row=[]
+  for(let k=0;k<scales.length;k++){
+   const j=3*(k*count+i),x=deltas[j],y=deltas[j+1],z=deltas[j+2]
+   if(x||y||z)row.push(k,x*scales[k],y*scales[k],z*scales[k])
+  }
+  return new Float32Array(row)
  })
- let num=0,den=0
- for(const [x,y,i,j,w] of pairs){
-  num+=w*((x-X/W)*(i-I/W)+(y-Y/W)*(j-J/W))
-  den+=w*((x-X/W)**2+(y-Y/W)**2)
- }
- const scale=num/den
- return pairs.flatMap(([x,y,i,j])=>[scale*(x-X/W)-i+I/W,scale*(y-Y/W)-j+J/W])
 }
+const shape=unpack(basis,729),local=unpack(articulation,66)
 
-export function headPose(x,y,variance,span){
- const points=[]
- for(const [i,a,b,c] of anchors){
-  const w=1/(1+variance[i]/(.022*span)**2)
-  if(w>.08)points.push([a,b,c,x(i),-y(i),w])
- }
- if(points.length<10)return null
- const q=[0,0,Math.atan2(y(546)-y(175),x(175)-x(546))]
- for(let iter=0;iter<6;iter++){
-  const residual=project(q,points)
-  const jac=q.map((_,k)=>{
-   const step=q.slice()
-   step[k]+=.001
-   return project(step,points).map((v,i)=>(v-residual[i])*1000)
-  })
-  const mat=q.map(()=>[0,0,0,0])
-  for(let i=0;i<residual.length;i++){
-   const w=points[i>>1][5]/Math.max(1,Math.abs(residual[i])/(.05*span))
-   for(let j=0;j<3;j++){
-    for(let k=0;k<3;k++)mat[j][k]+=w*jac[j][i]*jac[k][i]
-    mat[j][3]-=w*jac[j][i]*residual[i]
+// Accumulate both rows of a weighted projection Jacobian together, then
+// solve the regularized normal equations in the worker. Only the nonzero
+// modes for each vertex participate in its outer product.
+function leastSquares(size){
+ const a=new Float64Array(size*size),b=new Float64Array(size)
+ const u=new Float64Array(size),v=new Float64Array(size),ids=new Int32Array(size)
+ for(let i=0;i<size;i++)ids[i]=i
+ return {
+  u,v,
+  add(row,offset,R,x,y,w){
+   let n=offset
+   for(let j=0;j<row.length;j+=4){
+    const k=row[j]+offset,dx=row[j+1],dy=row[j+2],dz=row[j+3]
+    ids[n]=k
+    u[n]=R[0]*dx+R[1]*dy+R[2]*dz
+    v[n]=R[3]*dx+R[4]*dy+R[5]*dz
+    n++
    }
-  }
-  for(let i=0;i<3;i++)mat[i][i]+=.002*span*span
-  for(let k=0;k<3;k++){
-   const d=mat[k][k]
-   for(let j=k;j<4;j++)mat[k][j]/=d
-   for(let i=0;i<3;i++)if(i!==k){
-    const factor=mat[i][k]
-    for(let j=k;j<4;j++)mat[i][j]-=factor*mat[k][j]
+   for(let j=0;j<n;j++){
+    const ix=ids[j],start=ix*size,r=w*u[j],s=w*v[j]
+    b[ix]+=r*x+s*y
+    for(let k=0;k<=j;k++)a[start+ids[k]]+=r*u[k]+s*v[k]
    }
+  },
+  // Project the inverse normal matrix onto the lip normal. This is
+  // sensitivity to image noise under the prior, not a measured error.
+  uncertainty(row,normal){
+   const z=new Float64Array(size)
+   for(let j=0;j<row.length;j+=4)
+    z[row[j]]=normal[0]*row[j+1]+normal[1]*row[j+2]+normal[2]*row[j+3]
+   for(let i=0;i<size;i++){
+    for(let j=0;j<i;j++)z[i]-=a[i*size+j]*z[j]
+    z[i]/=a[i*size+i]
+   }
+   return Math.hypot(...z)
+  },
+  solve(prior){
+   for(let i=0;i<size;i++){
+    const start=i*size
+    let diag=prior(i)+a[start+i]
+    for(let j=0;j<i;j++){
+     let t=a[start+j]
+     for(let k=0;k<j;k++)t-=a[start+k]*a[j*size+k]
+     t/=a[j*size+j];a[start+j]=t
+     diag-=t*t;b[i]-=b[j]*t
+    }
+    if(!(diag>1e-9))return null
+    a[start+i]=Math.sqrt(diag)
+    b[i]/=a[start+i]
+   }
+   for(let i=size-1;i>=0;i--){
+    for(let j=i+1;j<size;j++)b[i]-=a[j*size+i]*b[j]
+    b[i]/=a[i*size+i]
+   }
+   return b
   }
-  for(let i=0;i<3;i++)q[i]+=Math.max(-.4,Math.min(.4,mat[i][3]))
-  if(Math.max(...mat.map(row=>Math.abs(row[3])))<.0001)break
  }
- const [yaw,pitch,roll]=q
- if(!q.every(Number.isFinite)||Math.abs(yaw)>1.4||Math.abs(pitch)>1.2)return null
- const errors=project(q,points).map(Math.abs).sort((a,b)=>a-b)
- if(errors[points.length]>.075*span)return null
- return {yaw,pitch,roll}
+}
+function deform(out,i,rest,row,c,offset){
+ let x=rest[i],y=rest[i+1],z=rest[i+2]
+ for(let j=0;j<row.length;j+=4){
+  const w=c[row[j]+offset]
+  x+=w*row[j+1];y+=w*row[j+2];z+=w*row[j+3]
+ }
+ out[i]=x;out[i+1]=y;out[i+2]=z
+}
+function rotate(R,x,y,z){
+ const angle=Math.hypot(x,y,z)
+ if(angle<1e-9)return
+ x/=angle;y/=angle;z/=angle
+ const s=Math.sin(angle),c=Math.cos(angle)
+ for(let j=0;j<3;j++){
+  const a=R[j],b=R[j+3],d=R[j+6],h=(1-c)*(a*x+b*y+d*z)
+  R[j]=a*c+x*h+s*(y*d-z*b)
+  R[j+3]=b*c+y*h+s*(z*a-x*d)
+  R[j+6]=d*c+z*h+s*(x*b-y*a)
+ }
+}
+const axial=(R,k,p,i)=>R[k]*p[i]+R[k+1]*p[i+1]+R[k+2]*p[i+2]
+const prior=i=>i<6?0:i<26?12:4
+// Plane through the inner lip centres, with the commissure line as
+// tangent. A negative value places the front of the tongue inside.
+export function lipPlane(p){
+ const top=226*3,bottom=233*3
+ const dx=p[232*3]-p[602*3],dy=p[232*3+1]-p[602*3+1],dz=p[232*3+2]-p[602*3+2]
+ const x=p[top]-p[bottom],y=p[top+1]-p[bottom+1],z=p[top+2]-p[bottom+2]
+ const nx=dy*z-dz*y,ny=dz*x-dx*z,nz=dx*y-dy*x
+ const length=Math.hypot(nx,ny,nz),gap=Math.hypot(x,y,z)
+ let distance=-Infinity,tip=393
+ for(const i of [391,393,394,381,384,724,725]){
+  const d=((p[3*i]-p[top])*nx+(p[3*i+1]-p[top+1])*ny+(p[3*i+2]-p[top+2])*nz)/length
+  if(d>distance){distance=d;tip=i}
+ }
+ return {normal:[nx/length,ny/length,nz/length],gap,tip,distance,valid:y>2&&nz>.6*length&&Number.isFinite(distance)}
+}
+export function fitHead(xy,variance,span){
+ let scale=span/90.2,tx=(xy[350]+xy[1092])/2,ty=-(xy[351]+xy[1093])/2
+ const R=[1,0,0,0,1,0,0,0,1],p=neutralShape.slice()
+ rotate(R,0,0,Math.atan2(xy[1093]-xy[351],xy[350]-xy[1092]))
+ let error=0
+ // Six weak-perspective camera increments and absolute PCA coefficients.
+ // Never let hidden tongue predictions pull the camera or the lips.
+ for(let step=0;step<4;step++){
+  const sys=leastSquares(70),{u,v}=sys
+  let weight=0,res=0
+  for(const id of face){
+   const i=3*id,X=axial(R,0,p,i),Y=axial(R,3,p,i),Z=axial(R,6,p,i)
+   const x=(xy[2*id]-tx)/scale,y=(-xy[2*id+1]-ty)/scale
+   const d=Math.hypot(x-X,y-Y)
+   const w=1/((1+variance[id]/(4*scale*scale))*Math.max(1,d/6))
+   if(w<.01)continue
+   weight+=w;res+=w*d*d
+   u[0]=X;u[1]=0;u[2]=Z;u[3]=-Y;u[4]=1;u[5]=0
+   v[0]=Y;v[1]=-Z;v[2]=0;v[3]=X;v[4]=0;v[5]=1
+   sys.add(shape[id],6,R,x-axial(R,0,neutralShape,i),y-axial(R,3,neutralShape,i),w)
+  }
+  if(weight<35)return null
+  error=Math.sqrt(res/weight)
+  const c=sys.solve(prior)
+  if(!c||Math.abs(c[0])>.6)return null
+  tx+=c[4]*scale;ty+=c[5]*scale;scale*=1+c[0]
+  rotate(R,c[1],c[2],c[3])
+  for(let i=0;i<729;i++)deform(p,i*3,neutralShape,shape[i],c,6)
+ }
+ const yaw=Math.atan2(R[2],R[8]),pitch=Math.asin(-R[5]),roll=Math.atan2(R[3],R[4])
+ if(!(error<7&&Math.abs(yaw)<1.35&&Math.abs(pitch)<1.1))return null
+ const sys=leastSquares(18)
+ let confidence=0
+ for(let k=0;k<tongue.length;k++){
+  const id=tongue[k],i=id*3
+  const x=(xy[2*id]-tx)/scale-axial(R,0,p,i)
+  const y=(-xy[2*id+1]-ty)/scale-axial(R,3,p,i)
+  const w=1/(1+variance[id]/(4*scale*scale))
+  confidence+=w
+  sys.add(local[k],0,R,x,y,w)
+ }
+ const c=sys.solve(()=>2)
+ if(!c)return null
+ for(let k=0;k<tongue.length;k++)deform(p,3*tongue[k],p,local[k],c,0)
+ const plane=lipPlane(p)
+ const sensitivity=plane.valid?sys.uncertainty(local[tongue.indexOf(plane.tip)],plane.normal):Infinity
+ return {yaw,pitch,roll,points:p,camera:{R,scale,tx,ty},error,plane,sensitivity,confidence:confidence/tongue.length}
 }

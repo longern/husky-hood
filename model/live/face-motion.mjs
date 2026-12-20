@@ -50,7 +50,9 @@ export function rehearsal(time) {
 
 function targets(face, base, gain) {
  const value = (k, home=0) => (face[k]??home) - (base[k]??home)
- const blink = key => smooth(value(key,.085), .046, .625)
+ // GLR already estimates a calibrated lid fraction. Applying the
+ // MediaPipe score curve a second time over-closes half-open eyes.
+ const blink = key => face.lidClosure ? unit(face[key]) : smooth(value(key,.085), .046, .625)
  const smile = unit((value('wide')-.035)*1.07)
  const jaw = unit((value('jaw',.018)-.012)*gain)
  return {
@@ -63,6 +65,7 @@ function targets(face, base, gain) {
   gy:clamp(quiet(value('gy'),.075),-1,1),
   jaw:jaw*smooth(jaw,0,.055),
   tongueOut:unit(face.tongueOut??0),tongueSide:clamp(face.tongueSide??0,-1,1),
+  tongueHeight:clamp(face.tongueHeight??0,-1,1),tongueCurl:clamp(face.tongueCurl??0,-1,1),
   round:unit((value('round')-.034)*1.42),
   wide:unit((value('stretch')-.025)*1.32+smile*.34),
   smile:.85*smile,
@@ -110,21 +113,36 @@ export function createFaceDriver() {
   // before moving the tip out or sideways, including on a lost frame.
   const tongue=follow('tongueOut',.039+.037*ease)
   const side=follow('tongueSide',.053+.06*ease)
-  const active=smooth(tongue,.015,.19)
-  target.jaw=Math.max(target.jaw??0,.96*active)
+  const height=follow('tongueHeight',.044+.056*ease)
+  const curl=follow('tongueCurl',.056+.065*ease)
+  const active=smooth(tongue,0,.18)
+  // S18 needs clearance to get over the incisors. Ramp the floor
+  // gradually and reserve the widest opening for full protrusion.
+  target.jaw=Math.max(target.jaw??0,active*(.82+.08*unit(1.5*tongue-.5)))
   follow('jaw',.018+.04*ease)
-  const travel=tongue*smooth(state.jaw,.85,.95)
+  // Keep the tongue behind the teeth until the jaw clears them, then
+  // cap its approach speed independently of the incoming frame rate.
+  const travel=state.travel=Math.min(tongue*smooth(state.jaw,.79,.815),(state.travel??0)+dt*5.2)
   const tip=unit(1.5*travel-.5)
-  const lift=Math.max(0,Math.min(3*travel,1.5*(1-travel)))
+  // At full lift S18 is 0.5 to 0.2 mm past its plane depending on
+  // jaw angle. Correct on the 29.3 mm path from the relaxed tongue.
+  const contact=29.3/(29.3+MathUtils.lerp(.52,.23,unit((state.jaw-.82)/.18)))
+  const lift=contact*Math.max(0,Math.min(3*travel,1.5*(1-travel)))
   for(const k of ['round','wide'])follow(k,.025+.05*ease)
   for(const k of ['smile','brow','angry'])follow(k,.044+.088*ease)
   const {left,right,gx,gy,jaw,round,wide,smile,brow,angry}=state
   const gaze=(1-Math.min(left,right))/Math.max(1,Math.hypot(gx,gy))
+  // The distal tip can turn down only after it passes the lower lip.
+  const free=smooth(state.jaw,.8,.84)
+  const up=tip+.14*lift
+  const down=free*(tip*tip+.12*lift*unit(10*travel-7/3))
   const expressions={
    blinkLeft:left,blinkRight:right,
    lookLeft:unit(gx)*gaze,lookRight:unit(-gx)*gaze,lookUp:unit(gy)*gaze,lookDown:unit(-gy)*gaze,
    ...vowels(jaw,round*(1-active),wide*(1-.24*smile)*(1-active)),
    tongueLift:lift,tongueOut:tip,tongueLeft:tip*unit(-side),tongueRight:tip*unit(side),
+   tongueUp:up*unit(height),tongueDown:down*unit(-height),
+   tongueCurlUp:tip*tip*unit(curl),tongueCurlDown:free*tip*tip*unit(-curl),
    happy:smile,angry:angry*(1-brow),surprised:brow*(1-.24*smile)
   }
   return {...state, expressions}

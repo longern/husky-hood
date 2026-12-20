@@ -118,7 +118,9 @@ def blender_samples(model):
     # Compare authored tongue controls at full jaw opening, including the
     # transition over the incisors and independent lateral channels.
     rig['jawOpen'] = 1.
-    for out, side in [(1/3,0), (1,0), (1,.75), (.7,-.8), (0,0)]:
+    for out, side, height, curl in [(1/3,0,1,0), (1,0,0,0), (1,.75,-1,-1),
+                                    (.7,-.8,.8,.9), (.5,0,-.8,1), (0,0,0,0)]:
+        rig['tongueHeight'], rig['tongueCurl'] = height, curl
         rig['tongueOut'], rig['tongueSide'] = out, side
         rig.update_tag()
         bpy.context.view_layer.update()
@@ -128,7 +130,11 @@ def blender_samples(model):
         obj.data.vertices.foreach_get('co', xyz.ravel())
         actual = xyz[:,[0,2,1]]*[1000,1000,-1000]
         tip = max(0., 1.5*out-.5)
-        wanted = evaluate(model, 1, tongueLift=min(3*out,1.5*(1-out)), tongueOut=tip,
+        lift = min(3*out,1.5*(1-out))
+        wanted = evaluate(model, 1, tongueLift=lift, tongueOut=tip,
+                          tongueUp=(tip+.14*lift)*max(0,height),
+                          tongueDown=(tip**2+.12*lift*min(1,max(0,10*out-7/3)))*max(0,-height),
+                          tongueCurlUp=tip**2*max(0,curl), tongueCurlDown=tip**2*max(0,-curl),
                           tongueLeft=tip*max(0,side), tongueRight=tip*max(0,-side))['Tongue']
         error = np.linalg.norm(actual-wanted, axis=1).max()
         assert error < .002, (out, side, error)
@@ -137,7 +143,8 @@ def blender_samples(model):
 def tongue_clearance(model):
     # The resting root shares the oral floor. Check the entire external
     # hood, both dental arches and the liner ahead of the tongue root.
-    for opening, expr in [(.85, {}), (.95, dict(joy=.85, wide=.21)), (1, {})]:
+    for opening, expr in [(.79, {}), (.82, dict(joy=.85, wide=.204)), (.85, {}),
+                          (.95, dict(joy=.85, wide=.21)), (1, {})]:
         posed = evaluate(model, opening, **expr)
         obstacles = {k:BVHTree.FromPolygons(v, model[k][1], all_triangles=True)
                      for k,v in posed.items() if k != 'Tongue'}
@@ -145,21 +152,34 @@ def tongue_clearance(model):
         for step in np.linspace(0, 2, 17):
             tip = max(0., step-1)
             for sign in ([-1,0,1] if tip else [0]):
-                points = (posed['Tongue'] + (1-abs(step-1))*keys['tongueLift']
-                          + tip*keys['tongueOut']
-                          + tip*abs(sign)*keys['tongueLeft' if sign>0 else 'tongueRight'])
-                tree = BVHTree.FromPolygons(points, faces, all_triangles=True)
-                for name, other in obstacles.items():
-                    hits = tree.overlap(other)
-                    if name=='Mouth' and hits:
-                        assert points[faces[np.asarray(hits)[:,0]],2].max()<178, (opening,step,sign)
-                    else:
-                        assert not hits, (name, opening, step, sign)
-                pairs = np.asarray(tree.overlap(tree), dtype=int).reshape(-1,2)
-                a,b = faces[pairs[:,0]], faces[pairs[:,1]]
-                adjacent = (a[:,:,None] == b[:,None,:]).any(axis=(1,2))
-                assert adjacent.all(), ('tongue self-intersection', opening, step, sign,
-                                        points[a[~adjacent]].mean((0,1)))
+                lift = 1-abs(step-1)
+                base = (posed['Tongue'] + lift*keys['tongueLift'] + tip*keys['tongueOut']
+                        + tip*abs(sign)*keys['tongueLeft' if sign>0 else 'tongueRight'])
+                up = (tip + .14*lift)*keys['tongueUp']
+                down = (tip**2 + .12*lift*np.clip((step-.7)/.3,0,1))*keys['tongueDown']
+                curl = tip**2*keys['tongueCurlUp']
+                hook = tip**2*keys['tongueCurlDown']
+                offsets = [0, up]
+                if tip:
+                    offsets.append(up+curl)
+                if opening > .80:
+                    offsets.append(down)
+                    if tip:
+                        offsets.extend([down+hook, down+curl, up+hook])
+                for offset in offsets:
+                    points = base+offset
+                    tree = BVHTree.FromPolygons(points, faces, all_triangles=True)
+                    for name, other in obstacles.items():
+                        hits = tree.overlap(other)
+                        if name=='Mouth' and hits:
+                            assert points[faces[np.asarray(hits)[:,0]],2].max()<178, (opening,step,sign)
+                        else:
+                            assert not hits, (name, opening, step, sign)
+                    pairs = np.asarray(tree.overlap(tree), dtype=int).reshape(-1,2)
+                    a,b = faces[pairs[:,0]], faces[pairs[:,1]]
+                    adjacent = (a[:,:,None] == b[:,None,:]).any(axis=(1,2))
+                    assert adjacent.all(), ('tongue self-intersection', opening, step, sign,
+                                            points[a[~adjacent]].mean((0,1)))
 
 
 for path in [LIVE/'S18-Live-1.0.vrm', LIVE/'S18-Live.vrm']:

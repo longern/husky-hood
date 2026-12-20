@@ -1,7 +1,7 @@
 """S18 tongue correctives in fitted avatar space, millimetres, Y up."""
 import numpy as np
 
-CHANNELS = ('tongueLift', 'tongueOut', 'tongueLeft', 'tongueRight')
+CHANNELS = ('tongueLift', 'tongueOut', 'tongueLeft', 'tongueRight', 'tongueUp', 'tongueDown', 'tongueCurlUp', 'tongueCurlDown')
 
 
 def smooth(a, b, x):
@@ -48,7 +48,18 @@ def shapes(rest, opened):
     bend = smooth(201,244,full[:,2])
     # Side channels are additive on the extended surface only.
     side = np.column_stack((13*bend, 1.8*bend, -2.3*bend))
-    return dict(zip(CHANNELS, [first-opened, full-opened, side, side*[-1,1,1]]))
+    # Bend the unsupported part beyond the incisors. The extra reach
+    # when straightening follows the tangent of the S18 lip plane.
+    arc = smooth(211, 243, full[:,2])
+    up = np.column_stack((np.zeros_like(arc), 42*arc, 12.5*arc))
+    down = np.column_stack((np.zeros_like(arc), -14*arc, -4.2*arc))
+    # Curl changes the tangent of the distal third only. The midline
+    # stays anchored, even if the whole tongue is tilted or swept sideways.
+    end = smooth(222, 243, full[:,2])
+    curl_up = np.column_stack((np.zeros_like(end), 18*end, 2.8*end))
+    curl_down = np.column_stack((np.zeros_like(end), -11*end, -3*end))
+    return dict(zip(CHANNELS, [first-opened, full-opened, side, side*[-1,1,1],
+                               up, down, curl_up, curl_down]))
 
 
 def normal_changes(rest, faces, keys):

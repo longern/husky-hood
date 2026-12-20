@@ -281,7 +281,7 @@ async function start(){
    prevResult=time
    glr.sample(e.data)
    hmr.sample(e.data,time)
-   count++;if(time-frameStart>=1000){$('fps').textContent=Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
+   count++;if(time-frameStart>=1000){$('fps').textContent=glr.active?'GLR '+(glr.fps||'–')+' fps':Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
   }
   worker.postMessage({init},[init.locator,init.pose])
   cam=true;demo=false
