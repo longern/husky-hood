@@ -1,5 +1,6 @@
 // Optional single-person path. No camera permission, microphone, telemetry,
 // frame upload or CPU inference provider in this worker.
+import {assetReader} from './remote-assets.mjs'
 import {expand} from './hmr-expand.mjs'
 import {personBox,fitInputs,decodeHMR} from './hmr-pose.mjs'
 
@@ -13,44 +14,13 @@ const files={
  body:[weights+'mhr-body.onnx',12676712,'eca2224d724f91b9e4f4bd7c86f6eafc74ab59ff0494bfb462e375cd04dac0fb']
 }
 const status=message=>self.postMessage({status:message})
-let cache,done=0
-const total=Object.values(files).reduce((s,f)=>s+f[1],0)
-async function readFile(key){
- const [url,size,digest]=files[key]
- const cached=await cache?.match(url).catch(()=>undefined)
- const response=cached||await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(180000)})
- if(!response.ok)throw Error('HTTP '+response.status+' '+key)
- const reader=response.body.getReader()
- const data=new Uint8Array(size)
- let offset=0,percent=-1
- for(;;){
-  const chunk=await reader.read()
-  if(chunk.done)break
-  data.set(chunk.value,offset)
-  offset+=chunk.value.length
-  const value=Math.floor((done+offset)*100/total)
-  if(value!==percent){
-   percent=value
-   status('正在'+(cached?'读取缓存':'下载资源')+' · '+value+'%')
-  }
- }
- const sha=await crypto.subtle.digest('SHA-256',data)
- if(offset!==size||Array.from(new Uint8Array(sha),b=>b.toString(16).padStart(2,'0')).join('')!==digest){
-  if(cached){await cache.delete(url);return readFile(key)}
-  throw Error('Invalid digest '+key)
- }
- done+=size
- if(!cached&&cache)await cache.put(url,new Response(data)).catch(()=>{})
- return data
-}
-
 let ort,net,body,precision,ctx,history={},lastBox,lastTime=-Infinity
 const options={executionProviders:['webgpu'],freeDimensionOverrides:{batch:1},
  graphOptimizationLevel:'all',extra:{session:{disable_cpu_ep_fallback:'1'}}}
 async function start(){
  const adapter=await navigator.gpu?.requestAdapter()
  if(!adapter)throw Error('WebGPU unavailable')
- try{cache=await caches.open('husky-hmr-v1')}catch{/* private mode */}
+ const readFile=await assetReader('husky-hmr-v1',files,status)
  // Pin and hash the runtime too. WASM hosts ORT and submits GPU work.
  const url=data=>URL.createObjectURL(new Blob([data],{type:'text/javascript'}))
  const api=url(await readFile('api')),glue=url(await readFile('glue'))

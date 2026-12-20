@@ -24,8 +24,9 @@ function disposeRenderer(){
 }
 if(signal.aborted){disposeRenderer();return}
 root.dataset.renderer=renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2'
-renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(innerWidth*innerHeight))))
-root.prepend(renderer.domElement)
+renderer.setSize(innerWidth,innerHeight,false); renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(innerWidth*innerHeight))))
+root.querySelector('#engineName').textContent=root.dataset.renderer
+root.querySelector('#viewport').prepend(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(14,innerWidth/innerHeight,.01,100)
 const controls=new OrbitControls(camera,renderer.domElement);controls.enablePan=true
 const disposeStudio=createStudio(renderer,scene)
@@ -70,6 +71,27 @@ const view={renderer,scene,camera,controls,ground,get rig(){return rig},get vrm(
 const changed=bindMotion(root,view,readTracking,signal)
 const $=id=>root.querySelector('#'+id)
 const file=$('vrmFile'), status=$('modelStatus'),enhanced=$('enhanced')
+// Capture the actual avatar once per import. A separate camera keeps
+// the live orbit, tracking target and the user's current shot intact.
+function portrait(){
+ const canvas=$('portrait'),ctx=canvas.getContext('2d')
+ const frame=rig.frame
+ const target=frame?.head.clone()??new T.Vector3(0,1.714,.05)
+ if(frame)target.y+=(frame.top-target.y)*.22
+ const size=frame?Math.max(frame.height*.24,2.3*(frame.top-frame.head.y)):.49
+ const source=renderer.domElement,w=source.width,h=source.height,n=Math.min(w,h)
+ const lens=new T.PerspectiveCamera(14,w/h,.01,100)
+ const distance=size*h/n/(2*Math.tan(7*Math.PI/180))
+ lens.position.copy(target).add(new T.Vector3(.21,0,1).normalize().multiplyScalar(distance))
+ lens.lookAt(target)
+ ground.visible=false
+ pose()
+ renderer.render(scene,lens)
+ ctx.clearRect(0,0,canvas.width,canvas.height)
+ ctx.drawImage(source,(w-n)/2,(h-n)/2,n,n,0,0,canvas.width,canvas.height)
+ ground.visible=!root.classList.contains('green')
+ renderer.render(scene,camera)
+}
 function describe(original){
  $('modelName').textContent=rig.name
  $('modelVersion').textContent='VRM '+rig.version
@@ -80,12 +102,14 @@ function describe(original){
  enhanced.checked=rig.enhanced
  updateCorrection()
  root.dataset.vrm=rig.version
- status.textContent='仅在本机打开 · VRM 0.x / 1.0'
+ status.classList.remove('error')
+ status.textContent=''
+ portrait()
 }
 describe(true)
 function updateCorrection(){
  rig.enhanced=rig.canCorrect && enhanced.checked
- $('driveInfo').textContent=rig.enhanced?'按姿势驱动形态键。关闭可对比基础绑定。':'仅使用基础绑定。其他软件的灯光和约束支持可能不同。'
+ $('driveInfo').textContent=rig.enhanced?'按姿势修正关节和吻部。关闭可对比基础绑定。':'仅使用基础绑定。其他软件的灯光和约束支持可能不同。'
 }
 enhanced.onchange=updateCorrection
 $('downloadVRM').onclick=()=>{
@@ -100,6 +124,7 @@ async function replace(local){
  if(switching||signal.aborted)return
  switching=true
  $('importVRM').disabled=$('restore').disabled=true
+ status.classList.remove('error')
  status.textContent='正在载入角色…'
  try{
   const data=local ? await local.arrayBuffer() : avatar
@@ -123,6 +148,7 @@ async function replace(local){
   describe(!local)
  }catch(error){
   console.warn('VRM load failed',error)
+  status.classList.add('error')
   status.textContent='无法打开，请选择自带贴图的有效 VRM 文件。已保留当前角色。'
  }finally{
   switching=false
@@ -136,7 +162,7 @@ root.addEventListener('dragover',e=>e.preventDefault(),{signal})
 root.addEventListener('drop',e=>{
  e.preventDefault()
  if(!e.dataTransfer.files.length||root.classList.contains('hide'))return
- $('panel').hidden=false
+ view.settings(true)
  replace(e.dataTransfer.files[0])
 },{signal})
 $('loading').hidden=true

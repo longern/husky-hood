@@ -1,4 +1,5 @@
 import { mountLive } from '../../model/live/view.mjs'
+import style from '../../model/live/stage.css?inline'
 import stage from '../../model/live/stage.html?raw'
 import type {Assets} from '../app/assets'
 
@@ -32,10 +33,10 @@ async function readTracking(url: string, signal: AbortSignal) {
 
 export async function mount(host: HTMLElement, avatar: ArrayBuffer, assets: Assets, signal: AbortSignal) {
   const shadow = host.shadowRoot || host.attachShadow({mode: 'open'})
-  shadow.innerHTML = stage
+  shadow.innerHTML = '<style>' + style + '</style>' + stage
   const root = shadow.querySelector('.studio')
   signal.addEventListener('abort', () => shadow.replaceChildren(), {once: true})
-  const sources = {base: assets.tracking.url, hands: assets.hands.url, hmr: assets.hmr.url}
+  const sources = {base: assets.tracking.url, hands: assets.hands.url, hmr: assets.hmr.url, glr: assets.glr.url}
   function request(camera: AbortSignal, kind: keyof typeof sources = 'base') {
     return readTracking(sources[kind], camera)
   }

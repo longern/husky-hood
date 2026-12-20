@@ -3,7 +3,7 @@
 export function createHmrCapture(root,$,readTracking,apply,reset,msg){
  const mode=$('bodyModel'),status=$('bodyStatus')
  let started=false,session,worker,ready,pending,active,timeout,lastFit=0,misses=0,submitted=0
- const hint=()=>mode.value==='hmr'?'开启摄像头后按需加载':'原版 · 33 点 · WebGPU'
+ const hint=()=>mode.value==='hmr'?'开启摄像头后加载':'33 个关键点'
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  function source(name){
   if(root.dataset.bodyModel!==name){

@@ -45,12 +45,12 @@ export function MotionDialog({store}: {store: Store}) {
   }, [open, attempt])
 
   return <dialog id="liveDialog" ref={dialog} aria-label="S18 直播动捕"
-    data-module={assets.motion.url} data-avatar={assets.avatar.url} data-hmr={assets.hmr.url}
+    data-module={assets.motion.url} data-avatar={assets.avatar.url} data-hmr={assets.hmr.url} data-glr={assets.glr.url}
     data-hands={assets.hands.url} data-tracking={assets.tracking.url}
     onCancel={e => { e.preventDefault(); close() }}>
     <div id="liveHost" ref={host} hidden={state !== 'ready'} />
-    <button id="liveHome" class="glass" autoFocus onClick={close}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" /></svg>返回头套
+    <button id="liveHome" title="返回头套" aria-label="返回头套" autoFocus onClick={close}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" /></svg>
     </button>
     <div id="liveNotice" role="status" hidden={state === 'ready'}>
       <span id="liveMessage">{state === 'error' ? '动捕加载失败，请检查网络和浏览器的 WebGPU 支持。' : '正在加载 S18 动捕角色…'}</span>

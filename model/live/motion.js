@@ -1,6 +1,8 @@
 import * as T from 'three'
+import {bindStage} from './stage-ui.mjs'
 
 import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
+import {createGlrCapture} from './glr-capture.mjs'
 import {createHmrCapture} from './hmr-capture.mjs'
 import {handCapture} from './hand-capture.mjs'
 import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
@@ -19,74 +21,123 @@ let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
 const active=(el,yes)=>el.classList.toggle('ok',yes)
-const msg=(s,delay=0)=>{if(delay||performance.now()>lastMessage){$('msg').textContent=s;lastMessage=performance.now()+delay}}
-function framing(i=shot){
+const message=$('msg')
+function msg(text,delay=0){
+ if(!delay&&performance.now()<=lastMessage)return
+ if(message.textContent!==text)message.textContent=text
+ lastMessage=performance.now()+delay
+}
+const viewport=$('viewport')
+view.settings=bindStage(root,$,renderer.domElement,signal).settings
+let width=innerWidth,height=innerHeight,homeDistance=1
+function selectShot(number){
+ for(const button of root.querySelectorAll('[data-shot]')){
+  const selected=+button.dataset.shot===number
+  button.classList.toggle('selected',selected)
+  button.setAttribute('aria-pressed',String(selected))
+ }
+}
+function zoomLabel(){
+ const ratio=homeDistance/controls.getDistance()
+ const text=Math.round(100*ratio)+'%'
+ if($('scale').textContent!==text)$('scale').textContent=text
+ $('zoomIn').disabled=ratio>=3.99
+ $('zoomOut').disabled=ratio<=.501
+}
+function zoom(amount){
+ const ratio=amount?sat(homeDistance/controls.getDistance()*amount,.5,4):1
+ camera.position.sub(controls.target).setLength(homeDistance/ratio).add(controls.target)
+ controls.update()
+}
+$('scale').onclick=()=>zoom(0)
+$('zoomIn').onclick=()=>zoom(1.15)
+$('zoomOut').onclick=()=>zoom(1/1.15)
+controls.addEventListener('change',zoomLabel)
+function framing(i=shot,preserve=false){
  shot=i
- root.querySelectorAll('[data-shot]').forEach(el=>el.classList.toggle('selected',+el.dataset.shot===i))
- const aspect=innerWidth/innerHeight
+ selectShot(i)
+ const aspect=width/height,full=i===1,face=i===2
+ const clean=root.classList.contains('hide')
+ const small=width<=720, short=height<430
+ const toolbar=!clean&&root.querySelector('.shots').offsetHeight
+ const top=clean?height*.035:short?height*.09:small?(cam?88:66):height*.068
+ const bottom=toolbar?toolbar+(short?15:42):height*.045
  const model=view.rig.frame
+ let focus,span,across,cx=0,cz
  if(model){
-  const {height,top,bottom,centre,head}=model
-  const full=i===1, face=i===2
-  const topSpace=innerWidth<700?82:55, bottomSpace=innerHeight<531?85:133
-  const available=Math.max(.32,1-(topSpace+bottomSpace)/innerHeight)
-  const fill=full?height*1.06:face?Math.max(.28*height,2.25*(top-head.y)):.59*height
-  const h=Math.max(fill/available,height*(full?.68:face?.23:.42)/aspect)
-  const y=full?(top+bottom)/2:face?head.y+(top-head.y)*.18:top+.04*height-fill*.5
-  const c=face?head:centre
-  setview(0,y+(topSpace-bottomSpace)*.5*h/innerHeight,h,'stand',0,c.x,c.z)
-  return
+  const {head,centre}=model
+  const point=face?head:centre
+  cx=point.x;cz=point.z
+  span=full?model.height*1.035:face?Math.max(.26*model.height,2.2*(model.top-head.y)):.57*model.height
+  focus=full?(model.top+model.bottom)/2:model.top-span*.5
+  across=model.height*(full?.61:face?.24:.4)
+ }else{
+  span=full?1.965:face?.57:1.04
+  focus=full?.946:1.93-span*.5
+  across=full?1.19:face?.38:.635
+  cz=full?0:.044
  }
- let [cy,height,width]=[[1.42,1.21,.68],[.932,2.54,.94],[1.662,.605,.37]][i]
- if(i===1){
-  const top=innerWidth<700?82:42,bottom=innerHeight<531?108:154
-  const span=Math.max(210,innerHeight-top-bottom)
-  const h=Math.max(1.965*innerHeight/span,1.49/aspect)
-  setview(0,.946+(top-bottom)*.5*h/innerHeight,h)
-  return
- }
- const h=Math.max(height,width/aspect)
- if(i===0 && aspect<.57)cy=1.933-h*.43
- setview(0,cy+.035*h,h)
+ const usable=Math.max(height*.5,height-top-(full?bottom:0))
+ const h=Math.max(span*height/usable,across/aspect)
+ const cy=full?focus+(top-bottom)*.5*h/height:Math.min(focus+top*.5*h/height,focus+span*.5-h*(.5-top/height))
+ const distance=h/(2*Math.tan(camera.fov*Math.PI/360))
+ controls.minDistance=distance/4
+ controls.maxDistance=distance*2
+ if(preserve){
+  const delta=camera.position.clone().sub(controls.target).multiplyScalar(distance/homeDistance)
+  controls.target.y+=cy-preserve.cy
+  camera.position.copy(controls.target).add(delta)
+  controls.update()
+ }else setview(0,cy,h,'stand',0,cx,cz)
+ homeDistance=distance
+ previousFrame={cy}
+ zoomLabel()
 }
-function setClean(enabled){
- root.classList.toggle('hide',enabled)
- root.getRootNode().host?.toggleAttribute('data-clean',enabled)
+let previousFrame
+function resize(){
+ if(!viewport.clientWidth||!viewport.clientHeight)return
+ width=viewport.clientWidth;height=viewport.clientHeight
+ renderer.setSize(width,height,false)
+ camera.aspect=width/height
+ camera.updateProjectionMatrix()
+ refreshFraming()
 }
-function show(){setClean(false)}
-$('clean').onclick=()=>{$('panel').hidden=true;setClean(true)}
-$('back').onclick=show
-document.addEventListener('keydown',e=>{
- if(e.key!=='Escape')return
- if(root.classList.contains('hide')||!$('panel').hidden){
-  e.preventDefault()
-  show()
-  $('panel').hidden=true
- }
-},{signal})
-let tap=0
-renderer.domElement.addEventListener('pointerdown',()=>{if(performance.now()-tap<310)show();tap=performance.now();$('panel').hidden=true})
-$('prefs').onclick=()=>{$('panel').hidden=!$('panel').hidden}
+function refreshFraming(){
+ if(controls.enabled&&!signal.aborted)framing(shot,previousFrame)
+}
+const observer=new ResizeObserver(resize)
+observer.observe(viewport)
+signal.addEventListener('abort',()=>{
+ observer.disconnect()
+ controls.removeEventListener('change',zoomLabel)
+},{once:true})
+function motionLabel(state,text){
+ $('motion').dataset.state=state
+ $('motion').setAttribute('aria-label',text)
+ $('motion').querySelector('span').textContent=text
+ root.toggleAttribute('data-paused',state==='play')
+}
 function updateMatch(reset=false){
  if(!cam||!$('match').checked||!body||!bodyFresh(performance.now(),bt))return false
  const ok=match.sample(body,bt,+$('lens').value,reset)
- if(ok)root.querySelectorAll('[data-shot]').forEach(el=>el.classList.remove('selected'))
+ if(ok)selectShot(-1)
+ root.querySelector('.zoom').hidden=ok||!controls.enabled
  return ok
 }
 function setMatch(enabled){
  $('match').checked=enabled
  $('lensPanel').hidden=!enabled
- if(!enabled)match.clear()
+ if(!enabled){
+  match.clear()
+  root.querySelector('.zoom').hidden=false
+ }
  else if(!updateMatch(true))msg('匹配镜头需要开启摄像头并露出双肩',2100)
 }
 $('match').onchange=()=>{
  setMatch($('match').checked)
  if(!$('match').checked)framing()
 }
-$('lens').oninput=()=>{
- $('lensValue').value=$('lens').value+'°'
- updateMatch(true)
-}
+$('lens').addEventListener('input',()=>updateMatch(true),{signal})
 root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>{
  setMatch(false)
  framing(+el.dataset.shot)
@@ -94,10 +145,13 @@ root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>{
 root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
  root.classList.remove('green','dark');if(el.dataset.bg)root.classList.add(el.dataset.bg)
  ground.visible=el.dataset.bg!=='green'
- root.querySelectorAll('[data-bg]').forEach(e=>e.classList.toggle('selected',el===e))
+ root.querySelectorAll('[data-bg]').forEach(e=>{
+  e.classList.toggle('selected',el===e)
+  e.setAttribute('aria-pressed',String(el===e))
+ })
 })
 $('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'}
-window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();if(controls.enabled)framing()},{signal})
+
 // Distinguish a slow, successful inference from an explicit miss.
 // The pose worker deliberately skips some input frames.
 let lastPose=0
@@ -118,14 +172,15 @@ function calibrate(){
  if($('match').checked&&(!b||!updateMatch(true))){
   msg('请露出双肩，保持身体直立后再校准',2250);return
  }
+ glr.calibrate(performance.now())
  base={...face,sy:b?.yaw??0,sl:b?.lean??0,sp:b?.hip?b.pitch:0,levelGaze:!b?.hip}
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)
 }
 $('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
 $('motion').onclick=()=>{
  if(cam){calibrate();return}
- demo=!demo;$('motion').textContent=demo?'暂停演示':'动作演示'
- msg(demo?'自动演示 · 摄像头未开启':'静态查看 · 拖动旋转角色',80)
+ demo=!demo;motionLabel(demo?'pause':'play',demo?'暂停演示':'继续演示')
+ msg(demo?'动作演示中':'演示已暂停',80)
 }
 const hands=handCapture($,bone,readTracking,now=>body&&bodyFresh(now,bt)?body.wrists:undefined)
 function resetBody(){
@@ -135,6 +190,7 @@ function resetBody(){
  base={...base,sy:0,sl:0,sp:0,levelGaze:false}
  if(!controls.enabled){
   match.clear()
+  root.querySelector('.zoom').hidden=false
   if(!signal.aborted)framing()
  }
 }
@@ -149,20 +205,28 @@ function applyBody(sample,captured,now){
   if(sample[side])arms[side]={pose:sample[side],time:now}
  }
 }
+const glr=createGlrCapture(root,$,readTracking,msg)
 const hmr=createHmrCapture(root,$,readTracking,applyBody,resetBody,msg)
 let session
 function stop(text){
+ glr.stop()
  hmr.stop()
  hands.stop()
  session?.abort()
  session=null
  delete root.dataset.inference
+ const wasMatched=!controls.enabled
  cam=false;hot=false;busy=false;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;worker?.terminate();worker=null
  match.clear()
+ root.querySelector('.zoom').hidden=false
+ if(!signal.aborted){
+  if(wasMatched)framing()
+  else refreshFraming()
+ }
  face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;count=0;prevResult=0;delay=150;demo=true
  $('readout').hidden=true;$('fps').textContent='';$('cam').classList.remove('on');$('cam').disabled=!renderer.backend.isWebGPUBackend;$('cam').querySelector('span').textContent='开启摄像头'
- $('motion').textContent='暂停演示';$('zero').textContent='回正';$('mode').querySelector('i').classList.remove('active')
- if(renderer.backend.isWebGPUBackend)msg(text||'自动演示 · 摄像头未开启',2600)
+ motionLabel('pause','暂停演示');$('mode').querySelector('i').classList.remove('active')
+ if(renderer.backend.isWebGPUBackend)msg(text||'动作演示中',2600)
 }
 function fail(e){
  console.error(e)
@@ -202,12 +266,12 @@ async function start(){
   worker=new Worker(objectURL('track'))
   worker.onerror=e=>{if(!cameraSignal.aborted)fail(e)}
   worker.onmessage=e=>{
-   if(cameraSignal.aborted){e.data.frame?.close();return}
+   if(cameraSignal.aborted){e.data.frame?.close();e.data.crop?.close();return}
    const {ready,f,error}=e.data
    if(error){fail(Error(error));return}
    if(ready){
     root.dataset.inference='WebGPU'
-    hot=true;hands.start(init);hmr.start();frameStart=performance.now()
+    hot=true;hands.start(init);hmr.start();glr.start();frameStart=performance.now()
     msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
     return
    }
@@ -215,12 +279,14 @@ async function start(){
    if(prevResult)delay=delay*.64+.36*Math.min(2200,time-prevResult)
    prevResult=time
    if(f){face=f;ft=time}
+   glr.sample(e.data)
    hmr.sample(e.data,time)
    count++;if(time-frameStart>=1000){$('fps').textContent=Math.round(1000*count/(time-frameStart))+' fps';frameStart=time;count=0}
   }
   worker.postMessage({init},[init.face,init.pose])
   cam=true;demo=false
-  $('motion').textContent='校准';$('zero').textContent='回正';$('readout').hidden=false
+  refreshFraming()
+  motionLabel('calibrate','校准');$('readout').hidden=false
   $('mode').querySelector('i').classList.add('active')
  }catch(e){if(!cameraSignal.aborted)fail(e)}
 }
@@ -249,7 +315,7 @@ async function consume(now){
  lastCapture=video.currentTime;stamp=now;busy=true
  const source=worker
  try{const frame=await createImageBitmap(video)
- if(source===worker&&cam)worker.postMessage({frame,time:Math.round(now),refine:hmr.needsFrame},[frame]);else frame.close()
+ if(source===worker&&cam)worker.postMessage({frame,time:Math.round(now),refine:hmr.needsFrame,glr:glr.needsFrame},[frame]);else frame.close()
  }catch(e){if(source===worker)fail(e)}
 }
 const drive=createFaceDriver()
@@ -265,12 +331,12 @@ function draw(){
  // Restore the fine surface detail for paused inspection, even if a
  // slow frame during the demo reduced the live rendering resolution.
  if(!demo&&!cam&&lowered){
-   renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(innerWidth*innerHeight))))
+   renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(width*height))))
    lowered=false
  }
  if((demo||cam)&&average>.068 && !lowered && elapsed>.48){
    lowered=true
-   renderer.setPixelRatio(Math.max(.52,Math.min(1,Math.sqrt(445000/(innerWidth*innerHeight)))))
+   renderer.setPixelRatio(Math.max(.52,Math.min(1,Math.sqrt(445000/(width*height)))))
  }
  if(cam){consume(now);hands.capture(video,now)}
  elapsed+=dt
@@ -287,7 +353,7 @@ function draw(){
  const {rig}=view
  const {setLegs,fitArm,trackedArm}=rig
  rig.reset()
- const head=drive(f,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
+ const head=drive(glr.refine(f,base,now),base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
  // A nose moving across the image does not imply a shoulder tilt.
  // If tracking is lost, release to neutral instead of changing drivers.
  const torsoEase=cam&&!b?1-Math.exp(-dt/.38):sm
@@ -335,11 +401,14 @@ function draw(){
  present()
  frameId=requestAnimationFrame(draw)
 }
-framing()
+if(viewport.clientWidth)resize()
+else framing()
 if(!queue){
  $('handStatus').textContent='跟踪需要 WebGPU'
  $('cam').disabled=true
  $('hands').disabled=true
+ $('faceModel').disabled=true
+ $('faceStatus').textContent='跟踪需要 WebGPU'
  $('bodyModel').disabled=true
  $('bodyStatus').textContent='跟踪需要 WebGPU'
  msg('当前为 WebGL 预览，摄像头动捕需要 WebGPU',Infinity)

@@ -16,6 +16,7 @@ PAGE = LIVE / "index.html"
 TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
 HANDS = TRACKING.with_name("Live-Hands.bin")
 HMR = TRACKING.with_name("Live-HMR.bin")
+GLR = TRACKING.with_name("Live-GLR.bin")
 MODELS = "https://storage.googleapis.com/mediapipe-models/"
 ASSETS = {
     "face": (MODELS + "face_landmarker/face_landmarker/float16/1/face_landmarker.task",
@@ -70,6 +71,7 @@ def build(check):
         ).stdout
     assets = {"avatar": avatar, "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
               "track": bundle("track.js"), "hmr": bundle("hmr-worker.mjs"),
+              "glr": bundle("glr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}
     for name, (url, digest) in ASSETS.items():
         if name in cached:
@@ -83,14 +85,16 @@ def build(check):
             raise ValueError(f"Unexpected content for {name}")
         assets[name] = data
     tags = []
-    bundles = {TRACKING: {}, HANDS: {}, HMR: {}}
+    bundles = {TRACKING: {}, HANDS: {}, HMR: {}, GLR: {}}
     for key, data in assets.items():
         packed = cached.get(key)
         if not packed or gzip.decompress(packed) != data:
             if check:
                 raise ValueError(f"Outdated embedded asset: {key}")
             packed = gzip.compress(data, compresslevel=6, mtime=0)
-        if key == "hmr":
+        if key == "glr":
+            bundles[GLR][key] = packed
+        elif key == "hmr":
             bundles[HMR][key] = packed
         elif key in ("detector", "hand"):
             bundles[HANDS][key] = packed
@@ -99,7 +103,8 @@ def build(check):
         encoded = base64.b64encode(packed).decode("ascii")
         tags.append(f'<script type="application/octet-stream" id="pkg-{key}">{encoded}</script>')
     html = (HERE / "shell.html").read_text().replace("<!--asset-->", "\n".join(tags))
-    html = html.replace("<!--stage-->", (HERE / "stage.html").read_text())
+    stage = "<style>\n" + (HERE / "stage.css").read_text() + "</style>\n"
+    html = html.replace("<!--stage-->", stage + (HERE / "stage.html").read_text())
     license_data = (TRACKING.parent / "InstantHMR-SAM.txt").read_bytes()
     html = html.replace('href="InstantHMR-SAM.txt"', 'download="InstantHMR-SAM.txt" href="data:text/plain;base64,'
                         + base64.b64encode(license_data).decode("ascii") + '"')

@@ -82,7 +82,7 @@ node --test tests/live-*.mjs
 
 `axillary.py` 在放松站姿下建立局部四面体层，用超弹性应变能、内层附着、表面张力和无摩擦接触求解，然后将位移反算到绑定空间。其余关节在 `softbody.py` 里使用简化的局部弹性层，每个表面三角形连接一个随骨骼移动的深层锚点。并腿时约束左右大腿内侧的间距。这些参数按角色外形调校，未用真人组织或乳胶材料实测标定。网页插值已烘焙的位移，极端组合姿势仍可能相交。
 
-摄像头设置中的「跟踪双腿」默认开启。髋、膝、踝都在镜头内且置信度足够时才启用，丢失后平滑回到站姿。深屈膝限制在约 105°，并腿幅度随抬膝减小。宽站下蹲时两腿的屈曲平面随开度和屈髋程度向外转。脚底按鞋底网格的最低支撑点校正高度。换鞋后用 `python model/live/sole.py` 更新相对踝关节的毫米坐标。两侧脚踝接近等高、前后位置相近且同时屈膝时，网页把脚踝共同的前后位移反向施加到骨盆。迈步或抬脚时逐渐解除补偿。此方法只减少双脚下蹲的滑动，无法在任意步态下锁定脚掌。测试脚本检查两侧腋下、肘、腕、髋、膝、踝及颈腰等局部的非相邻三角面。采样通过仅覆盖测试中的角度和组合。
+「设置 → 追踪」中的「双腿」默认开启。髋、膝、踝都在镜头内且置信度足够时才启用，丢失后平滑回到站姿。深屈膝限制在约 105°，并腿幅度随抬膝减小。宽站下蹲时两腿的屈曲平面随开度和屈髋程度向外转。脚底按鞋底网格的最低支撑点校正高度。换鞋后用 `python model/live/sole.py` 更新相对踝关节的毫米坐标。两侧脚踝接近等高、前后位置相近且同时屈膝时，网页把脚踝共同的前后位移反向施加到骨盆。迈步或抬脚时逐渐解除补偿。此方法只减少双脚下蹲的滑动，无法在任意步态下锁定脚掌。测试脚本检查两侧腋下、肘、腕、髋、膝、踝及颈腰等局部的非相邻三角面。采样通过仅覆盖测试中的角度和组合。
 
 ## 网页
 
@@ -93,10 +93,11 @@ node --test tests/live-*.mjs
 | 浏览 S18 头套 | 无动捕资源 |
 | 点「动捕」 | `docs/mocap.js` 及 `live/S18-Live-1.0.vrm`，共享首页已载入的 Three.js |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 8.3 MB，含 WebGPU 推理代码、人脸和姿态模型 |
+| 摄像头就绪且选中 GLR-Small | `docs/Live-GLR.bin` 约 20 KB，首次加载约 33.36 MB 权重和 11.41 MB 运行库 |
 | 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.4 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
-| 摄像头就绪且开启「跟踪双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
+| 摄像头就绪且开启「双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
 
-`src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/player.ts` 把 `stage.html` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `view.mjs` 和 `motion.js`。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
+`src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/player.ts` 把 `stage.html` 和 `stage.css` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `stage-ui.mjs`、`view.mjs` 和 `motion.js`。设置分为追踪、动作和画面三个标签页。桌面使用右侧栏，手机竖屏使用底部抽屉，横屏改用紧凑侧栏。切换布局时根据预览区的实际尺寸重新取景，保留当前景别和手动缩放。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
 
 在仓库根目录执行 `npm ci` 安装依赖。修改共用界面、渲染、跟踪逻辑或 VRM 后按以下顺序重建独立版和首页。
 
@@ -109,14 +110,23 @@ npm start
 
 访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，可在另一终端运行 `node --test tests/motion.mjs` 验证延迟加载、失败重试和摄像头关闭。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
-`pack.py` 生成可离线打开的 `live/index.html` 和首页按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`。离线页内嵌原版所需的模型，手部模型按开关解压。InstantHMR 仅内嵌加载与推理代码和 SAM 协议，首次选择仍需联网。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+`pack.py` 生成可离线打开的 `live/index.html` 和首页按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌原版所需的模型，手部模型按开关解压。GLR-Small 和 InstantHMR 仅内嵌加载与推理代码，首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+
+### 可选的 GLR-Small 面部追踪
+
+「面部追踪」默认使用 MediaPipe。选择 GLR-Small 后，摄像头授权且基础跟踪已就绪时才会启动独立 Worker。它与身体模型和手部开关相互独立。下载或编译时保留基础跟踪。使用前请等到「729 点」出现，再睁眼、轻闭嘴巴、正视镜头并校准。
+
+- [Google GLR-Small v4](https://huggingface.co/google/glr-v4/tree/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a/v4_0/tflite/glr_head_small) 从同帧人脸框裁出的 448×448 RGB 图像预测 729 个二维坐标及方差。`glr-face.mjs` 利用眼睑轮廓、虹膜和内唇点计算眨眼、视线、开合及唇宽变化。校准后根据个人睁眼幅度、视线和唇形调整。头部朝向和其他表情沿用 MediaPipe。舌头仍跟随 VRM 的口型，没有单独的舌头控制通道。
+- `glr-worker.mjs` 通过 [LiteRT.js 2.6.0](https://www.npmjs.com/package/@litertjs/core/v/2.6.0) 的 WASM 运行库调度 WebGPU，检查输出张量所在设备。`glr-graph.mjs` 使用 [FlatBuffers](https://github.com/google/flatbuffers) 在内存中把四处矩阵乘法的左输入转置改成显式转置，避免该版本 GPU 编译器误用转置前的形状。原始权重保持不变。上述项目及模型采用 [Apache 2.0](vendor/APACHE-2.0.txt)。
+- `remote-assets.mjs` 对固定地址的下载和缓存做长度与 SHA-256 校验。GLR 的缓存名为 `husky-glr-v1`。缓存损坏会重新下载，浏览器禁用缓存时仍可联网使用。图片和关键点只在本地处理。
+- 每次最多提交一帧。低置信度部位降低融合权重，超过 260 ms 的结果丢弃，连续四次过慢、下载或推理错误会恢复原版。离开页面、关闭摄像头或切回原版都会终止 Worker 并清除校准样本。
 
 ### 可选的 InstantHMR 身体追踪
 
 默认的 Pose Lite 继续提供基础跟踪。选择「InstantHMR · 70 点」后，`hmr-capture.mjs` 等待摄像头授权、原版跟踪就绪，再启动单独的模块 Worker。首次有效结果到达前，原版继续驱动。切换时重置躯干滤波和镜头基准，保留表情跟踪和手部开关。若单次拟合等待超过 150 ms，会逐步减少新帧提交，让身体推理有时间完成。结果返回后立刻恢复。切回原版、停用摄像头或离开页面会终止 Worker。连续三次姿势校验未通过时暂用原版，后续继续尝试匹配。下载、校验或推理报错会切回原版，重新选择可重试。
 
 - 权重来自 [InstantHMR 固定版本](https://huggingface.co/momolesang/InstantHMR/tree/fcde80ffe1181c946ef99251484c80083e8faede)。使用 `instanthmr-medium-commercial-fit1.onnx` 和 `mhr-body.onnx`，受 [SAM License](../../docs/InstantHMR-SAM.txt) 约束。[官方项目](https://github.com/Naturalpad-studio/InstantHMR)另有非商用版本，请留意区别。仓库未收录任何 InstantHMR 权重。
-- [ONNX Runtime Web 1.31.1](https://www.npmjs.com/package/onnxruntime-web/v/1.31.1) 来自 jsDelivr。仅本模式用 WASM 初始化与调度，执行提供程序限定为 WebGPU，固定单人批量并禁用 CPU 算子回退。优先使用 shader-f16，设备不支持或半精度图无法创建时，`hmr-expand.mjs` 在 Worker 内把同一文件的半精度常量、类型声明和转换指令展开为 FP32。此转换器只接受已固定的 Fit 1 图。旧设备内存和 GPU 时间开销可能较大。
+- [ONNX Runtime Web 1.31.1](https://www.npmjs.com/package/onnxruntime-web/v/1.31.1) 来自 jsDelivr。此模式用 WASM 初始化与调度，执行提供程序限定为 WebGPU，固定单人批量并禁用 CPU 算子回退。优先使用 shader-f16，设备不支持或半精度图无法创建时，`hmr-expand.mjs` 在 Worker 内把同一文件的半精度常量、类型声明和转换指令展开为 FP32。此转换器只接受已固定的 Fit 1 图。旧设备内存和 GPU 时间开销可能较大。
 - `hmr-worker.mjs` 固定全部五个外部文件的地址、长度与 SHA-256，逐个读取校验，尽可能缓存原文件。仅请求公开静态资源，浏览器会连接上述服务。视频帧和姿态数据均在设备本地处理。升级权重需同时复核校验值、接口、裁剪参数、关节顺序和许可。
 - `track.js` 只在新 Worker 空闲时转交同一帧图像和 Pose Lite 关键点。复用原模型定位单人及判断可见性，避免另行下载检测器。`hmr-pose.mjs` 从入镜点构造人体框，按 Fit 1 规则生成 288 × 288 RGB 图、角度条件、像素裁剪框和相机参数。用模型的二维点、解码的三维点和深度有效性校验解算姿势。取 MHR70 中驱动身体的肩、髋、四肢等点，映射至同一套 VRM 骨骼和镜头拟合。眨眼、口型和手指仍分别由专用模型控制。
 - 用 `node --test --test-isolation=none tests/live-*.mjs` 检查关节映射、转精度、缓存包组成、追踪和取消流程。启动本地网站后用 `node tests/motion.mjs` 检查网页分阶段加载、下载失败与退出。高精度逐设备验收时，先用原版启动，再切换并确认状态显示 WebGPU 和实际精度，复测半身、全身、镜头匹配、重新校准及切回原版。手机实时帧率须在目标设备上单独测量。

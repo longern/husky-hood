@@ -6,7 +6,7 @@
 const raw=async k=>{const s=document.getElementById('pkg-'+k).textContent.trim();const b=Uint8Array.fromBase64?Uint8Array.fromBase64(s):Uint8Array.from(atob(s),c=>c.charCodeAt(0));return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}
 async function tracking(signal,kind='base') {
   const files = {}
-  const sources = {hmr:['hmr'], hands:['detector','hand'], base:['track','vision','face','pose']}
+  const sources = {glr:['glr'], hmr:['hmr'], hands:['detector','hand'], base:['track','vision','face','pose']}
   for (const key of sources[kind]) {
     signal.throwIfAborted()
     files[key] = await raw(key)

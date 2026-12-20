@@ -15,5 +15,6 @@
   "avatar": "../live/S18-Live-1.0.vrm",
   "tracking": "Live-Tracking.bin",
   "hands": "Live-Hands.bin",
-  "hmr": "Live-HMR.bin"
+  "hmr": "Live-HMR.bin",
+  "glr": "Live-GLR.bin"
 }
