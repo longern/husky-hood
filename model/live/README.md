@@ -174,7 +174,13 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 `collar.py` 使头套切口和连体服衣领共用一组截面。`grain.py` 生成独立的纹理坐标和微纹理法线贴图，衣服的第二套 UV 来自 Blender 的分岛展开。头套的适配比例、颈部修形与开口只在动捕导出中生效。
 
-`iris.py` 按 S18 原版印花绘制蓝色和橙棕色虹膜，动捕版省略了 PVC 网孔。印花中心在头套局部坐标中相距 72.74 mm。为给上眼睑留出活动空间，`avatar.eye_surface` 将眼部组件沿前后方向向内移了 2.2 mm。`eyelids.py` 按 S18 眼孔截面生成上下眼睑。眼睛中央约 83% 的闭合行程来自上眼睑。Blender 中要同时调整 `Hood`、`Eyelids` 和 `Eyes` 上对应的 `blinkLeft` 或 `blinkRight` 形态键，VRM 预设已将三处绑定在一起。
+### 眼线、视线与眨眼
+
+`eyelids.py` 从 [S18 原版 PVC 眼片](../../docs/Husky-EyeMesh-S18.glb)读取正面顶点色，在冲孔之间插值，得到连续的眼线和暖白眼周。可动的睑缘沿着黑眼线与眼球相接的内沿。上、下眼睑共用两个固定眼角，中央的眼裂高约 16.3 mm，单位为放大前的头套局部毫米。若改了原版印花轮廓，需重新采样 `margin` 的上下边界，并在 `closure` 中核对闭合弧线。
+
+上眼皮在中央承担约 82% 的闭合行程。眼皮伸展时，眼线随睑缘内卷。头套只在眼眶附近轻微变形。Blender 中同时调整 `Hood`、`Eyelids` 和 `Eyes` 的 `blinkLeft` 或 `blinkRight` 形态键。VRM 预设已将三处绑定在一起。
+
+`iris.py` 绘制完整的蓝色和橙棕色虹膜，印花瞳距为 72.74 mm。`avatar.eye_surface` 为活动眼睑预留了 2.2 mm 的后移量。四个视线形态键只驱动 `Eyes`。使用 `tests/live-jaw.py` 检查两份 VRM 在五档眨眼和七组视线组合下的眼皮、眼球间隙。用 [眼片和动捕对照图](../../review/S18-EyePrint.png) 和 [WebGPU 动作对照](../../review/S18-Eyes.png) 复核眼角。
 
 ## 下颌和口腔
 

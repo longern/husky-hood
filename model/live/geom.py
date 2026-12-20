@@ -6,12 +6,13 @@ from scipy.spatial import cKDTree
 from scipy.ndimage import distance_transform_edt
 from PIL import Image
 
-def source(file='Husky-S18',k=0):
+def source(file='Husky-S18',k=0,*,extras=None):
  root=Path(__file__).resolve().parents[2]
  folder=root/'docs'
  b=(folder/(file+'.glb')).read_bytes()
  l=struct.unpack_from('<I',b,12)[0]
  d=json.loads(b[20:20+l]); m=d['meshes'][k]['primitives'][0]
+ if extras is not None:extras.update(d['meshes'][k]['extras'])
  def get(i):
   a=d['accessors'][i]; start=l+28+d['bufferViews'][a['bufferView']].get('byteOffset',0)+a.get('byteOffset',0)
   return np.frombuffer(b,{5126:'<f4',5125:'<u4',5123:'<u2',5121:'u1'}[a['componentType']],a['count']*{'VEC3':3,'VEC4':4,'SCALAR':1}[a['type']],start).reshape(a['count'],-1)

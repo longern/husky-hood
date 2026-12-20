@@ -1,69 +1,118 @@
-"""Two sliding lids per eye, fitted to cross sections of the S18 aperture."""
+"""Sliding eyelids fitted to the printed S18 eye, in local hood millimetres."""
 import numpy as np
-from scipy.interpolate import PchipInterpolator
-from geom import smooth, lerp, linear, png, Path
+from scipy.interpolate import LinearNDInterpolator, PchipInterpolator
+from scipy.ndimage import gaussian_filter
+from geom import smooth, lerp, linear, png, Path, source
 
-# Horizontal distance from symmetry plane and heights above/below the
-# tilted eye axis, in the unscaled S18 head's local millimetres.
 CENTER = 36.37
 HEIGHT = 177.15
 
-def axis(x):
-    return HEIGHT+.14*(x-CENTER)
 
-# Ray intersections with the S18 through-opening at 0.05 mm vertical pitch.
-profile = PchipInterpolator(
-    [18,20,21,22,24,26,28,30,32,34,36,38,40,42,44,46,48,50,52,53,54,56],
-    [[-2,-2],[-1,-4],[2,-7.15],[4,-8.49],[5.98,-10.07],[7.3,-11.15],
-     [8.62,-11.63],[9.59,-11.76],[10.16,-11.64],[10.48,-11.52],[10.65,-11.5],
-     [10.72,-11.33],[10.64,-11.01],[9.91,-10.74],[8.88,-10.47],[7.75,-10.0],
-     [6.52,-8.93],[4.94,-6.76],[2.26,-4.14],[-.38,-1.53],[-1,-1],[-1,-1]])
+def axis(x):
+    return HEIGHT + .14*(x-CENTER)
+
+
+# Inner margins of the original black liner, sampled in front projection.
+# Each row gives the upper and lower heights at the same horizontal station.
+# The ivory surround belongs to the lids. The larger shell cutout stays put.
+margin = PchipInterpolator(
+    [23.44, 24, 25, 26, 27, 28, 30, 32, 34, 36.37, 38, 40, 42, 44, 46, 47, 48, 49, 50.1],
+    [[168.18,168.18], [169.88,167.94], [172.03,168.17], [174.37,168.48],
+     [176.17,168.74], [177.71,168.94], [180.12,169.17], [182.36,169.04],
+     [183.86,168.57], [184.71,168.39], [184.97,168.48], [184.83,168.94],
+     [183.98,169.93], [182.88,171.47], [182.04,173.33], [181.71,174.25],
+     [180.7,175.9], [179.48,177.23], [178.48,178.48]])
+
 
 def closure(x):
-    top, low = profile(np.clip(x,18,56)).T
-    height = top-low
-    seam = low+(.17+.114*smooth(abs(x-CENTER),2,15))*height
+    top, low = margin(np.clip(x, *margin.x[[0,-1]])).T
+    # Both panels terminate at the same two fixed canthi. Most of the
+    # movement is above the pupil, with a small lower-lid lift.
+    u = np.clip((x-margin.x[0])/np.ptp(margin.x), 0, 1)
+    # A smooth closed seam independent of the open lower lid's tear notch.
+    seam = lerp(margin(margin.x[0])[0], margin(margin.x[-1])[0], .44*u + .56*u**2.8)
     return top, low, seam
 
 
-def build(mesh, surface, origin, sides):
-    # The waterline has its own narrow strip of UVs. Its width stays
-    # constant even as the rest of the membrane unfolds.
-    u = np.linspace(0, 1, 192)
-    shade = lerp(np.array([.038,.026,.024]), np.array([.88,.811,.742]),
-                 smooth(u,.16,.29)[:,None])
-    shade *= (.64+.36*smooth(u,.25,.6))[:,None]
-    Path('Lids.png').write_bytes(png(linear(np.tile(shade,(8,1,1)))))
-    points, triangles, uv, normals, ids, delta = [], [], [], [], [], []
-    rows = np.r_[0., .35, .7, 1., np.linspace(1.2, 2, 13)]
-    cols = 69
-    for side, label in sides:
-        for upper in (True,False):
-            col = np.linspace(18.,55.,cols)
-            top, low, seam = closure(col)
-            midpoint = axis(col)
-            # About 83% of central closure is upper-lid travel. Overlap
-            # slightly at the end to prevent a bright slit at grazing angles.
-            sign = 1 if upper else -1
-            edge = (top if upper else low)-sign*.36
-            edge_end = seam-sign*.42
-            anchor = sign*15.
-            t = np.maximum(0,rows[:,None]-1)
-            rim = np.minimum(1,rows[:,None])
-            x = np.tile(col,(len(rows),1))
+def lid_texture():
+    # Sample only the front of the printed PVC. Re-triangulating its samples
+    # spans every perforation and excludes the dark walls and backing.
+    meta = {}
+    points, _, _, ink = source('Husky-EyeMesh-S18', extras=meta)
+    count = meta['frontVerticesPerEye']
+    sample = LinearNDInterpolator(points[:count, :2], ink[:count])
+    y, x = np.mgrid[196:158:608j, 18:55:592j]
+    top, low, _ = closure(x.ravel())
+    dist = np.maximum(y-top.reshape(y.shape), low.reshape(y.shape)-y)
+    # Feather the printed perimeter into the unprinted skin. This avoids
+    # carrying the hard edge of the PVC cut line across a closed eyelid.
+    color = sample(x, y)
+    valid = np.isfinite(color[:,:,0])
+    def blur(z, sigma):
+        return gaussian_filter(z, (sigma,sigma,0))
+    ink = np.array([.008,.005,.005])
+    ivory = np.array([.765,.692,.632])
+    color = np.where(valid[:,:,None], color, ivory)
+    weight = blur(valid[:,:,None].astype(float), 9)
+    ends = smooth(x,22.58,23.45)*smooth(x,50.9,50.08)
+    base = lerp(ivory, color, weight*smooth(dist,6,2.9)[:,:,None])
+    base = lerp(blur(base, 5), blur(base,1.6), smooth(dist,3,.75)[:,:,None])
+    base = lerp(base, ink, (smooth(dist,.57,.15)*ends)[:,:,None])
+    color = lerp(ivory, base, (smooth(x,19.6,23.1)*smooth(x,53.3,50.1))[:,:,None])
+    # Carry the darker inner corner and a soft shadow under the brow
+    # through to the concealed roots instead of leaving a bright cut edge.
+    medial = smooth(x, 29, 20)
+    under_brow = smooth(y-axis(x), -7, 9)
+    falloff = (.94-.32*under_brow)*(.98-.64*medial)*(.91+.09*weight[:,:,0])
+    color *= falloff[:,:,None]
+    Path('Lids.png').write_bytes(png(linear(color)))
 
-            def pose(end):
-                h = lerp(end+sign*1.04*rim, anchor,t)
-                y = midpoint+h
-                # The upper edge runs just ahead of the lower one. Roll
-                # both back into the socket at the two corners and roots.
-                relief = (.93 if upper else .55)+.33*np.sin(np.pi*t)
-                z = surface(x,y)+relief-.13*(1-rim)**2
-                z -= 2.3*smooth(t,.57,1)+2.4*smooth(abs(x-CENTER),14,19)
+
+def temporal_support(x, y):
+    # On the far eye at 30–45°, the cylindrical tangent recedes behind
+    # the lower temple. Continue the lid under the rim instead of exposing
+    # the gap, leaving both the central cornea and pupil depth unchanged.
+    t = np.maximum(0, x-45)
+    return t*t/(t+4) * (.22 + .18*smooth(y, 172, 168)) * smooth(x, 48, 52.6) + 2.25*smooth(x,50.7,55)
+
+
+def build(mesh, surface, origin, sides):
+    lid_texture()
+    points, triangles, uv, normals, ids, delta = [], [], [], [], [], []
+    # Put a column exactly on each corner, sharing the same X coordinates
+    # on both lids. The extension past the canthi stays under the bevel.
+    col = np.interp(np.arange(69), [0,10,34,59,68], [18,23.44,CENTER,50.1,55])
+    cols = len(col)
+    top, low, seam = closure(col)
+    height = top-low
+    active = smooth(height, 0, 4)
+    rows = np.r_[0., .25, .5, .75, 1., np.linspace(1+1/12, 2, 12)][:,None]
+    t = np.maximum(0, rows-1)
+    rim = np.minimum(1, rows)
+    x = np.broadcast_to(col, (len(rows), cols))
+    for side, label in sides:
+        for upper in (True, False):
+            sign = 1 if upper else -1
+            edge = top if upper else low
+            anchor = axis(col) + sign*16
+            band = np.minimum(5.2, abs(anchor-edge)*.95)
+            # Compress the thicker liner near the tear duct more strongly.
+            fold = PchipInterpolator([21,23.44,26,30,34,39,43,47,50.1,52],
+                  [1,.43,.21,.31,.57,.67,.48,.53,.72,1])(np.clip(col,21,52))
+
+            def pose(closed):
+                # Roll the liner inward instead of stretching its colour
+                # across the whole blink. The upper lid passes in front.
+                end = seam-sign*.20*active if closed else edge
+                width = band*fold if closed else band
+                y = lerp(end+sign*width*rim, anchor, t)
+                relief = .53 + .17*sign*active + .18*np.sin(np.pi*t)
+                z = surface(x,y)+temporal_support(x,y)+relief-.09*(1-rim)**2
+                z -= .46*smooth(t,.62,1)+.24*smooth(abs(x-CENTER),16,19)
                 return np.stack((side*x,y,z),axis=2).reshape(-1,3)
 
-            v = pose(edge)
-            moving = pose(edge_end)
+            v = pose(False)
+            moving = pose(True)
             ix = np.arange((len(rows)-1)*cols)
             a = ix[ix%cols < cols-1]
             f = np.r_[np.c_[a,a+1,a+cols],np.c_[a+1,a+cols+1,a+cols]]
@@ -72,18 +121,18 @@ def build(mesh, surface, origin, sides):
             points.append(v)
             delta.append(moving-v)
             ids.append(np.full(len(v),side))
-            # Stable normals follow the convex insert, including the small
-            # rolled lip. They don't depend on the folded panel's aspect.
             y = v[:,1].reshape(x.shape)
             zx = (surface(x+.05,y)-surface(x-.05,y))*10
             zy = (surface(x,y+.05)-surface(x,y-.05))*10
-            n = np.stack((-side*zx,-zy-sign*.42*(1-rim),np.ones_like(x)),axis=2)
+            zx += (temporal_support(x+.05,y)-temporal_support(x-.05,y))*10
+            zy += (temporal_support(x,y+.05)-temporal_support(x,y-.05))*10
+            n = np.stack((-side*zx,-zy-sign*.22*(1-rim)*active,np.ones_like(x)),axis=2)
             n /= np.linalg.norm(n,axis=2,keepdims=True)
             normals.append(n.reshape(-1,3))
-            uv.append(np.c_[np.broadcast_to(.25*rim+.75*t,x.shape).ravel(),np.full(x.size,.5)])
+            uv.append(np.c_[(abs(v[:,0])-18)/37, (196-v[:,1])/38])
 
     disp = np.vstack(delta)
     which = np.concatenate(ids)
     keys = {'blink'+label.title():disp*(which==side)[:,None] for side,label in sides}
-    mesh('Eyelids',np.vstack(points)+[0,origin,0],np.vstack(triangles),'Lids',
-         np.vstack(uv),n=np.vstack(normals),keys=keys,part='Eyes')
+    mesh('Eyelids', np.vstack(points)+[0,origin,0], np.vstack(triangles), 'Lids',
+         np.vstack(uv), n=np.vstack(normals), keys=keys, part='Eyes')

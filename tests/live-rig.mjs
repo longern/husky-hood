@@ -482,6 +482,19 @@ test('S18 jaw and inserts follow the skull, with independent overlapping lids',(
    const upper=2*i*panel+34*3+1,lower=upper+panel
    const ratio=-move[upper]/(move[lower]-move[upper])
    assert.ok(ratio>.8 && ratio<.86)
+   // The moving margin follows the ink inside the larger shell aperture.
+   const openMm=(p[upper]-p[lower])*1000/1.15
+   assert.ok(Math.abs(openMm-16.32)<.05)
+   for(const col of [10,59]){
+    const at=2*i*panel+col*3
+    for(let k=0;k<3;k++){
+     assert.ok(Math.abs(p[at+k]-p[at+panel+k])<1e-6,'tips must meet')
+     assert.ok(Math.abs(move[at+k])+Math.abs(move[at+panel+k])<1e-6,'fixed canthi')
+    }
+   }
+   const hood=mesh('Hood')
+   const socket=read(hood.primitives[0].targets[hood.extras.targetNames.indexOf(k)].POSITION)
+   assert.ok(socket.every(d=>Math.abs(d)<.0007),'blinking must not pull the hood over the eye')
    assert.ok(p[upper]+move[upper]<p[lower]+move[lower])
    assert.equal(Math.abs(move[(upper+2*panel)%p.length]),0)
   }
@@ -493,6 +506,15 @@ test('S18 jaw and inserts follow the skull, with independent overlapping lids',(
   assert.deepEqual(shapes('surprised'),['browsUp'])
   assert.deepEqual(shapes('pucker'),['round','round','round'])
   assert.ok(shapes('blink').length===6)
+  for(const gaze of ['lookLeft','lookRight','lookUp','lookDown']){
+   const preset=ext.VRM ? gaze.toLowerCase() : gaze
+   assert.deepEqual(shapes(preset),[gaze])
+   const [bind]=binds(preset)
+   assert.equal(doc.meshes[bind.mesh??doc.nodes[bind.node].mesh].name,'Eyes')
+   const change=read(mesh('Eyes').primitives[0].targets[bind.index].POSITION)
+   const axis=gaze==='lookLeft'||gaze==='lookRight'?0:1
+   for(const vertex of [512,1537])assert.ok(Math.abs(change[vertex*3+axis])>.003)
+  }
  }
 })
 

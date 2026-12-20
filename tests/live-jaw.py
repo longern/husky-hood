@@ -85,6 +85,13 @@ def blink_clearance(model):
     for t in (0, .25, .5, .75, 1):
         points = evaluate(model, 0, blinkLeft=t, blinkRight=t)
         shell = BVHTree.FromPolygons(points['Hood'], model['Hood'][1], all_triangles=True)
+        lids = BVHTree.FromPolygons(points['Eyelids'], model['Eyelids'][1], all_triangles=True)
+        # An eye can track under one partially lowered lid during a wink.
+        for gaze in ({}, {'lookLeft':1}, {'lookRight':1}, {'lookUp':1}, {'lookDown':1},
+                     {'lookLeft':.7, 'lookUp':.7}, {'lookRight':.7, 'lookDown':.7}):
+            pos = evaluate(model, 0, blinkLeft=t, blinkRight=t, **gaze)['Eyes']
+            eye = BVHTree.FromPolygons(pos, model['Eyes'][1], all_triangles=True)
+            assert not lids.overlap(eye), (t, gaze)
         for name in ('Eyes', 'Eyelids'):
             for x, y, z in points[name]:
                 hit, *_ = shell.ray_cast((x, y, 250), (0, 0, -1))

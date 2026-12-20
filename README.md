@@ -24,7 +24,9 @@
 
 [首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S18-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S18-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S18-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S18-Live.blend)
 
-[查看唇线开合对照图](review/S18-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 50% 与完全张口。动捕版按 S18 的眼孔和唇线重做了眼睑、吻部开口与口腔内衬。[查看眨眼、视线和领口近景](review/S18-Eyes.png)。
+[查看唇线开合对照图](review/S18-Lips.png)。三行分别是正面、45° 与侧面，三列分别是闭嘴、张口 50% 与完全张口。动捕版按 S18 唇线制作了吻部开口与口腔内衬。
+
+动捕眼型沿用头套默认「原版」的尖角、眼线和暖白眼周，省去 PVC 冲孔。眨眼时上眼皮从黑眼线内沿向下覆盖虹膜，两端眼角固定。[对比头套与新旧动捕眼型](review/S18-EyePrint.png)　·　[查看眨眼与视线](review/S18-Eyes.png)　·　[连续动作预览](review/S18-Live-Blink.mp4)
 
 [查看连续屈伸视频](review/S18-Elbow.mp4)　·　[侧面屈肘对照](review/S18-ElbowBend.png)　·　[伸展和斜视对照](review/S18-ElbowAngles.png)　·　[挥手和前伸](review/S18-ElbowLive.png)　·　[屈肘和上举](review/S18-ElbowLift.png)
 

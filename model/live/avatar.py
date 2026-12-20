@@ -325,13 +325,13 @@ def expression(v,eye=False):
  d={}
  for s,side in sides:
   if eye:
-   d['blink'+side.title()]=sl(0,0,-1.35*(s*x>0))
+   d['blink'+side.title()]=sl(0,0,-.55*(s*x>0))
   else:
-   # Draw the socket down around the insert as the upper lid rolls over it.
-   # The separate panels carry the actual closure and anchor the corners.
+   # A small compression over the centre of the lid. The white surround
+   # spans the rest of the blink, keeping the shell and both corners stable.
    top,low,seam=eyelids.closure(u)
-   a=smooth(abs(dy),35,10)*smooth(z,69,88)*(s*x>0)
-   travel=lerp((seam-low)*.68,(seam-top)*.88,smooth(dy,-3,3))*a
+   a=smooth(abs(dy),30,10)*smooth(z,69,88)*(s*x>0)
+   travel=lerp(seam-low,seam-top,smooth(dy,-3,3))*a*.035
    d['blink'+side.title()]=sl(0,travel,.18*travel)
  if eye:
   center=smooth(abs(u-eyelids.CENTER),19.1,8.6)*smooth(abs(dy),15,7)
@@ -366,6 +366,8 @@ def face():
   mesh(name,v+[0,H,0],f,material,uv,keys=keys,part='Mouth')
  oral.lining(inside,v,rims,keys)
  oral.mouth_parts(inside)
+
+def eyes():
  # Fit two low-poly convex inserts under the existing openings. Retain
  # the original eye illustration without thousands of subpixel holes.
  def patch(n,m,s):
@@ -394,5 +396,5 @@ def materials():
  Path('Paint.png').write_bytes(png(linear(np.tile(pal,(64,1,1))*np.linspace(.085,1.,64)[:,None,None])))
  return {'Lids':('Lids.png',.48,[1]*3),'Hood':('Hood-Live.png',.43,[1]*3),'Eyes':('Iris.png',.31,[1]*3),'Oral':('Oral.png',.62,[1,1,1]),'Enamel':('Oral.png',.43,[1,1,1]),'Bicolor':('Paint.png',.398,[1]*3),'Ink':(None,.46,[.028,.024,.022]),'Metal':(None,.51,[.052,.050,.055])}
 def makeall():
- parts.clear();body();pads();tail();zipper();face()
+ parts.clear();body();pads();tail();zipper();face();eyes()
  return materials()
