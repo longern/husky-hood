@@ -169,8 +169,9 @@ function calibrate(){
  }
  if(glr.active){
   if(face.jaw>.43||face.tongueOut>.1){msg('请收回舌头、轻闭嘴巴后校准',2000);return}
-  face=glr.calibrate()
-  if(!face){msg('请正对镜头后重试',1800);return}
+  const calibrated=glr.calibrate()
+  if(!calibrated){msg('请正对镜头，保持双眼清晰后重试',2000);return}
+  face=calibrated
  }
  base={...face,sy:b?.yaw??0,sl:b?.lean??0,sp:b?.hip?b.pitch:0,levelGaze:!b?.hip}
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)

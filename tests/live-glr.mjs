@@ -87,6 +87,27 @@ test('GLR keeps a nod separate from expressions and gaze relative to the socket'
  assert.equal(solveGLR(obscured,home).l,0)
 })
 
+test('recovering one low-confidence iris cannot shift calibrated GLR or GNM gaze',()=>{
+ for(const weak of ['l','r'])for(const gnm of [false,true]){
+  const {xy,v,dense}=fixture()
+  const sample=gnm?createGlrTracker(true).measure(xy,v,null,false,123):dense
+  for(const k of ['l','r'])Object.assign(sample[k],{gx:.22,gy:-.16,irisQuality:1})
+  const home={...sample,[weak]:{...sample[weak],irisQuality:.1}}
+  const base=solveGLR(home,home),drive=createFaceDriver()
+  const recovered=solveGLR(sample,home)
+  const {expressions}=drive(recovered,base,1,.4,1)
+  for(const k of ['lookLeft','lookRight','lookUp','lookDown'])assert.equal(expressions[k],0)
+  const moved=structuredClone(sample)
+  for(const k of ['l','r']){moved[k].gx-=.2;moved[k].gy+=.2}
+  const active=solveGLR(moved,home)
+  assert.ok(active.gx>.5&&active.gy>.6)
+  // A second good calibration restores the other eye, including during a wink.
+  const covered=weak==='l'?'r':'l'
+  moved[covered].irisQuality=0
+  assert.ok(solveGLR(moved,sample).gx>.5)
+ }
+})
+
 test('GLR partial eyelid closure reaches the mirrored VRM once, without a second score curve',()=>{
  const home=fixture().dense,base=solveGLR(home,home)
  const drive=createFaceDriver()
@@ -330,6 +351,8 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  const mid={...relaxed,l:{...rest.l,open:rest.l.open*.59}}
  assert.ok(Math.abs(submit(mid).l-.5)<.02)
  assert.equal(output.at(-1).r,0)
+ submit({...rest,l:{...rest.l,irisQuality:0},r:{...rest.r,irisQuality:.1}})
+ assert.equal(capture.calibrate(),null)
  submit(rest)
  assert.ok(capture.calibrate())
  assert.deepEqual(w.last.calibrate,rest.identity)

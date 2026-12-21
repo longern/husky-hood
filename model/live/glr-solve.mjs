@@ -1,5 +1,6 @@
 const clamp=(n,lo=0,hi=1)=>Math.max(lo,Math.min(hi,n))
 const signed=v=>clamp(v,-1,1)
+export const hasIrisReference=eye=>eye?.irisQuality>.35&&Number.isFinite(eye.gx)&&Number.isFinite(eye.gy)
 
 // Map one GLR sample to the same unit ranges as the VRM driver. Calibration
 // changes reference distances, not the underlying pose or its coordinate axes.
@@ -31,10 +32,12 @@ export function solveGLR(sample,neutral,eyeRest){
    blink=contact*closure+(1-contact)*(.85*semantic*reliable+.15*closure)
   }
   out[key]=blink
+  // Never mix a raw direction with a calibrated displacement. An eye
+  // obscured at calibration can still blink, but cannot set gaze zero.
+  if(neutral&&!hasIrisReference(rest))continue
   const q=eye.quality*eye.irisQuality*clamp(1-1.6*blink)
-  const calibrated=rest?.irisQuality>.35
-  gx+=q*(eye.gx-(calibrated?rest.gx:0))
-  gy+=q*(eye.gy-(calibrated?rest.gy:0))
+  gx+=q*(eye.gx-(rest?.gx??0))
+  gy+=q*(eye.gy-(rest?.gy??0))
   weight+=q
  }
  out.gx=signed(-2.8*gx/Math.max(.25,weight))

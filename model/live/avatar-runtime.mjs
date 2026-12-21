@@ -106,7 +106,7 @@ function makeRig(vrm,version) {
   ['chest','upperChest','neck',...['left','right'].flatMap(side=>
    ['Shoulder','ThumbMetacarpal','ThumbDistal',...['Index','Middle','Ring','Little'].flatMap(d=>[d+'Intermediate',d+'Distal'])].map(x=>side+x))].every(bone)
  const suit=isS18 ? poseChannels(vrm,mesh) : null
- if(isS18) fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap)
+ const updateStudio=isS18?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone):null
  vrm.scene.traverse(o=>{
   if(o.isSkinnedMesh){
    o.frustumCulled=false
@@ -154,6 +154,7 @@ function makeRig(vrm,version) {
    }
    vrm.update(dt)
    if(rig.enhanced)sampleJaw()
+   updateStudio?.()
   },
   dispose(){vrm.scene.removeFromParent(); VRMUtils.deepDispose(vrm.scene)}
  }

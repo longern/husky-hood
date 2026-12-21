@@ -1,7 +1,7 @@
 // Run against the built site. No physical camera or microphone is used.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
 function openBrowser() {
@@ -549,6 +549,64 @@ test('a preview failure releases an early camera and retry does not reopen it', 
     await page.locator('.studio[data-camera="setup"]').waitFor()
     await page.click('#liveHome')
     assert.equal(await page.evaluate(() => window.camera.active),false)
+  } finally {
+    await browser.close()
+  }
+})
+
+// Compare the pixels from the built shader. Correct blink weights alone
+// cannot catch a swapped atlas half, or a shadow attached to the iris.
+test('S18 shades each iris from its own moving eyelid', {timeout: 180000}, async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({viewport:{width:768,height:270}})
+    const url = new URL('eye-test',process.env.SITE_URL || 'http://127.0.0.1:3000/')
+    await page.route(url.href,r=>r.fulfill({contentType:'text/html',body:'<body style="margin:0"><canvas></canvas></body>'}))
+    await page.goto(url.href)
+    const entry = readdirSync(new URL('../docs/chunks/',import.meta.url)).find(f=>/^render-stage-.*\.js$/.test(f))
+    await page.evaluate(async entry=>{
+      const {createStage}=await import('./docs/chunks/'+entry)
+      const stage=await createStage(document.querySelector('canvas'),390,new AbortController().signal,()=>{},console.error)
+      await stage.load(await (await fetch('./live/S18-Live-1.0.vrm')).blob())
+      window.drawEyes=expressions=>stage.draw({
+        width:768,height:270,ratio:1,position:[0,1.690,2.045],rotation:[0,0,0,1],
+        fov:2.1,enhanced:true,shadow:false,
+        motion:{
+          head:{pitch:0,yaw:0,roll:0,expressions:{aa:0,ih:0,ou:0,ee:0,oh:0,...expressions}},
+          lean:0,sy:0,sp:0,follow:0,legs:Array(2).fill({hip:0,knee:0,ankle:0,open:0}),
+          arms:[],hands:{},now:1,dt:1/30,ease:.3
+        }
+      }).then(()=>{})
+    },entry)
+    async function frame(expressions={},shift=0) {
+      await page.evaluate(values=>window.drawEyes(values),expressions)
+      const png=await page.screenshot()
+      return page.evaluate(async ({src,shift})=>{
+        const bitmap=await createImageBitmap(await (await fetch(src)).blob())
+        const ctx=new OffscreenCanvas(bitmap.width,bitmap.height).getContext('2d')
+        ctx.drawImage(bitmap,0,0)
+        bitmap.close()
+        // Sample the lower iris ring, excluding pupil and corneal reflection.
+        // Full vertical gaze translates the ring by 14 pixels in this crop.
+        function ring(cx) {
+          const {data}=ctx.getImageData(cx-34,137+shift,69,35)
+          const luma=[]
+          for(let i=0;i<data.length;i+=4){
+            const r=Math.hypot(i/4%69-34,Math.floor(i/276))
+            if(r>25&&r<34)luma.push(.2126*data[i]+.7152*data[i+1]+.0722*data[i+2])
+          }
+          return luma.sort((a,b)=>a-b)[Math.floor(luma.length/2)]
+        }
+        return [ring(216),ring(551)]
+      },{src:'data:image/png;base64,'+png.toString('base64'),shift})
+    }
+    const [brown,blue]=await frame()
+    assert.ok(brown>85&&blue>brown&&blue<195)
+    const left=await frame({blinkLeft:1}),right=await frame({blinkRight:1})
+    assert.ok(Math.abs(left[0]-brown)<3&&Math.abs(left[1]-blue)>10)
+    assert.ok(Math.abs(right[1]-blue)<3&&Math.abs(right[0]-brown)>10)
+    const up=await frame({lookUp:1},-14)
+    assert.ok(up[1]<blue-7,'the raised iris must move into the shadow of the upper lid')
   } finally {
     await browser.close()
   }

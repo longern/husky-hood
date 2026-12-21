@@ -6,8 +6,10 @@
   --rule:#e6e7ed;
   --accent:#6154e8;
   --tint:#efedff;
-  --sky:radial-gradient(ellipse 77% 74% at 51% 39%,#fcfcff 0%,#f1f3fb 46%,transparent 95%),
-        linear-gradient(126deg,#d5dbed 0%,#e5e6f4 49%,#c9d0e5 100%);
+  /* White sweep, composited behind the transparent canvas. Keep the brighter
+     wall below clipping and let the light fall off gradually at floor level. */
+  --sweep:radial-gradient(ellipse 79% 65% at 44% 34%,#fafaf9 0%,#f6f6f5 43%,transparent 100%),
+          linear-gradient(180deg,#efefef 0%,#efefee 61%,#e8e8e7 88%,#eeeeed 100%);
   --midnight:radial-gradient(ellipse at 50% 36%,#48516a,#161b2a 93%);
   --key:#00ef42;
   --top:env(safe-area-inset-top,0px);
@@ -82,19 +84,18 @@ header {
 
 /* Keep the actual WebGPU surface inside the available preview area. */
 #viewport {
-  position:relative;container-type:inline-size;grid-area:viewport;background:var(--sky);isolation:isolate;
+  position:relative;container-type:inline-size;grid-area:viewport;background:var(--sweep);isolation:isolate;
   overflow:hidden;min-width:0;min-height:0;
 }
 .studio.dark #viewport {background:var(--midnight)}
 .studio.green #viewport {background:var(--key)}
 #viewport>canvas {position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 #viewport>canvas:active {cursor:grabbing}
-#viewport::before {
+.studio.dark:not(.hide) #viewport::before {
   position:absolute;content:"";inset:0;pointer-events:none;
   background:radial-gradient(circle,#7f89ac45 .8px,transparent 1px) 0 0 / 19px 19px;
   mask-image:linear-gradient(90deg,#000,transparent 35%,transparent 65%,#000)
 }
-.green #viewport::before,.hide #viewport::before {display:none}
 .studio:not([data-phase="ready"]) :is(.zoom,#zero),.studio:not([data-phase="ready"]):not([data-camera]) .feedback {display:none}
 .studio:not([data-phase="ready"]) #viewport>canvas {visibility:hidden}
 .studio:not([data-phase="ready"]) #portrait {display:none}
@@ -279,7 +280,7 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
 .swatches button {flex:1;min-width:0;flex-direction:column;padding:0;gap:8px;height:auto;font-size:13px}
 .swatches i {
   display:block;position:relative;height:55px;width:100%;
-  border-radius:10px;background:var(--sky);box-shadow:inset 0 0 0 1px #1418350c
+  border-radius:10px;background:var(--sweep);box-shadow:inset 0 0 0 1px #1418350c
 }
 .swatches [data-bg="dark"] i {background:var(--midnight)}
 .swatches [data-bg="green"] i {background:var(--key)}

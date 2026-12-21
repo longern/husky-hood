@@ -1,4 +1,4 @@
-import {solveGLR} from './glr-solve.mjs'
+import {hasIrisReference,solveGLR} from './glr-solve.mjs'
 import {createFitView} from './gnm-view.mjs'
 
 // Exactly one selected face source. The shared tracking worker supplies a
@@ -197,6 +197,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   calibrate(){
    if(!recent||Math.min(recent.l.quality,recent.r.quality)<=.4||
       Math.min(recent.l.open,recent.r.open)<.14)return null
+   if(!hasIrisReference(recent.l)&&!hasIrisReference(recent.r))return null
    if(recent.identity){
     if(recent.xr)epoch++
     worker.postMessage({calibrate:recent.identity,reference:recent.xr?.rest})
