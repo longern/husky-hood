@@ -542,9 +542,44 @@ def bake(rig, pressure):
     return updates
 
 
-def bake_axilla(path):
+def refresh_arm_contact(rig):
+    """Recompute the resting contact in its existing sparse slots.
+
+    These two keys precede the hand-fitted arm and glove data. Rebuilding
+    the whole flex block would replace that work. Refuse a wider patch
+    instead of silently dropping vertices outside the saved support.
+    """
+    from axillary import axillary_contact
+    data = bytearray(rig.body)
+    for name, delta in axillary_contact(rig).items():
+        target = rig.part['targets'][rig.mesh['extras']['targetNames'].index(name)]
+        base = rig.rest + rig.keys[name.replace('ArmContact','Axilla')]
+        dn = normals(base+delta,rig.tri)-normals(base,rig.tri)
+        for field,values in [('POSITION',delta/1000),('NORMAL',dn)]:
+            acc = rig.doc['accessors'][target[field]]
+            sp = acc['sparse']
+            if sp['indices']['componentType']!=5123 or 'bufferView' in acc:
+                raise ValueError('Expected a sparse S18 arm corrective')
+            def offset(block):
+                return rig.doc['bufferViews'][block['bufferView']]['byteOffset']+block.get('byteOffset',0)
+            ids = np.frombuffer(data,'<u2',sp['count'],offset(sp['indices']))
+            dst = np.frombuffer(data,'<f4',3*sp['count'],offset(sp['values'])).reshape(-1,3)
+            full = values[rig.back].astype('<f4')
+            dst[:] = full[ids]
+            full[ids] = 0
+            if not np.isfinite(dst).all() or np.any(full):
+                raise ValueError(f'{name} {field} requires a full contact bake')
+            if field=='POSITION':
+                acc.update(min=dst.min(0).tolist(),max=dst.max(0).tolist())
+        rig.keys[name] = (delta/1000).astype('<f4')*1000
+    rig.body = data
+
+
+def bake_axilla(path, *, refresh=False):
     from axillary import axillary_press
     rig = Rig(path)
+    if refresh:
+        refresh_arm_contact(rig)
     write_shapes(rig,axillary_press(rig),path,pressure_only=True)
 
 
@@ -552,7 +587,7 @@ if __name__=='__main__':
     import sys
     from axillary import axillary_contact
     if sys.argv[1:]==['--axilla-only']:
-        bake_axilla(AVATAR)
+        bake_axilla(AVATAR,refresh=True)
         sys.exit(0)
     # The compatibility export shares the same pivots and glove weights.
     # Avoid adding pose-driven morphs that VRM 0.x players do not drive.

@@ -343,7 +343,7 @@ test('the inner upper arm clears the ribs during forward reach and internal rota
 
 // Separate the sleeve and ribs in bind space. Their front projections
 // may overlap even though the true surfaces must remain separate.
-function axillaGap({bind,points,faces},sign,y){
+function axillaSection({bind,points,faces},sign,y){
  let flank=-Infinity,sleeve=Infinity
  for(let i=0;i<faces.length;i+=3){
   for(let k=0;k<3;k++){
@@ -356,10 +356,10 @@ function axillaGap({bind,points,faces},sign,y){
    else sleeve=Math.min(sleeve,x)
   }
  }
- return sleeve-flank
+ return {flank,gap:sleeve-flank}
 }
 
-test('the driven flank stays smooth through contact and never reopens at full adduction',()=>{
+test('the relaxed lat tapers into the ribs and the sleeve closes progressively from above',()=>{
  const rig=load('S18-Live-1.0.vrm')
  for(const [side,sign] of [['left',1],['right',-1]]){
   const at=down=>posedArm(rig,side,[down,relaxedArm.lift,.26,0,0,0],true)
@@ -372,26 +372,38 @@ test('the driven flank stays smooth through contact and never reopens at full ad
    assert.ok(p.distanceTo(past.points[i])<.7,side+' rear fold popped at '+i)
   })
   assert.ok(count>10)
-  for(const pose of [rest,past,at(1.32),at(1.34),at(1.36)]){
-   for(const h of [1250,1260,1270,1280]){
-    assert.ok(axillaGap(pose,sign,h)<.5,side+' daylight at '+h)
+  // A narrow opening below the fold is expected at rest. Requiring the
+  // projections to overlap all the way down encouraged a false lat bulge.
+  let previous
+  for(const pose of [rest,past,at(1.32),at(1.33),at(1.34),at(1.354),at(1.36)]){
+   const rows=[1220,1230,1240,1250,1260,1270,1280].map(h=>axillaSection(pose,sign,h))
+   for(let i=1;i<rows.length;i++){
+    const rise=rows[i].flank-rows[i-1].flank
+    assert.ok(rise>1 && rise<4,side+' abrupt lat edge at '+(1220+10*i))
+    assert.ok(rows[i].gap<rows[i-1].gap,side+' isolated slit at '+(1220+10*i))
+    if(previous)assert.ok(rows[i].gap<=previous[i].gap+.1,side+' sleeve peeled away')
    }
-   assert.ok(axillaGap(pose,sign,1220)>4,side+' sleeve stuck to flank')
+   const {flank,gap}=rows[3]
+   assert.ok(flank>164 && flank<168,side+' flank at 1250 mm: '+flank)
+   assert.ok(rows[0].gap>4 && rows[6].gap<.5,side+' misplaced contact')
+   if(!previous)assert.ok(gap>1 && gap<5,side+' relaxed opening: '+gap)
+   previous=rows
   }
+  assert.ok(previous[3].gap<0,side+' incomplete adduction')
  }
 })
 
-test('the sleeve meets the chest in projection, then opens gradually below the armpit',()=>{
+test('both base VRMs preserve a tapered gap below the upper fold',()=>{
  assert.equal(axillaWeight(.8,0),0)
  assert.ok(axillaWeight(relaxedArm.swing,relaxedArm.lift)>.99)
  for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const rig=load(file)
   for(const [side,sign] of [['left',1],['right',-1]]){
    const pose=skinArm(rig,side,relaxedArm.swing,relaxedArm.lift,relaxedArm.flex,0,0,0,1)
-   const gap=y=>axillaGap(pose,sign,y)
+   const gap=y=>axillaSection(pose,sign,y).gap
    const upper=gap(1278),lower=gap(1255),opening=gap(1230),mid=gap(1210)
-   assert.ok(upper>=-6 && upper<1 && lower>=-5 && lower<1,file)
-   assert.ok(opening>2 && opening<12 && mid>opening && mid<28,file)
+   assert.ok(upper>=-2 && upper<1.5 && lower>2 && lower<6,file)
+   assert.ok(opening>lower && opening<12 && mid>opening && mid<28,file)
   }
  }
 })

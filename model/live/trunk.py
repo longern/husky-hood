@@ -8,7 +8,7 @@ from fit_layer import patch, vectors
 from hm_fit import smooth, curve
 from rig_fit import suit_indices
 from posture import fit_suit
-from axillary import fold_inset
+from axillary import flank_support, fold_inset
 
 GRAIN = .046
 ROUGHNESS = .347
@@ -136,7 +136,7 @@ def contact(v):
     u=abs(x)
     flank,=curve(y,[(1175,0),(1210,2),(1235,9),(1250,13.5),(1265,12.6),(1282,7.5),(1293,6),(1307,11),(1330,1),(1360,0)])
     roll=np.exp(-((z-30)/32)**2)*smooth(u,108,162)*smooth(u,237,207)
-    d[:,0]+=np.sign(x)*roll*flank+fold_inset(v)
+    d[:,0]+=(np.sign(x)*roll*flank+fold_inset(v))*flank_support(v)
     d[:,2]+=7*roll*smooth(y,1200,1245)*smooth(y,1355,1315)
     arm,=curve(u,[(211,0),(240,4.2),(264,7.5),(286,8.5),(301,8.5),(318,4),(352,0)])
     wall=smooth(y,1414,1362)*np.exp(-((z+11)/32)**2)*smooth(y,1290,1340)

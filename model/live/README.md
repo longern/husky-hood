@@ -26,9 +26,11 @@
 
 `trunk.finish` 在 `torso.finish` 之后运行。它重塑胸腹和背部，把腋下接触形变分别写入 `Suit` 的 `leftAxilla`、`rightAxilla` 形态键。Blender 读取上臂相对于上胸的姿态，网页根据同一组下垂角和前伸角计算权重。手臂贴近时，前腋襞从上臂内侧前方掠过。抬臂后，形态键回到零。两侧可独立动作。调整形态键时一起核对 `trunk.py` 的驱动表达式与 `elbow.js` 的 `axillaWeight`。
 
-手臂贴身时，`Axilla` 和 `ArmContact` 共用 `axillaCompression` 的压缩曲线。下垂角以弧度计，包含绑定方向修正。自然站姿为 1.303，进一步内收到 1.36 时仍保留约 38% 的基础形变。`AxillaPress` 在 1.30 到 1.36 之间逐渐补入第二个受力姿势的局部修正，使大臂内侧和背阔肌侧共同变形。前伸和转臂时减弱这层修正。Blender 的控制笼在细分后贴得更紧，位移幅度单独校正。
+自然垂臂时，躯干沿背阔肌向腰侧收窄。前腋襞上方仍能与上臂重叠，下方保留渐开的间隙。`axillary.flank_support` 限定 `trunk.contact` 横向包覆的区域，`fold_inset` 控制腋褶上端，`fold_shear` 控制前伸内旋时的相对滑动。VRM 0.x 仅使用基础 `Axilla` 修正。
 
-编辑时用 `fold_inset` 调整腋褶上端，用 `fold_shear` 调整前伸内旋时褶皱两侧的相对滑动。检查正面透光、腋后表面间距和三角面相交情况。已有扭转骨和 `AxillaCompression` 驱动的 S18 工程可以单独更新深度挤压，保留手部和肩部绑定。以下命令原位更新 VRM 1.0，另存 Blender 工程。
+VRM 1.0 在两个姿势下离线求解局部四面体的准静态接触。以蒙皮后的胸壁近似深层支撑，法向约束强、切向约束弱。上臂内侧随垂臂贴近，躯干侧不预设向外的推力。网页按姿势混合结果，不逐帧求解肌肉和筋膜。`Axilla` 和 `ArmContact` 共用 `axillaCompression` 曲线。下垂角为包含绑定修正的弧度值，自然站姿为 1.303，内收到 1.36 时保留约 38% 的基础形变。`AxillaPress` 在 1.30 到 1.36 之间补入深度挤压，前伸和转臂时减弱。Blender 控制笼与 VRM 网格采样不同，接触量单独校正。
+
+从当前工程重烘焙时，以下命令更新 VRM 1.0 的 `ArmContact` 和 `AxillaPress`，再写入另存的 Blender 工程，保留基础 `Axilla`、手套和肩臂造型。修改基础腋褶时还需同步两份 VRM 和控制笼的 `Axilla`。用 `tests/live-rig.mjs` 核对正面截面与渐变间隙，用 `tests/live-contact.py`、`tests/live-arm-blender.py` 检查实际贴合与穿模。
 
 ```sh
 OPENBLAS_NUM_THREADS=1 python3 model/live/softbody.py --axilla-only

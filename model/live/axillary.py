@@ -13,8 +13,19 @@ def compression(down):
     return max(0,1-10.8*u*(down-1.30-.003*u))
 
 
+def flank_support(v):
+    """Fade the lateral wrap below the anterior axillary fold.
+
+    The unposed ribcage already includes the latissimus contour. Keep
+    the sleeve side and the top of the fold, without filling the space
+    between the lower flank and a relaxed arm.
+    """
+    x,y,_ = v.T
+    return 1-smooth(221,192,abs(x))*smooth(1310,1230,y)
+
+
 def fold_inset(v):
-    """Round the upper end of the anterior fold, leaving the lower lat full."""
+    """Round the upper end of the anterior fold, preserving the lower flank."""
     x,y,z = v.T
     band = smooth(146,176,abs(x))*smooth(222,197,abs(x))*smooth(-6,13,z)*smooth(64,35,z)
     return -6*np.sign(x)*band*smooth(1272,1311,y)*smooth(1335,1314,y)
@@ -120,36 +131,24 @@ def _solve(rig, s, skin, loaded=None):
     l0=np.linalg.norm(r[a]-r[b],axis=1)
     X,Y,Z=r.T
     ux=rx[ii]
-    mag = 3.85
-    shear = 4.2
     nu=.48
     lam=2*nu/(1-2*nu)+1
     k_suit=4.
 
     base=e.copy()
-    if loaded is not None:
-        # Relative, dimensionless stiffness. The arm is slightly firmer.
-        # Contact forces act on both patches, with no prescribed split.
-        sleeve=smooth(200,240,ux)
-        V=V*(1+.12*sleeve[t % n].mean(1))
-    else:
-        # Displacements on deep tissue taper to 0 away from the armpit.
-        w=smooth(1186,1263,Y)*smooth(54,22,abs(Z))*smooth(46,20,abs(X-171))
-        press=np.zeros_like(r)
-        press[:,0]=w*(mag*(1-2*smooth(205,231,ux)) + shear*(smooth(3,24,abs(Z))-.5))
-        press[:,1]=-1.6*w*smooth(1270,1300,Y)
-        press*=np.maximum(smooth(15,36,abs(ux-218)),smooth(23,37,abs(Z)))[:,None]
-        shift = 7.3
-        w0=w*smooth(1250,1296,Y)
-        curve=(smooth(23,40,abs(Z))-.6)*shift*w0
-        press[:,0]=press[:,0]*(1-w0*.22)+curve
-        press[:,1]*=(1-.7*w0)
-        press[bounds]=0
-        base[2*n:]+=press
-        top=(abs(ux-218)<21.3) & (abs(Z)<26)
-        free[:n][top]=False
-        base[:n][top,0]+=curve[top]
-        base[:n][top,1]-=0.5*w0[top]
+    # Use the skinned thoracic wall as a deep support. Its resting
+    # shape is never driven towards the sleeve. Anchor it more firmly
+    # across the ribs than along them to allow tangential sliding.
+    sleeve=smooth(200,240,ux)
+    V=V*(1+.12*sleeve[t % n].mean(1))
+    ribs=(1-sleeve)*smooth(1320,1285,Y)
+    if loaded is None:
+        # Let the proximal inner sleeve settle medially as the arm drops.
+        # Leave the distal gap open and solve any pressure at the fold.
+        seat=sleeve*smooth(1217,1277,Y)*smooth(1330,1302,Y)
+        seat*=smooth(54,17,abs(Z+4))*smooth(43,16,abs(X-174))
+        seat[bounds]=0
+        base[2*n:,0]-=4.85*seat
 
     # Finite attachment stiffness at deep boundary. Keep outer perimeter anchored.
     goal=base[2*n:].copy()
@@ -199,6 +198,11 @@ def _solve(rig, s, skin, loaded=None):
         weights=np.stack([1-u,u,v-1,-v],1)*orient[:,None]
         return np.vstack([idx,edges]),np.vstack([coeff,weights]),np.vstack([nn,ne])
 
+    # The local deep normal is derived from the smoothed surface.
+    # Only the normal component gets the extra support term.
+    attachment=105.-65.*ribs
+    support=190.*ribs
+
     def elastic(q):
         R=base.copy()
         R[free]+=q.reshape(-1,3)
@@ -210,9 +214,10 @@ def _solve(rig, s, skin, loaded=None):
         val=V@W
         grad=scatter((F+(lam*(J-1)-1+460*extra)[:,None,None]*co)@invM.transpose(0,2,1)*V[:,None,None])
         diff=R[2*n:]-goal
-        kp=105.
-        val+=.5*kp*(diff**2).sum()
-        grad[2*n:]+=kp*diff
+        force=attachment[:,None]*diff
+        force+=(support*np.einsum('ij,ij->i',diff,nd))[:,None]*nd
+        val+=.5*np.sum(force*diff)
+        grad[2*n:]+=force
         # shell tension/compression
         d=R[a]-R[b]
         l=np.linalg.norm(d,axis=1)

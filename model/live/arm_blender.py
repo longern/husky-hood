@@ -467,6 +467,7 @@ def apply(path, hands_only=False, axilla_only=False):
         return key
     if axilla_only:
         for side,_ in SIDES:
+            transfer(side+'ArmContact')
             transfer(side+'AxillaPress')
             pressure_driver(keys,side)
         suit.data.update()

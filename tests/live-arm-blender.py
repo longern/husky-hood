@@ -100,6 +100,15 @@ for down,reach,turn in [(d,-.093,0) for d in (1.24,1.30,1.303,1.307,1.32,1.34,1.
         for name,rot in arm_pose(s,down,reach,1.12,rest=0,turn_offset=turn).items():
             rotate(name,rot)
     clearance(('axilla',down,reach,turn),patch)
+    # A valid driver alone cannot catch stale control-cage shapes. Check
+    # the subdivided flank below the fold on both sides in Blender axes.
+    if reach==-.093 and down>=1.30:
+        _,points = evaluated()
+        for sign in (1,-1):
+            flank = (sign*rest_xyz[:,0]>100)&(sign*rest_xyz[:,0]<208)
+            band = flank & (abs(points[:,2]-1250)<6)
+            width = (sign*points[band,0]).max()
+            assert 164<width<169, (sign,down,'lower flank width',width)
     press = compression(down)
     expected = {
         'Axilla':press*smooth(1.04,1.295,down)*(1-.76*smooth(-.093,.115,reach))*(1-smooth(.28,.7,reach)),
