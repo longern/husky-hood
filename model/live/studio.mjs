@@ -147,7 +147,11 @@ function latex(base, frontSign, portable, surface, contact) {
     .add(fine.r.mul(.045)).add(fine.g.mul(.094))
     .add(medium.r.mul(.062)).add(medium.g.mul(.034)).sub(head ? .022 : .008)
     .add(broad.mul(.041)).add(matte).clamp(.185,.62)
-  mat.colorNode = sprayEdge(materialColor.rgb,surface,head,p)
+  // Balance the warm whites in linear space before lighting. The suit
+  // pigment is warmer than the hood, so it needs a slightly larger lift.
+  const pale = smoothstep(.075,.53,materialColor.g)
+  const lift = head ? vec3(.065,.107,.146) : vec3(.092,.139,.185)
+  mat.colorNode = sprayEdge(materialColor.rgb,surface,head,p).mul(lift.mul(pale).add(1))
   if (base.normalMap) {
     const scale = nose.mul(1.1).add(head ? .88 : 1.28).mul(1.24*.91)
     const grain = grainNormal(base.normalMap,base.normalScale)
