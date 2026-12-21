@@ -10,7 +10,8 @@ from scipy.spatial.transform import Rotation
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'model/live'))
 from arm_psd import POSES, TWIST, blend, roll_rotation
-from softbody import arm_pose
+from softbody import arm_pose, smooth
+from axillary import compression
 import elbow_psd
 
 suit = bpy.data.objects['Suit']
@@ -90,6 +91,29 @@ def clearance(label, mask):
     for i,j in tree.overlap(tree):
         assert not (i<j and set(tri[i]).isdisjoint(tri[j])), (label,i,j)
 
+
+# Include over-travel after contact as well as the forward, rolled fold.
+patch = (abs(rest_xyz[:,0])>95)&(abs(rest_xyz[:,0])<365)&(rest_xyz[:,2]>1150)
+for down,reach,turn in [(d,-.093,0) for d in (1.24,1.30,1.303,1.307,1.32,1.34,1.36)]+[
+        (1.36,-.08,-.04),(1.31,.81,.71),(1.22,.99,.88),(1.02,1.13,1.18)]:
+    for side,s in [('left',1),('right',-1)]:
+        for name,rot in arm_pose(s,down,reach,1.12,rest=0,turn_offset=turn).items():
+            rotate(name,rot)
+    clearance(('axilla',down,reach,turn),patch)
+    press = compression(down)
+    expected = {
+        'Axilla':press*smooth(1.04,1.295,down)*(1-.76*smooth(-.093,.115,reach))*(1-smooth(.28,.7,reach)),
+        'ArmContact':press*smooth(1.20,1.30,down)*(1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,abs(turn))),
+        'AxillaPress':min(1,(1-press)/(1-compression(1.36)))*(1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,abs(turn))),
+        'AxillaFold':smooth(.70,1.19,turn+.30*smooth(.50,.90,reach))*smooth(.50,.95,down)*smooth(.06,.44,reach)
+    }
+    for side in ('left','right'):
+        for name,weight in expected.items():
+            assert abs(keys.key_blocks[side+name].value-weight)<.0002,(side,name,weight)
+for s in (1,-1):
+    for name in arm_pose(s):
+        rig.pose.bones[name].matrix_basis = Matrix.Identity(4)
+bpy.context.view_layer.update()
 
 for angle in np.linspace(0,.07,10):
     for side,s in [('left',1),('right',-1)]:

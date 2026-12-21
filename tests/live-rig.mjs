@@ -341,30 +341,54 @@ test('the inner upper arm clears the ribs during forward reach and internal rota
  }
 })
 
+// Separate the sleeve and ribs in bind space. Their front projections
+// may overlap even though the true surfaces must remain separate.
+function axillaGap({bind,points,faces},sign,y){
+ let flank=-Infinity,sleeve=Infinity
+ for(let i=0;i<faces.length;i+=3){
+  for(let k=0;k<3;k++){
+   const j=faces[i+k],l=faces[i+(k+1)%3]
+   const a=points[j],b=points[l]
+   if(!a || !b || a.y>y || b.y<=y)continue
+   const t=(y-a.y)/(b.y-a.y)
+   const x=sign*T.MathUtils.lerp(a.x,b.x,t)
+   if(sign*T.MathUtils.lerp(bind[j].x,bind[l].x,t)<.22)flank=Math.max(flank,x)
+   else sleeve=Math.min(sleeve,x)
+  }
+ }
+ return sleeve-flank
+}
+
+test('the driven flank stays smooth through contact and never reopens at full adduction',()=>{
+ const rig=load('S18-Live-1.0.vrm')
+ for(const [side,sign] of [['left',1],['right',-1]]){
+  const at=down=>posedArm(rig,side,[down,relaxedArm.lift,.26,0,0,0],true)
+  const rest=at(relaxedArm.swing),past=at(relaxedArm.swing+.007)
+  let count=0
+  rest.points.forEach((p,i)=>{
+   const b=rest.bind[i]
+   if(sign*b.x>.208 || b.z>-.015 || b.z<-.044 || p.y<1210 || p.y>1305 || sign*p.x<130)return
+   count++
+   assert.ok(p.distanceTo(past.points[i])<.7,side+' rear fold popped at '+i)
+  })
+  assert.ok(count>10)
+  for(const pose of [rest,past,at(1.32),at(1.34),at(1.36)]){
+   for(const h of [1250,1260,1270,1280]){
+    assert.ok(axillaGap(pose,sign,h)<.5,side+' daylight at '+h)
+   }
+   assert.ok(axillaGap(pose,sign,1220)>4,side+' sleeve stuck to flank')
+  }
+ }
+})
+
 test('the sleeve meets the chest in projection, then opens gradually below the armpit',()=>{
  assert.equal(axillaWeight(.8,0),0)
  assert.ok(axillaWeight(relaxedArm.swing,relaxedArm.lift)>.99)
  for(const file of ['S18-Live-1.0.vrm','S18-Live.vrm']){
   const rig=load(file)
   for(const [side,sign] of [['left',1],['right',-1]]){
-   const {bind,points,faces}=skinArm(rig,side,relaxedArm.swing,relaxedArm.lift,relaxedArm.flex,0,0,0,1)
-   // Separate the sleeve and ribs in bind space. Their front projections
-   // may overlap even though the true surfaces must remain separate.
-   function gap(y){
-    let flank=-Infinity,sleeve=Infinity
-    for(let i=0;i<faces.length;i+=3){
-     for(let k=0;k<3;k++){
-      const j=faces[i+k],l=faces[i+(k+1)%3]
-      const a=points[j],b=points[l]
-      if(!a || !b || a.y>y || b.y<=y)continue
-      const t=(y-a.y)/(b.y-a.y)
-      const x=sign*T.MathUtils.lerp(a.x,b.x,t)
-      if(sign*T.MathUtils.lerp(bind[j].x,bind[l].x,t)<.22)flank=Math.max(flank,x)
-      else sleeve=Math.min(sleeve,x)
-     }
-    }
-    return sleeve-flank
-   }
+   const pose=skinArm(rig,side,relaxedArm.swing,relaxedArm.lift,relaxedArm.flex,0,0,0,1)
+   const gap=y=>axillaGap(pose,sign,y)
    const upper=gap(1278),lower=gap(1255),opening=gap(1230),mid=gap(1210)
    assert.ok(upper>=-6 && upper<1 && lower>=-5 && lower<1,file)
    assert.ok(opening>2 && opening<12 && mid>opening && mid<28,file)

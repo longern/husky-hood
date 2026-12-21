@@ -9,7 +9,7 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arm_psd import POSES, RADIUS, TWIST, twist_share
-from softbody import Rig
+from softbody import Rig, fold_shear
 import glove
 from elbow_psd import OFFSET, PROFILES, PRESS
 
@@ -301,8 +301,9 @@ def garment_drivers(keys, rig):
     for side,s in SIDES:
         def key(k): return side+k
         params = dict(d=key('Down'),r=key('Reach'),t=key('Turn'))
-        expr(key('ArmContact'),'smoothstep(1.24,1.303,d)*(1-smoothstep(1.303,1.31,d))*(1-smoothstep(0,.055,abs(r+.093)))*(1-smoothstep(0,.14,abs(t)))',**params)
-        expr(key('AxillaFold'),'smoothstep(.7,1.19,t)*smoothstep(.50,.95,d)*smoothstep(.06,.44,r)',**params)
+        expr(key('ArmContact'),'smoothstep(1.20,1.30,d)*p*(1-smoothstep(0,.055,abs(r+.093)))*(1-smoothstep(0,.14,abs(t)))',
+             p=key('AxillaCompression'),**params)
+        expr(key('AxillaFold'),'smoothstep(.7,1.19,t+.30*smoothstep(.50,.90,r))*smoothstep(.50,.95,d)*smoothstep(.06,.44,r)',**params)
         angle(key('Hand'),key('Wrist'),f'{-s}*atan2(2*(w*z+x*y),1-2*(y*y+z*z))')
         pair(key('Wrist'),key('WristFlex'),key('WristExtend'),.628,.628)
         for digit in ('Index','Middle','Ring','Little'):
@@ -404,20 +405,37 @@ def sculpt_gloves(suit):
     suit['handSculpt'] = 1
 
 
-def apply(path, hands_only=False):
+def pressure_driver(keys,side):
+    from axillary import compression
+    key = keys.key_blocks[side+'AxillaPress']
+    key.driver_remove('value')
+    driver = key.driver_add('value').driver
+    for symbol,suffix in [('p','AxillaCompression'),('r','Reach'),('t','Turn')]:
+        variable(driver,symbol,keys,side+suffix)
+    driver.expression = (f'min(1,(1-p)/{1-compression(1.36):.6f})'
+                         '*(1-smoothstep(0,.055,abs(r+.093)))*(1-smoothstep(0,.14,abs(t)))')
+
+
+def apply(path, hands_only=False, axilla_only=False):
     avatar = Rig(path)
     suit = bpy.data.objects['Suit']
     rig = suit.parent
     keys = suit.data.shape_keys
-    if ('leftUpperArmTwist' in rig.data.bones) != hands_only:
-        raise ValueError('Use --hands-only on a fitted cage and omit it on a fresh export.')
+    fitted = hands_only or axilla_only
+    if hands_only and axilla_only:
+        raise ValueError('Choose one region to update.')
+    if ('leftUpperArmTwist' in rig.data.bones) != fitted:
+        raise ValueError('Use --hands-only or --axilla-only on a fitted cage, neither on a fresh export.')
+    if axilla_only and 'leftAxillaCompression' not in keys:
+        raise ValueError('The pressure field requires the paired axillary drivers.')
     if not avatar.mesh['extras'].get('handSculpt'):
         raise ValueError('Bake the VRM glove first with softbody.py.')
-    sculpt_gloves(suit)
+    if not axilla_only:
+        sculpt_gloves(suit)
     xyz = np.empty((len(suit.data.vertices),3),dtype='f')
     keys.reference_key.data.foreach_get('co',xyz.ravel())
     local_mm = xyz[:,[0,2,1]]*[1000,1000,-1000]
-    if not hands_only:
+    if not fitted:
         install_twists(suit,rig,local_mm)
     # Resample only the local offsets. Leave the cage, seams, UVs and
     # Catmull-Clark modifier intact for subsequent sculpting.
@@ -431,16 +449,29 @@ def apply(path, hands_only=False):
     w = 1/np.maximum(.4,distance)**2
     w /= w.sum(1,keepdims=True)
     def transfer(name):
-        key = keys.key_blocks[name] if hands_only else suit.shape_key_add(name=name,from_mix=False)
+        key = keys.key_blocks.get(name) or suit.shape_key_add(name=name,from_mix=False)
         delta = np.einsum('ij,ijk->ik',w,avatar.keys[name][indices])
         # The cage already has a tighter resting axilla than the export.
         if name.endswith('ArmContact'):
             delta *= .46
+        # Subdivision brings the inner sleeve closer under compression.
+        if name.endswith('AxillaPress'):
+            delta *= .36
+        # Subdivision attenuates the short shear across the upper fold.
+        if name.endswith('AxillaFold'):
+            delta[:,0] += 2.5*fold_shear(local_mm,1 if name.startswith('left') else -1)
         if name == 'ThighContact':
             delta[:,0] *= 1.10
         result = xyz+delta[:,[0,2,1]]*[.001,-.001,.001]
         key.data.foreach_set('co',result.astype('f').ravel())
         return key
+    if axilla_only:
+        for side,_ in SIDES:
+            transfer(side+'AxillaPress')
+            pressure_driver(keys,side)
+        suit.data.update()
+        bpy.context.view_layer.update()
+        return
     if hands_only:
         for side,sign in SIDES:
             for digit in ('Index','Middle','Ring','Little','Thumb'):
@@ -461,6 +492,8 @@ def apply(path, hands_only=False):
             transfer(name)
     sync_skin(avatar,suit,local_mm,indices,w)
     garment_drivers(keys,rig)
+    for side,_ in SIDES:
+        pressure_driver(keys,side)
     fit_contact(suit,local_mm)
     fit_thigh_contact(suit,local_mm)
     suit.active_shape_key_index=0
@@ -470,6 +503,6 @@ def apply(path, hands_only=False):
 
 if __name__=='__main__':
     vrm,output,*options = sys.argv[sys.argv.index('--')+1:]
-    apply(Path(vrm),'--hands-only' in options)
+    apply(Path(vrm),'--hands-only' in options,'--axilla-only' in options)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(output).resolve()),compress=False)

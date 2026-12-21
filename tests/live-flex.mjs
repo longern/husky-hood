@@ -79,6 +79,29 @@ test('curling one arm preserves contact at rest, then releases it on raise',()=>
  assert.ok(!Object.hasOwn(values,'undefined'))
 })
 
+test('the pressure correction loads continuously on one side and clears on reach',()=>{
+ const {bone,flex,weight}=fixture()
+ for(const [side,s] of [['left',1],['right',-1]]){
+  const press=(down,reach=-.093,turn=0)=>{
+   poseArm(bone,side,s,down,reach,.245,0,0,0,1,turn)
+   flex()
+   assert.equal(weight((s===1?'right':'left')+'AxillaPress'),0)
+   return weight(side+'AxillaPress')
+  }
+  let previous=press(1.29)
+  assert.equal(previous,0)
+  for(let i=1;i<=60;i++){
+   const value=press(1.30+i/1000)
+   assert.ok(value>previous && value-previous<.02)
+   previous=value
+  }
+  assert.ok(previous>.999)
+  assert.equal(press(1.36,.08),0)
+  assert.equal(press(1.36,-.093,.20),0)
+  assert.equal(press(1.25),0)
+ }
+})
+
 test('legs ground, separate on a high step, and return without drift',()=>{
  const {bone,legs,flex,weight}=fixture()
  const neutral={hip:0,knee:0,open:0,ankle:0}

@@ -1,4 +1,4 @@
-"""Quasi-static axillary compression for the relaxed S18 pose."""
+"""Quasi-static axillary compression for the relaxed and fully adducted S18 poses."""
 import numpy as np
 from scipy.optimize import minimize
 from scipy.sparse import csr_matrix, diags
@@ -7,17 +7,50 @@ from scipy.spatial import cKDTree
 from softbody import arm_pose, smooth, unit as units
 
 
+def compression(down):
+    """Fraction of the two contact shapes retained under pressure (elbow.js)."""
+    u = np.clip((down-1.30)/.006,0,1)
+    return max(0,1-10.8*u*(down-1.30-.003*u))
+
+
+def fold_inset(v):
+    """Round the upper end of the anterior fold, leaving the lower lat full."""
+    x,y,z = v.T
+    band = smooth(146,176,abs(x))*smooth(222,197,abs(x))*smooth(-6,13,z)*smooth(64,35,z)
+    return -6*np.sign(x)*band*smooth(1272,1311,y)*smooth(1335,1314,y)
+
+
 def axillary_contact(rig):
-    weight = 1-.94*smooth(1.30,1.36,1.303)
+    weight = compression(1.303)
     s, skin = rig.pose(arm_pose(1), {'leftAxilla':weight})
+    return _solve(rig,s,skin)
+
+
+def axillary_press(rig):
+    """Solve the second load case on the actual fitted, skinned surface.
+
+    At first contact the broad fold and the local patch are both fully
+    developed. Carry this shape into the deeper pose without releasing it.
+    The unconstrained sleeve now intersects the flank. Its two tissue layers
+    share a frictionless contact solve with independent deep attachments.
+    """
+    full = {'leftAxilla':1., 'leftArmContact':1., 'ArmContours':1.}
+    onset,_ = rig.pose(arm_pose(1,1.30),full)
+    loaded,skin = rig.pose(arm_pose(1,1.36),full)
+    return _solve(rig,onset,skin,loaded)
+
+
+def _solve(rig, s, skin, loaded=None):
     x,y,z = s.T
     rx = rig.rest[:,0]
     h = rig.tri
     mask=(abs(x-174)<48)&(abs(y-1251)<78)&(abs(z)<55)
+    if loaded is not None:
+        mask=(abs(x-174)<55)&(abs(y-1251)<85)&(abs(z)<64)
     faces=h[mask[h].all(1)]
     ii,f=np.unique(faces,return_inverse=True)
     f=f.reshape(faces.shape)
-    r=s[ii]
+    r=(s if loaded is None else loaded)[ii]
     n=len(ii)
     a,b,c=r[f].transpose(1,0,2)
     norm=np.cross(b-a,c-a)
@@ -29,7 +62,6 @@ def axillary_contact(rig):
     normal=units(normal)
 
     # Extrude in a fan in the xy plane. Interpolate inward directions
-
     # using edge lengths as softer constraints near the axillary fold.
     i,j=np.vstack([ed,ed[:,::-1]]).T
     G=csr_matrix((1/np.linalg.norm(r[i]-r[j],axis=1),(i,j)),shape=(n,n))
@@ -77,7 +109,7 @@ def axillary_contact(rig):
     assert V.min()>0
     invM=np.linalg.inv(M)
 
-    # Constitutive law: stable Neo-Hookean, energy per rest volume, mu=1.
+    # Stable Neo-Hookean energy per unit rest volume.
 
     # Surface membrane stiffness on the original triangular suit.
     free=np.ones(len(e),bool)
@@ -94,24 +126,30 @@ def axillary_contact(rig):
     lam=2*nu/(1-2*nu)+1
     k_suit=4.
 
-    # Displacements on deep tissue taper to 0 away from the armpit.
-    w=smooth(1186,1263,Y)*smooth(54,22,abs(Z))*smooth(46,20,abs(X-171))
-    press=np.zeros_like(r)
-    press[:,0]=w*(mag*(1-2*smooth(205,231,ux)) + shear*(smooth(3,24,abs(Z))-.5))
-    press[:,1]=-1.6*w*smooth(1270,1300,Y)
-    press*=np.maximum(smooth(15,36,abs(ux-218)),smooth(23,37,abs(Z)))[:,None]
-    shift = 7.3
-    w0=w*smooth(1250,1296,Y)
-    curve=(smooth(23,40,abs(Z))-.6)*shift*w0
-    press[:,0]=press[:,0]*(1-w0*.22)+curve
-    press[:,1]*=(1-.7*w0)
-    press[bounds]=0
     base=e.copy()
-    base[2*n:]+=press
-    top=(abs(ux-218)<21.3) & (abs(Z)<26)
-    free[:n][top]=False
-    base[:n][top,0]+=curve[top]
-    base[:n][top,1]-=0.5*w0[top]
+    if loaded is not None:
+        # Relative, dimensionless stiffness. The arm is slightly firmer.
+        # Contact forces act on both patches, with no prescribed split.
+        sleeve=smooth(200,240,ux)
+        V=V*(1+.12*sleeve[t % n].mean(1))
+    else:
+        # Displacements on deep tissue taper to 0 away from the armpit.
+        w=smooth(1186,1263,Y)*smooth(54,22,abs(Z))*smooth(46,20,abs(X-171))
+        press=np.zeros_like(r)
+        press[:,0]=w*(mag*(1-2*smooth(205,231,ux)) + shear*(smooth(3,24,abs(Z))-.5))
+        press[:,1]=-1.6*w*smooth(1270,1300,Y)
+        press*=np.maximum(smooth(15,36,abs(ux-218)),smooth(23,37,abs(Z)))[:,None]
+        shift = 7.3
+        w0=w*smooth(1250,1296,Y)
+        curve=(smooth(23,40,abs(Z))-.6)*shift*w0
+        press[:,0]=press[:,0]*(1-w0*.22)+curve
+        press[:,1]*=(1-.7*w0)
+        press[bounds]=0
+        base[2*n:]+=press
+        top=(abs(ux-218)<21.3) & (abs(Z)<26)
+        free[:n][top]=False
+        base[:n][top,0]+=curve[top]
+        base[:n][top,1]-=0.5*w0[top]
 
     # Finite attachment stiffness at deep boundary. Keep outer perimeter anchored.
     goal=base[2*n:].copy()
@@ -185,7 +223,7 @@ def axillary_contact(rig):
         # frictionless compression only, penalize insufficient clearance
         d=R[ci]
         gap=np.einsum('ijk,ijk->i',cn,d)
-        c=np.minimum(gap-.28,0)
+        c=np.minimum(gap-margin,0)
         val+=.5*k*(c@c)
         np.add.at(grad,ci,k*c[:,None,None]*cn)
         return val,grad[free].ravel()
@@ -195,16 +233,38 @@ def axillary_contact(rig):
     for k in [60,120,260,520,1000,1800,3400,4800]:
         ci,coeff,nn=constraints(U[:n])
         cn=coeff[:,:,None]*nn[:,None,:]
-        valid=(np.einsum('ijk,ijk->i',cn,r[ci])>.08)&(np.einsum('ijk,ijk->i',cn,r[ci])<11)
+        # Determine which side belongs to the arm before overlap, even
+        # when the loaded mesh has already passed through the flank.
+        refgap=np.einsum('ijk,ijk->i',cn,s[ii][ci])
+        if loaded is None:
+            valid=(refgap>.08)&(refgap<11)
+        else:
+            valid=(refgap>.06)&(refgap<13)&(ux[ci].min(1)<209)&(ux[ci].max(1)>228)
         cn,ci=cn[valid],ci[valid]
+        margin=.28
+        if loaded is not None:
+            # Leave travel for tangential sliding at the anterior edge
+            # when interpolating between the centred and rolled sleeve.
+            pos=U[ci].mean(1)
+            margin=.36+.58*smooth(-7.,4.,pos[:,2])*smooth(38.,16.,abs(pos[:,1]-1256))
         sol=minimize(elastic,(U-base)[free].ravel(),jac=True,method='L-BFGS-B',options={'maxiter':105,'ftol':1e-8,'maxcor':8})
         U[free]=base[free]+sol.x.reshape(-1,3)
         J=np.linalg.det(mat(U)@invM)
 
-    if J.min() <= 0:
+    if not np.isfinite(J).all() or J.min() <= 0:
         raise ValueError('Inverted tetrahedron in armpit')
     local = np.zeros_like(s)
     local[ii] = np.linalg.solve(skin[ii],(U[:n]-r)[:,:,None])[:,:,0]
+    name='ArmContact'
+    if loaded is not None:
+        # Store the residual relative to the existing two driven fields.
+        # Taper the restoration outside the solved contact zone.
+        name='AxillaPress'
+        window=smooth(54,16,abs(x-170))*smooth(58,22,abs(z))*smooth(1195,1238,y)*smooth(1320,1282,y)
+        # Release the back of the sleeve below the fold. Restoring the
+        # entire unloaded contour there forms a ridge on the free surface.
+        window *= 1-smooth(240,270,rx)*smooth(1290,1240,y)*smooth(16,42,-z)
+        local += (1-compression(1.36))*(rig.keys['leftAxilla']+rig.keys['leftArmContact'])*window[:,None]
     # Mirror the solved contact, joining all UV splits in rest space.
     ids = np.flatnonzero(np.any(local,axis=1))
     distance, mirrored = cKDTree(rig.rest).query(rig.rest[ids]*[-1,1,1])
@@ -212,4 +272,4 @@ def axillary_contact(rig):
         raise ValueError('Asymmetric sleeve, solve each side independently')
     right = np.zeros_like(local)
     right[mirrored] = local[ids]*[-1,1,1]
-    return {'leftArmContact':local,'rightArmContact':right}
+    return {'left'+name:local,'right'+name:right}

@@ -8,6 +8,7 @@ from fit_layer import patch, vectors
 from hm_fit import smooth, curve
 from rig_fit import suit_indices
 from posture import fit_suit
+from axillary import fold_inset
 
 GRAIN = .046
 ROUGHNESS = .347
@@ -135,7 +136,7 @@ def contact(v):
     u=abs(x)
     flank,=curve(y,[(1175,0),(1210,2),(1235,9),(1250,13.5),(1265,12.6),(1282,7.5),(1293,6),(1307,11),(1330,1),(1360,0)])
     roll=np.exp(-((z-30)/32)**2)*smooth(u,108,162)*smooth(u,237,207)
-    d[:,0]+=np.sign(x)*roll*flank
+    d[:,0]+=np.sign(x)*roll*flank+fold_inset(v)
     d[:,2]+=7*roll*smooth(y,1200,1245)*smooth(y,1355,1315)
     arm,=curve(u,[(211,0),(240,4.2),(264,7.5),(286,8.5),(301,8.5),(318,4),(352,0)])
     wall=smooth(y,1414,1362)*np.exp(-((z+11)/32)**2)*smooth(y,1290,1340)
@@ -240,7 +241,16 @@ def drive_contact(key, rig, side, sign):
     # Blender chest Y points up, chest Z points forward. Match elbow.js.
     down = f'(atan2({-sign}*y,x)-.075)'
     fwd = f'asin(max(-1,min(1,{sign}*z)))'
-    driver.expression = (f'smoothstep(1.04,1.295,{down})*(1-.94*smoothstep(1.3,1.36,{down}))'
+    # Integrated slope ramp from elbow.js, also used by ArmContact. Keep
+    # Blender's drivers native so the file works without Python on load.
+    path = '["'+side+'AxillaCompression"]'
+    keys[side+'AxillaCompression'] = 1.
+    pressure = keys.driver_add(path).driver
+    for axis in 'xy':
+        read(pressure, axis, keys, '["'+side+'Axis'+axis.upper()+'"]')
+    pressure.expression = f'max(0,1-900*(max(0,{down}-1.30)**2-max(0,{down}-1.306)**2))'
+    read(driver, 'p', keys, path)
+    driver.expression = (f'smoothstep(1.04,1.295,{down})*p'
                          f'*(1-.76*smoothstep(-.093,.115,{fwd}))*(1-smoothstep(.28,.7,{fwd}))')
 
 

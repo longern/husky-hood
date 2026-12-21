@@ -8,11 +8,19 @@ const roll=new T.Quaternion(),axis=new T.Vector3(1,0,0)
 // Shared by the gallery, idle motion and the pose regression test.
 export const relaxedArm={swing:1.303,lift:-.093,flex:.245}
 
-// The two local garment shapes are driven before skinning. As the
-// sleeve presses closer than the resting pose, flatten the fold again.
-// Keep the ramps in sync with the Blender drivers in trunk.py.
+// The broad axillary fold and the local contact patch compress together
+// as the sleeve presses past rest. Ease into a linear response centred
+// on the relaxed pose, calibrated on the posed S18 triangle surfaces.
+export function axillaCompression(down){
+ // Integrate a slope ramp over the first .006 rad. Both patches still
+ // carry 38% of their displacement at the 1.36 rad adduction limit.
+ const travel=down-relaxedArm.swing
+ const u=clamp((travel+.003)/.006,0,1)
+ return Math.max(0,1-10.8*u*(travel+.003*(1-u)))
+}
+
 export function axillaWeight(down,forward){
- return smoothstep(down,1.04,1.295)*(1-.94*smoothstep(down,1.30,1.36))
+ return smoothstep(down,1.04,1.295)*axillaCompression(down)
         *(1-.76*smoothstep(forward,-.093,.115))*(1-smoothstep(forward,.28,.7))
 }
 

@@ -23,7 +23,8 @@ test('standalone VRM carries individual standard expression bindings for every d
  const overlay=doc.accessors[mesh.primitives[0].attributes.WEIGHTS_0]
  assert.ok(overlay.bufferView!==undefined && overlay.sparse.count>0)
  assert.equal(overlay.type,'VEC4')
- assert.equal(targets.length,80)
+ assert.equal(targets.length,82)
+ for(const side of ['left','right'])assert.ok(targets.includes(side+'AxillaPress'))
  for(const [i,name] of targets.entries()){
   const binding=custom['s18_'+name]
   if(name==='ArmContours'){

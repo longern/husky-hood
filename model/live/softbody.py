@@ -375,6 +375,14 @@ def arm_relief(rig, sign):
     return sleeve[:,None]*np.column_stack([np.zeros_like(u),lat*bulge,front*bulge])
 
 
+def fold_shear(coords, sign):
+    """Let the two sides slide past each other during a tucked forward curl."""
+    x,y,z = coords.T
+    u,h,d = sign*x-216,y-1332,z+22
+    window = smooth(54,24,abs(u))*smooth(58,28,abs(h))*smooth(60,30,abs(d))
+    return sign*window*np.exp(-(u/25)**2-(h/24)**2-(d/34)**2)*np.tanh(h/10)
+
+
 def refine_folds(rig, updates):
     """Relax crowded edge loops in the loaded pose, then undo the skin transform."""
     graph = hand_graph(rig)
@@ -416,14 +424,22 @@ def refine_folds(rig, updates):
         weights = {side+'Sleeve'+k:v for k,v in arm_psd.blend([1.02,.52,1.23,1.75]).items()}
         weights['ArmContours'] = 1.
         band = smooth(55,17,abs(u-212))*smooth(70,23,abs(y-1335))*smooth(60,23,abs(z+38))
-        updates[side+'AxillaFold'] = relax(pose,weights,band,10)
+        # Leave clearance under full forward reach with internal roll.
+        fold = 1.18*relax(pose,weights,band,10)
+        fold[:,0] += 3.5*fold_shear(rig.rest,sign)
+        updates[side+'AxillaFold'] = fold
 
 
-def write_shapes(rig, updates, path):
+def write_shapes(rig, updates, path, *, pressure_only=False):
     """Replace our own trailing block only. Keep all existing skin and face data."""
     doc,mesh,part = rig.doc,rig.mesh,rig.part
     extra = mesh['extras']
-    old = extra.pop('flexBake', None)
+    # Keep hand-fitted shoulders and glove weights when rebaking only
+    # the pressure field. It is always the last part of the flex block.
+    layer = 'axillaBake' if pressure_only else 'flexBake'
+    if not pressure_only:
+        extra.pop('axillaBake',None)
+    old = extra.pop(layer, None)
     if old:
         assert len(part['targets'])==old['end'] and len(doc['accessors'])==old['endAccessor']
         del part['targets'][old['start']:]
@@ -456,11 +472,16 @@ def write_shapes(rig, updates, path):
     for name,change in updates.items():
         # Preserve micron-scale displacements at contact. Restrict the other
         # deltas and normals to moving islands, including a one-ring halo.
-        if 'Contact' not in name and 'ElbowPress' not in name:
+        if 'Contact' not in name and 'Press' not in name:
             change[np.linalg.norm(change,axis=1)<.035] = 0
         reference = rig.rest
         if name.endswith('ArmContact'):
             reference = reference + rig.keys[name.replace('ArmContact','Axilla')]
+        if name.endswith('AxillaPress'):
+            from axillary import compression
+            side = name.removesuffix('AxillaPress')
+            reference = reference + rig.keys['ArmContours'] + compression(1.36)*(
+                rig.keys[side+'Axilla']+rig.keys[side+'ArmContact'])
         base = rest_normals if reference is rig.rest else normals(reference,rig.tri)
         normal_fields[name] = normals(reference+change,rig.tri)-base
     if 'leftSleeveLift' in updates:
@@ -481,7 +502,9 @@ def write_shapes(rig, updates, path):
         mesh['weights'].append(float(name=='ArmContours'))
         extra['targetNames'].append(name)
     block.update(end=len(part['targets']),endAccessor=len(doc['accessors']))
-    extra['flexBake'] = block
+    extra[layer] = block
+    if pressure_only:
+        extra['flexBake'].update(end=block['end'],endAccessor=block['endAccessor'])
     write_vrm(doc,prepare_vrm(doc,data),path)
 
 
@@ -519,8 +542,18 @@ def bake(rig, pressure):
     return updates
 
 
+def bake_axilla(path):
+    from axillary import axillary_press
+    rig = Rig(path)
+    write_shapes(rig,axillary_press(rig),path,pressure_only=True)
+
+
 if __name__=='__main__':
+    import sys
     from axillary import axillary_contact
+    if sys.argv[1:]==['--axilla-only']:
+        bake_axilla(AVATAR)
+        sys.exit(0)
     # The compatibility export shares the same pivots and glove weights.
     # Avoid adding pose-driven morphs that VRM 0.x players do not drive.
     path = AVATAR.with_name('S18-Live.vrm')
@@ -532,3 +565,4 @@ if __name__=='__main__':
     model = Rig(rebake=True)
     arm_psd.add_twists(model)
     write_shapes(model,bake(model,axillary_contact(model)),AVATAR)
+    bake_axilla(AVATAR)

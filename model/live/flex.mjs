@@ -1,12 +1,14 @@
 // Radians in normalized humanoid space. Only the S18 1.0 garment has
 // these baked fields. All pose weights are recomputed, even on a reset.
 import { Euler, Quaternion, Vector3, MathUtils } from 'three'
+import { axillaCompression } from './elbow.js'
 import sole from './sole.json' with {type:'json'}
 import sleeve from './arm-poses.json' with {type:'json'}
 import elbow from './elbow-poses.json' with {type:'json'}
 const elbowSteps=Object.entries(elbow.profiles)
 const pressStep=elbow.contact[1]-elbow.contact[0]
 const {clamp,smoothstep}=MathUtils
+const fullPress=1-axillaCompression(1.36)
 const sides=[['left',1],['right',-1]]
 const xAxis=new Vector3(1,0,0)
 
@@ -52,12 +54,17 @@ export function flexDriver(suit,bone){
    const down=Math.atan2(-s*axis.y,axis.x)-.075
    const reach=Math.asin(clamp(s*axis.z,-1,1))
    const turn=-e.setFromQuaternion(rot,'ZYX').x
-   // At the relaxed pose the two surfaces are almost tangent. Release
-   // the fine correction before larger adduction, reach or internal roll.
-   const contact=smoothstep(down,1.24,1.303)*(1-smoothstep(down,1.303,1.310))
-   put(side+'ArmContact',contact*(1-smoothstep(Math.abs(reach+.093),0,.055))*(1-smoothstep(Math.abs(turn),0,.14)))
-   if(index[side+'AxillaFold']!==undefined)
-    put(side+'AxillaFold',smoothstep(turn,.70,1.19)*smoothstep(down,.50,.95)*smoothstep(reach,.06,.44))
+   const retained=axillaCompression(down)
+   const alignment=(1-smoothstep(Math.abs(reach+.093),0,.055))*(1-smoothstep(Math.abs(turn),0,.14))
+   put(side+'ArmContact',smoothstep(down,1.20,1.30)*retained*alignment)
+   // Blend in the two-sided pressure solve only past first contact.
+   if(index[side+'AxillaPress']!==undefined)
+    put(side+'AxillaPress',Math.min(1,(1-retained)/fullPress)*alignment)
+   if(index[side+'AxillaFold']!==undefined){
+    // A sleeve reaching across the chest starts to crease at less roll.
+    const fold=smoothstep(turn+.30*smoothstep(reach,.50,.90),.70,1.19)
+    put(side+'AxillaFold',fold*smoothstep(down,.50,.95)*smoothstep(reach,.06,.44))
+   }
    put(side+'ArmRaise',smoothstep(s*e.setFromQuaternion(q('UpperArm'),'ZYX').z,.04,1.065))
    const bend=-s*e.setFromQuaternion(q('LowerArm'),'YZX').y
    sleeves[side](down,reach,turn,bend)

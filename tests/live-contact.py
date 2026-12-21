@@ -9,6 +9,7 @@ from scipy.spatial.transform import Rotation
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'model/live'))
 from softbody import Rig, arm_pose, smooth
 from arm_psd import blend, POSES
+from axillary import compression
 import elbow_psd
 from elbow_contact import contacts, layer
 
@@ -75,20 +76,43 @@ def legs(hip,other,knee,opening):
 
 def arm(side,s,down,reach,roll,bend,rest,turn_offset=0.):
     pose = arm_pose(s,down,reach,bend,roll,rest,turn_offset)
-    contact = smooth(1.24,1.303,down)*(1-smooth(1.303,1.310,down))
+    contact = smooth(1.20,1.30,down)*compression(down)
     arm_rot = Rotation.from_rotvec(pose[side+'UpperArm'])
     total = Rotation.from_rotvec(pose[side+'Shoulder'])*arm_rot
     turn = abs(total.as_euler('xyz')[0])
-    contact *= (1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,turn))
-    axilla = smooth(1.04,1.295,down)*(1-.94*smooth(1.30,1.36,down))
+    alignment = (1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,turn))
+    contact *= alignment
+    axilla = smooth(1.04,1.295,down)*compression(down)
     axilla *= (1-.76*smooth(-.093,.115,reach))*(1-smooth(.28,.7,reach))
     weights = {'ArmContours':1,side+'Axilla':axilla,side+'ArmContact':contact,
                **elbow_psd.weights(side,bend),**elbow_psd.compression(side,bend),
                side+'ArmRaise':smooth(.04,1.065,s*arm_rot.as_euler('xyz')[2])}
     turn = -total.as_euler('xyz')[0]
-    weights[side+'AxillaFold'] = smooth(.70,1.19,turn)*smooth(.50,.95,down)*smooth(.06,.44,reach)
+    weights[side+'AxillaPress'] = min(1,(1-compression(down))/(1-compression(1.36)))*alignment
+    weights[side+'AxillaFold'] = smooth(.70,1.19,turn+.30*smooth(.50,.90,reach))*smooth(.50,.95,down)*smooth(.06,.44,reach)
     weights.update({side+'Sleeve'+k:w for k,w in blend([down,reach,turn,bend]).items()})
-    check(side+' shoulder and elbow',(x*s>74)&(x*s<642)&(y>1100),pose,weights)
+    return check(side+' shoulder and elbow',(x*s>74)&(x*s<642)&(y>1100),pose,weights)
+
+
+def armpit(side,s):
+    # Track the same rear flank vertices, even if the sleeve slides across
+    # them. A closed silhouette can hide a growing gap behind the fold.
+    sleeve = (x*s>225)&(x*s<395)&(y>1170)
+    faces = rig.tri[sleeve[rig.tri].all(1)]
+    def gaps(q,ids):
+        tree = BVHTree.FromPolygons(q,faces,all_triangles=True)
+        return np.array([tree.find_nearest(q[i])[3] for i in ids])
+    rest = arm(side,s,1.30,-.093,0,.245,1)
+    ids = np.flatnonzero((x*s>100)&(x*s<210)&(rest[:,0]*s>130)&
+                         (rest[:,1]>1210)&(rest[:,1]<1300)&(rest[:,2]<0))
+    initial = gaps(rest,ids)
+    close = initial<2
+    assert close.sum()>5,(side,close.sum())
+    for down in [1.33,1.354,1.36]:
+        dist = gaps(arm(side,s,down,-.093,0,.245,1),ids)
+        assert (dist<2).sum()>close.sum(),(side,down,close.sum(),(dist<2).sum())
+        assert dist[close].mean()<1.2,(side,down,dist[close].mean())
+        arm(side,s,down,-.085,0,.26,0,-.03)
 
 
 def glove(side, s, raised, thumb):
@@ -127,7 +151,9 @@ for side,s in [('left',1),('right',-1)]:
     for raised,thumb in [(0,True),(0,False),(1,True),(2,True),(4,False)]:
         glove(side,s,raised,thumb)
     elbow_contact(side,s)
-    for down,reach,roll in [(1.02,.52,1.23),(1.117,.346,1.228),(1.228,.206,1.184)]:
+    armpit(side,s)
+    for down,reach,roll in [(1.02,.52,1.23),(1.117,.346,1.228),(1.228,.206,1.184),
+                             (1.31,.81,.71),(1.22,.99,.88),(1.02,1.13,1.18)]:
         for bend in (1.237,2.023):
             arm(side,s,down,reach,0,bend,0,roll)
     for d in range(126):
@@ -138,8 +164,9 @@ for side,s in [('left',1),('right',-1)]:
     for a in np.radians([0,25,45,65,80,90,98,100,103,105,108,111,114,117,119,122,125]):
         check(side+' knee',(y>310)&(y<740)&(x*s>0),{side+'LowerLeg':[a,0,0]},
               knee_weights(side,a))
-    for down in [1.27,1.29,1.3,1.301,1.302,1.303,1.304,1.305,1.306,1.31,1.32,1.36]:
+    for down in np.arange(1.20,1.361,.005).tolist()+[1.301,1.302,1.303,1.304,1.306]:
         arm(side,s,down,-.093,0,.245,1)
+        arm(side,s,down,-.08,0,.32,0,-.04)
     for down,reach,roll in [(1.303,-.093,0),(1.303,-.105,0),(1.303,-.083,0),
                             (1.303,-.077,0),(1.303,-.061,0),(1.303,-.119,0),
                             (1.303,-.093,.15),(1.303,-.08,.18),(1.29,-.13,.1),
