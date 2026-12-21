@@ -227,11 +227,11 @@ function room(renderer){
 export function createStudio(renderer, scene, width = globalThis.innerWidth) {
   T.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init())
   renderer.toneMapping = T.NeutralToneMapping
-  // 18% neutral card at face height reads 118/255 in sRGB.
+  // Keep the gray-card exposure fixed as the character turns.
   renderer.toneMappingExposure = .7353125
   const probe = room(renderer)
   scene.environment = probe.texture
-  scene.environmentIntensity = .298
+  scene.environmentIntensity = .292
   const panel = (name,x,y,z,w,h,power,color,aim) => {
     const light = new T.RectAreaLight(color,power,w,h)
     light.name = name
@@ -241,10 +241,13 @@ export function createStudio(renderer, scene, width = globalThis.innerWidth) {
     return light
   }
   // Dimensions and positions in metres. The key must remain first.
-  const key = panel('Key',-1.06,2.24,1.26,1.06,1.32,8.9,0xffffff,1.41)
-  panel('Fill',1.27,1.61,1.32,.91,1.6,3.92,0xffffff,1.36)
-  panel('Rim',.81,2.34,-1.19,.37,1.33,4.85,0xffffff,1.47)
-  scene.add(new T.HemisphereLight(0xffffff,0xffffff,.672))
+  const key = panel('Key',-.87,2.36,1.34,.98,1.47,8.55,0xffffff,1.40)
+  // Keep the fill close to the face so it falls off across the torso.
+  panel('Fill',.82,1.91,.85,1.07,.76,4.70,0xffffff,1.79)
+  // Tall rear strips define the shoulders and sleeves without extra shadows.
+  panel('RimRight',1.27,1.42,-.62,.21,2.07,5.20,0xffffff,1.33)
+  panel('RimLeft',-1.23,1.42,-.62,.24,2.10,5.45,0xffffff,1.32)
+  scene.add(new T.HemisphereLight(0xffffff,0xffffff,.61))
 
   const shadow = new T.SpotLight(0xffffff,0,3.5,.665)
   shadow.name = 'Key visibility'
