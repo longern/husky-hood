@@ -1,6 +1,7 @@
 // All state lives in a single capture worker. A new camera session or
 // model switch creates a fresh tracker and drops the previous identity.
 import {lockIdentity} from './glr-pose.mjs'
+import {fitExpressions} from './gnm-xr.mjs'
 import {measureGLR} from './glr-face.mjs'
 
 const anchors=[175,546,186,557]
@@ -38,10 +39,14 @@ function stabilize(xy,variance,history){
  return points
 }
 
-export function createGlrTracker(){
+export function createGlrTracker(gnm=false){
  let previous,fixed
  return {
-  calibrate(identity){fixed=lockIdentity(identity);previous=null},
+  calibrate(identity,reference){
+   fixed=lockIdentity(identity)
+   if(fixed&&gnm&&reference)fixed.reference=reference
+   previous=null
+  },
   clear(){previous=null},
   measure(xy,variance,roi,inspect,time,rgb){
    const dt=time-previous?.time
@@ -49,6 +54,7 @@ export function createGlrTracker(){
    const state=align?{...previous,align,dt}:{fixed}
    const filtered=align?stabilize(xy,variance,state):xy
    const sample=measureGLR(filtered,variance,roi,inspect,state,rgb)
+   if(gnm&&sample)sample.xr=fitExpressions(state.fit,filtered,variance,state,sample.tongue.tracked)
    previous=sample?{time,fixed,last:state.fit,xy:filtered.slice(),tongue:sample.tongue}:null
    return sample
   }

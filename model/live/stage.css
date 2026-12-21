@@ -223,7 +223,7 @@ h2:not(:first-child),#enhanceRow {border-top:1px solid var(--rule);margin-top:va
 .line {justify-content:space-between;gap:8px;margin-bottom:8px}
 .line label {white-space:nowrap;font-weight:500}
 .line small {text-align:right;line-height:1.5;font-variant-numeric:tabular-nums}
-[data-face-model="glr"] #faceStatus,[data-body-model="hmr"] #bodyStatus {color:#078064}
+[data-face-model="glr"] #faceStatus,[data-face-model="gnm"] #faceStatus,[data-body-model="hmr"] #bodyStatus {color:#078064}
 #halfRow {grid-column:1/-1;margin-top:10px}
 .pick+.pick {margin-top:calc(var(--space) - 4px)}
 .select {position:relative}
@@ -380,6 +380,7 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   #scene h2:last-of-type {margin:10px 0 0;padding-top:10px}
   #scene h2+p {margin-top:4px}
   #tracking .pick {display:grid;grid-template-columns:1fr minmax(180px,56%);align-items:center;column-gap:10px}
+  #faceModel {font-size:12px;padding:0 27px 0 37px}
   #tracking .line {display:block;margin:0}
   #tracking .line small {display:block;text-align:left}
   .pick p {grid-column:1/-1}

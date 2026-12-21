@@ -6,17 +6,18 @@ import {createFitView} from './gnm-view.mjs'
 export function createGlrCapture(root,$,readTracking,msg,emit,reset){
  const inspector=createFitView($)
  const mode=$('faceModel'),status=$('faceStatus'),half=$('half'),halfRow=$('halfRow')
+ const usesGlr=()=>mode.value==='glr'||mode.value==='gnm'
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  // Bootstrap only the two open-lid references, independently of the
  // explicit pose/gaze calibration. One bad frame must not define rest.
  let lastSample,faceHz=0,eyeRest,precision='FP32'
  const openings=[]
- function learnEyes({l,r,yaw,pitch},interval){
+ function learnEyes({l,r,yaw,pitch,xr},interval){
   if(eyeRest||neutral)return
   if(interval>420)openings.length=0
   if(Math.abs(yaw)>.45||Math.abs(pitch)>.4||Math.min(l.quality,r.quality)<.65||
      Math.min(l.open,r.open)<.16)return
-  openings.push({l:l.open,r:r.open})
+  openings.push({l:l.open,r:r.open,xr})
   if(openings.length<8)return
   const pair={}
   for(const k of ['l','r']){
@@ -24,39 +25,43 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
    if(a[6]-a[1]>.22*a[4]){openings.shift();return}
    pair[k]=Math.min(.85,(a[3]+a[4])/2)
   }
+  if(xr)pair.xr=Object.fromEntries(['l','r'].map(k=>[k,openings.map(item=>item.xr[k]).sort((a,b)=>a-b)[3]]))
   eyeRest=pair
   openings.length=0
  }
  let started=false,session,worker,ready,pending,timeout
  let epoch=0,graphs,installed=false,recent,neutral,previous=0
- function release(){
-  clearTimeout(timeout)
-  session?.abort()
-  worker?.terminate()
-  session=worker=graphs=null
-  pending=ready=false
+ function clearFace(){
   recent=neutral=null
   previous=0
   epoch++
   lastSample=eyeRest=null
   faceHz=0
   openings.length=0
-  if(halfRow)halfRow.hidden=true
-  inspector?.reset(mode.value==='glr')
   reset()
+ }
+ function release(){
+  clearTimeout(timeout)
+  session?.abort()
+  worker?.terminate()
+  session=worker=graphs=null
+  pending=ready=false
+  clearFace()
+  if(halfRow)halfRow.hidden=true
+  inspector?.reset(usesGlr())
   delete root.dataset.faceModel
-  $('glrInfo').hidden=$('tongueLine').hidden=mode.value!=='glr'
-  show(mode.value==='glr'?'开启摄像头后加载':'478 个关键点')
+  $('glrInfo').hidden=$('tongueLine').hidden=!usesGlr()
+  show(usesGlr()?'开启摄像头后加载':'478 个关键点')
  }
  function failed(error){
-  if(mode.value==='glr'&&half?.checked){
+  if(usesGlr()&&half?.checked){
    half.checked=false
    msg('半精度不可用，正在恢复 GLR 全精度',3200)
    return sync()
   }
   console.warn('Face tracking unavailable',error)
   release()
-  const other=mode.value==='glr'?'MediaPipe':'GLR-Small'
+  const other=usesGlr()?'MediaPipe':'GLR-Small'
   show('加载或推理失败 · 可切换到 '+other)
   msg('面部追踪不可用，请检查网络与 WebGPU 支持',3200)
  }
@@ -101,11 +106,12 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
      if(halfRow)halfRow.hidden=!data.supportsHalf
      inspector?.ready(data.surface)
      ready=true
-     root.dataset.faceModel='glr'
+     root.dataset.faceModel=mode.value
      show('WebGPU 已就绪 · 请正对镜头')
      return
     }
     pending=false
+    if(data.epoch!==undefined&&data.epoch!==epoch)return
     const now=performance.now()
     if(!data.sample||now-data.time>500){
      if(data.sample)worker.postMessage({clear:true})
@@ -137,21 +143,30 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     inspector?.update(recent,stable)
     emit(stable)
    }
-   worker.postMessage({init:true,half:!!half?.checked})
+   worker.postMessage({init:true,gnm:mode.value==='gnm',half:!!half?.checked})
   }catch(e){if(!signal.aborted)failed(e)}
  }
- mode.onchange=sync
+ mode.onchange=()=>{
+  if(!worker||!ready||!usesGlr())return sync()
+  // Keep the compiled network and camera. Drain any outstanding crop,
+  // but never feed its result into the new solver or its calibration.
+  clearFace()
+  inspector?.update(null)
+  worker.postMessage({solver:mode.value})
+  root.dataset.faceModel=mode.value
+  show('请正对镜头 · 重新校准')
+ }
  if(half)half.onchange=sync
  release()
  return {
   start(){started=true;sync()},
   stop(){started=false;installed=false;release()},
-  get active(){return mode.value==='glr'},
+  get active(){return usesGlr()},
   get available(){return ready&&!pending},
   // Called synchronously just before sending a new video frame.
   request(transfer){
    if(!ready||pending)return {}
-   const request={mode:mode.value,epoch}
+   const request={mode:usesGlr()?'glr':mode.value,epoch}
    if(graphs){
     request.graphs=graphs
     transfer.push(graphs.facemesh,graphs.blend)
@@ -176,13 +191,16 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
    pending=true
    if(!previous)show('正在识别第一帧')
    wait(60000)
-   try{worker.postMessage({crop,time,roi,inspect:!!inspector?.active},[crop])}
+   try{worker.postMessage({crop,time,roi,epoch,inspect:!!inspector?.active},[crop])}
    catch(e){crop.close();failed(e)}
   },
   calibrate(){
    if(!recent||Math.min(recent.l.quality,recent.r.quality)<=.4||
       Math.min(recent.l.open,recent.r.open)<.14)return null
-   if(recent.identity)worker.postMessage({calibrate:recent.identity})
+   if(recent.identity){
+    if(recent.xr)epoch++
+    worker.postMessage({calibrate:recent.identity,reference:recent.xr?.rest})
+   }
    neutral=recent
    lastSample=null
    return solveGLR(recent,neutral)

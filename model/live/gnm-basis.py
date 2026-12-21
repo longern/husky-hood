@@ -60,3 +60,43 @@ text += 'export const oral='+encoded(np.flatnonzero(tongue).astype('<u2'))+'\n'
 text += 'export const triangles='+encoded(tri.astype('<u2'))+'\n'
 text += modes('basis',shapes)+modes('articulation',local)
 Path(__file__).with_name('gnm-data.mjs').write_text(text)
+
+# OpenXR has the same topology. Group bilateral modes the VRM cannot
+# animate separately. Preserve sides for the eyelids and tongue. Store
+# displacements relative to rigid landmarks to reject translation bias.
+delta = xr['expression_basis'][:, ids]*1000
+assert list(xr['expression_names'][[12,24,32,40,63]]) == [
+    'eyes_closed_l', 'jaw_drop', 'lip_corner_puller_l', 'lip_pucker_l', 'tongue_out']
+
+
+def region(points, anchors, channels):
+    indices = np.array(points)
+    vectors = np.array([delta[list(channel)].sum(0) for channel in channels])
+    vectors = vectors[:, indices] - vectors[:, anchors].mean(1)[:, None]
+    scale = np.max(np.abs(vectors), axis=(1,2))/127
+    data = np.round(vectors/scale[:,None,None]).astype('i1')
+    return json.dumps([points, anchors, scale.round(7).tolist(),
+                       base64.b64encode(data.tobytes()).decode('ascii')])
+
+
+def eye(side):
+    lids = [i+371*side for i in range(170,187) if i not in (175,186)]
+    brows = [i+386*side if i < 14 else i+385*side for i in [9,10,11,12,41,42,43]]
+    return region(lids+brows, [186+371*side,175+371*side],
+                  [(i+side,) for i in (12,28,59,22,57,0,14,20)])
+
+
+lips = [*range(226,240), *range(597,609), 108,118,137,138,139,140,141,142,143]
+# Include the mirrored chin and the central jaw points.
+mirrored = [int(np.argmin(np.linalg.norm(v-v[i]*[-1,1,1],axis=1))) for i in lips[26:]]
+mouth = region(list(dict.fromkeys(lips+mirrored)), [0,3,19,405],
+               [(24,), (32,33), (40,41), (42,43), (34,35,36,37), (50,),
+                (51,52), (61,62), (30,31), (25,), (26,)])
+blade = region(np.flatnonzero(tongue).tolist(), [0,3,19,405],
+               [(63,), (64,), (65,), (66,), (67,), (24,)])
+header = """/*! Google GNM OpenXR v4 | Apache-2.0 | model/live/vendor/APACHE-2.0.txt
+ * Modified: relative displacements, selected and grouped by gnm-basis.py. */
+"""
+Path(__file__).with_name('gnm-xr-data.mjs').write_text(
+    header + '\n'.join('export const '+name+'='+data for name, data in
+                       [('left', eye(0)), ('right', eye(1)), ('mouth', mouth), ('blade', blade)])+'\n')

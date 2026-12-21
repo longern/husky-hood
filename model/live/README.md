@@ -101,7 +101,7 @@ node --test tests/live-*.mjs
 | 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和下载按钮，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 5.17 MB，含 WebGPU 推理代码、人脸框定位和 Pose Lite |
 | 摄像头就绪且选中 MediaPipe | `docs/Live-Face.bin` 约 3.12 MB，含 478 点人脸和表情模型 |
-| 摄像头就绪且选中 GLR-Small | `docs/Live-GLR.bin` 约 114 KB，首次加载约 33.36 MB 权重和 11.41 MB 运行库 |
+| 摄像头就绪且选中 GLR-Small | `docs/Live-GLR.bin` 约 118 KB，首次加载约 33.36 MB 权重和 11.41 MB 运行库 |
 | 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 5.9 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
 | 摄像头就绪且开启「双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
 
@@ -122,8 +122,11 @@ npm start
 
 ### 可选的 GLR-Small 面部追踪
 
-「面部追踪」默认使用 MediaPipe。切换到「GLR-Small · 含舌部」后，摄像头授权且视频就绪时，GLR 的独立 Worker 与基础包并行加载。两种模式共用轻量人脸框定位器。直接启动 GLR 时不会下载 MediaPipe 的 478 点人脸网格和表情模型。由 MediaPipe 切到 GLR 后也会停止这两项推理。身体和手部追踪独立运行。看到「729 点」后，睁眼、轻闭嘴巴、正视镜头并校准。
+「面部追踪」默认使用 MediaPipe。切换到「GLR-Small · 含舌部」或「GLR-Small + GNM」后，摄像头授权且视频就绪时，GLR 的独立 Worker 与基础包并行加载。三种模式共用轻量人脸框定位器。直接启动 GLR 时不会下载 MediaPipe 的 478 点人脸网格和表情模型。由 MediaPipe 切到 GLR 后也会停止这两项推理。身体和手部追踪独立运行。看到「729 点」后，睁眼、轻闭嘴巴、正视镜头并校准。
 
+- 原版使用 GNM 形状与表情基底恢复三维关键点，再按角度和距离驱动角色。「GLR-Small + GNM」复用同一组三维点及相机，在 `gnm-xr.mjs` 中额外对左右眼、嘴部和舌部分区求解 OpenXR 表情权重。校准帧作为睁眼、闭嘴的参考，隐藏的舌头使用个体化中立模型。眼部区分闭合、收紧和上下看。嘴部结合下颌和嘴角跨度，避免把张嘴引起的变窄全算成噘嘴。舌部只在通过原有可见性检查后修正伸出和偏转，保留唇面接触点和卷曲解算。正面深度仍有歧义。
+- 两种 GLR 解算均使用 WebGPU 做神经网络推理，在同一 Worker 内用 JavaScript 解小规模约束方程。GNM 新增的相对形变数据由 `gnm-basis.py` 写入 `gnm-xr-data.mjs`。就绪后互切保留编译好的网络，丢弃旧帧和校准状态。摄像头画面和校准参考均不写入缓存。
+- 可运行 `python3 tests/gnm-benchmark.py build/glr` 对比同一组带噪的已知 OpenXR 投影。输入目录与 `gnm-basis.py` 相同。每组脸型经中立校准后分别测单帧，误差按归一化通道计算。测试覆盖形变拟合与角色映射，不含图像识别、跨帧确认和渲染。
 - [Google GLR-Small v4](https://huggingface.co/google/glr-v4/tree/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a/v4_0/tflite/glr_head_small) 从 448×448 RGB 人脸裁图预测 729 个二维坐标及方差。GLR 在 WebGPU 推理。随后同一 Worker 用 JavaScript 做弱透视加权最小二乘拟合。`glr-pose.mjs` 联合估计姿态、尺度、平移和 64 个面部系数，再单独拟合 66 个舌部点。`glr-face.mjs` 测量眼睑、虹膜、嘴角和舌部动作。`glr-solve.mjs` 将测量值和校准帧转换为表情。连续两帧确认单眼闭合或伸舌，双眼同时眨眼保留快速响应。
 - `glr-track.mjs` 在两帧间对齐眼角，按每个观测的预测方差、局部运动和帧间距平滑关键点。有效帧间距小于 250 ms 时用上一帧相机姿态初始化，同时给表情和舌部参数加时间约束。首帧和快速转头时使用四轮迭代，连续帧通常只需两轮。手动校准后固定 20 个脸型系数，后续只拟合 6 个相机增量和 44 个表情系数，舌部继续单独拟合。跟丢时释放上一帧状态，关闭摄像头或重启 GLR 后清除固定脸型。所有状态只在内存中保存。
 - 眼睑闭合根据四对眼睑点中支持度第三高的一对连续加权。舌头首次伸出时需要较强证据，连续跟踪时允许更大的不确定度。明显遮挡、嘴唇闭合或舌头收回时立即退出，角色再按原有顺序收舌、闭嘴。

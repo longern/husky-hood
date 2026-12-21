@@ -6,7 +6,7 @@ import {assetReader} from './remote-assets.mjs'
 import {surface} from './glr-pose.mjs'
 import {createGlrTracker} from './glr-track.mjs'
 
-const track=createGlrTracker()
+let track
 
 const cdn='https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/litert_wasm_internal.'
 const weights='https://huggingface.co/google/glr-v4/resolve/e7139c988ea7c1c6f0fc481fc0a5d7198f0f217a/v4_0/tflite/glr_head_small/model.tflite'
@@ -48,7 +48,7 @@ async function start(requestHalf){
  self.postMessage({ready:true,surface,supportsHalf,precision})
 }
 
-async function estimate(crop,roi,inspect,time){
+async function estimate(tracker,crop,roi,inspect,time){
  ctx.drawImage(crop,0,0,448,448)
  const rgba=ctx.getImageData(0,0,448,448).data
  for(let i=0,j=0;i<rgba.length;i+=4){
@@ -60,7 +60,7 @@ async function estimate(crop,roi,inspect,time){
   outputs=await model.run(input)
   if(!outputs.every(t=>t.accelerator==='webgpu'))throw Error('GLR requires WebGPU')
   const [xy,variances]=await Promise.all(outputs.map(t=>t.data()))
-  return track.measure(xy,variances,roi,inspect,time,rgb)
+  return tracker.measure(xy,variances,roi,inspect,time,rgb)
  }finally{
   input.delete()
   for(const tensor of outputs||[])tensor.delete()
@@ -69,10 +69,13 @@ async function estimate(crop,roi,inspect,time){
 
 self.onmessage=async({data})=>{
  try{
-  if(data.init)await start(data.half)
-  else if(data.calibrate)track.calibrate(data.calibrate)
+  if(data.init){
+   track=createGlrTracker(data.gnm)
+   await start(data.half)
+  }else if(data.solver)track=createGlrTracker(data.solver==='gnm')
+  else if(data.calibrate)track.calibrate(data.calibrate,data.reference)
   else if(data.clear)track.clear()
-  else self.postMessage({sample:await estimate(data.crop,data.roi,data.inspect,data.time),time:data.time})
+  else self.postMessage({sample:await estimate(track,data.crop,data.roi,data.inspect,data.time),time:data.time,epoch:data.epoch})
  }catch(e){fail(e)}
  finally{data.crop?.close()}
 }

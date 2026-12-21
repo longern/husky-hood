@@ -31,7 +31,7 @@ export function bindStage(root,$,signal){
  $('match').onchange=()=>{$('lensPanel').hidden=!$('match').checked}
  function hint(model,status,info,choice,points){
   const update=()=>{
-   const extra=$(model).value===choice
+   const extra=$(model).value===choice||$(model).value==='gnm'
    $(info).hidden=!extra
    $(status).textContent=extra?'开启摄像头后加载':points+' 个关键点'
   }

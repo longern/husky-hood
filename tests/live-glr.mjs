@@ -416,3 +416,102 @@ test('bad cached content gets replaced and a second visit uses verified bytes of
  await assert.rejects(run(),/Invalid digest/)
  assert.equal(item,null)
 })
+
+test('GNM mode adds separate XR controls without perturbing tracking or the 3D inspector',()=>{
+ const original=createGlrTracker(),enhanced=createGlrTracker(true)
+ let time=0
+ const compare=({xy,v})=>{
+  time+=50
+  const a=original.measure(xy,v,null,true,time)
+  const b=enhanced.measure(xy,v,null,true,time)
+  assert.ok(!a.xr&&b.xr)
+  assert.deepEqual(b.points,a.points)
+  assert.deepEqual(b.plane,a.plane)
+  return b
+ }
+ const rest=compare(fixture({identity:.8}))
+ original.calibrate(rest.identity)
+ enhanced.calibrate(rest.identity,rest.xr.rest)
+ const calm=solveGLR(compare(fixture({identity:.8})),rest)
+ assert.ok(calm.l<.01&&calm.r<.01&&calm.round<.01&&calm.wide<.01)
+ const wink=fixture({identity:.8,closed:true,open:true,yaw:.28,pitch:.12})
+ compare(wink)
+ const live=solveGLR(compare(wink),rest)
+ assert.ok(live.l>.85&&live.r<.1&&live.jaw>.3)
+ assert.equal(live.tongueOut,0)
+ for(const f of [original,enhanced])f.clear()
+ const turned=solveGLR(compare(fixture({identity:.8,yaw:-.4,pitch:.18})),rest)
+ assert.ok(Math.abs(turned.yaw+.4)<.02&&turned.l<.05&&turned.r<.05)
+ const hidden=fixture({identity:.8,open:true,tip:.95})
+ for(const i of ids)hidden.v[i]=1e5
+ const sample=compare(hidden)
+ assert.equal(sample.xr.tongue,0)
+ assert.equal(solveGLR(sample,rest).tongueOut,0)
+})
+
+test('GNM preserves lip contact and estimates tongue axes only on visible protrusions',()=>{
+ const tracker=createGlrTracker(true)
+ const take=f=>tracker.measure(f.xy,f.v,null,false,0)
+ const rest=take(fixture())
+ tracker.calibrate(rest.identity,rest.xr.rest)
+ const extended=take(frontalTongue())
+ assert.ok(extended.xr.tongue>0)
+ assert.ok(solveGLR(extended,rest).tongueOut>.5)
+ const contact={...extended,tongue:{...extended.tongue,out:1/3}}
+ assert.equal(solveGLR(contact,rest).tongueOut,1/3)
+ const hidden={...extended,mouth:0}
+ assert.equal(solveGLR(hidden,rest).tongueOut,0)
+})
+
+test('switching GLR solvers keeps the network warm and drops pending results from the old solver',async t=>{
+ const fields={faceModel:{value:'gnm'},faceStatus:{},glrInfo:{},tongueLine:{},half:{},halfRow:{}}
+ const root={dataset:{}},events=[],outputs=[]
+ const native=globalThis.Worker
+ let loads=0,worker
+ globalThis.Worker=class {
+  constructor(){worker=this}
+  postMessage(data){events.push(data)}
+  terminate(){this.stopped=true}
+  reply(data){this.onmessage({data})}
+ }
+ const capture=createGlrCapture(root,k=>fields[k],async(signal,type)=>{
+  assert.equal(type,'glr')
+  loads++
+  return {glr:'test'}
+ },()=>{},f=>outputs.push(f),()=>{})
+ t.after(()=>{capture.stop();if(native)globalThis.Worker=native;else delete globalThis.Worker})
+ capture.start()
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(events[0].gnm,true)
+ worker.reply({ready:true,precision:'fp32'})
+ assert.equal(root.dataset.faceModel,'gnm')
+ assert.ok(capture.active&&capture.available&&!fields.tongueLine.hidden)
+ const now=performance.now()
+ const request=()=>{
+  const data=capture.request([])
+  assert.equal(data.mode,'glr')
+  capture.sample({...data,crop:{},time:now})
+  return data.epoch
+ }
+ const home=fixture()
+ const sample=createGlrTracker(true).measure(home.xy,home.v,null,false,now)
+ worker.reply({sample,time:now,epoch:request()})
+ assert.ok(capture.calibrate())
+ assert.deepEqual(events.at(-1).reference,sample.xr.rest)
+ const old=request()
+ fields.faceModel.value='glr'
+ await fields.faceModel.onchange()
+ assert.equal(events.at(-1).solver,'glr')
+ assert.equal(capture.available,false)
+ worker.reply({sample,time:now,epoch:old})
+ assert.equal(outputs.length,1)
+ assert.ok(capture.available&&!worker.stopped)
+ assert.equal(capture.calibrate(),null)
+ worker.reply({sample:home.dense,time:now,epoch:request()})
+ assert.equal(outputs.length,2)
+ fields.faceModel.value='gnm'
+ await fields.faceModel.onchange()
+ assert.equal(events.at(-1).solver,'gnm')
+ assert.equal(loads,1)
+ assert.equal(capture.calibrate(),null)
+})

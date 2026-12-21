@@ -6,6 +6,7 @@ const signed=v=>clamp(v,-1,1)
 export function solveGLR(sample,neutral,eyeRest){
  if(!sample)return null
  const {yaw,pitch,roll,eyeY,mouth,tongue}=sample
+ const xr=sample!==neutral&&sample.xr
  const out={yaw,pitch,roll,eyeY,lidClosure:true}
  let gx=0,gy=0,weight=0
  for(const key of ['l','r']){
@@ -16,8 +17,21 @@ export function solveGLR(sample,neutral,eyeRest){
   const closed=Math.min(.11,.18*opened)
   const fraction=clamp((opened-eye.open)/(opened-closed))
   const closure=clamp((fraction-.08)/.84)*clamp((eye.quality-.15)/.50)
-  out[key]=closure
-  const q=eye.quality*eye.irisQuality*clamp(1-1.6*closure)
+  let blink=closure
+  if(xr){
+   // Close the remaining gap at measured contact. A squint raises
+   // the lower lid, which contributes much less than an upper blink.
+   const start=neutral?0:(eyeRest?.xr?.[key]??0)
+   const squint=key==='l'?xr.squintL:xr.squintR
+   // A smooth noise floor avoids a persistent squint on open eyes.
+   const amount=clamp((xr[key]-start+.15*squint)/Math.max(.4,.85-start))
+   const semantic=amount*clamp(amount/.1)
+   const reliable=clamp((eye.quality-.15)/.50)
+   const contact=clamp(1-eye.open/.04)
+   blink=contact*closure+(1-contact)*(.85*semantic*reliable+.15*closure)
+  }
+  out[key]=blink
+  const q=eye.quality*eye.irisQuality*clamp(1-1.6*blink)
   const calibrated=rest?.irisQuality>.35
   gx+=q*(eye.gx-(calibrated?rest.gx:0))
   gy+=q*(eye.gy-(calibrated?rest.gy:0))
@@ -46,5 +60,34 @@ export function solveGLR(sample,neutral,eyeRest){
  out.tongueSide=out.tongueOut?tongue.side:0
  out.tongueHeight=out.tongueOut?tongue.height:0
  out.tongueCurl=out.tongueOut?tongue.curl:0
+ if(xr){
+  // Keep the lip opening as the physical constraint on the VRM jaw.
+  // The XR jaw also moves while lips are sealed, e.g. during a pucker.
+  const mix=(a,b,t)=>a+(b-a)*t
+  const opening=clamp(gap/29)
+  const jaw=clamp((xr.jaw-xr.close)/.9)
+  out.jaw=.018+mouth*mix(opening,Math.min(jaw,opening*1.25),.65)
+  const trust=neutral ? .8 : .45
+  // Smile and stretching share a corner displacement. Cross-check
+  // it against the opposing lip span, allowing for jaw narrowing.
+  const spread=width+.13*jaw
+  const smile=Math.min(xr.smile,clamp(3*spread))
+  out.wide=mix(out.wide,front*mouth*smile,trust*.7)
+  out.stretch=mix(out.stretch,front*mouth*xr.stretch,trust)
+  // A falling jaw narrows the lips by itself. Require agreement
+  // with the projected pucker to avoid turning every vowel into "oh".
+  const purse=Math.min(Math.max(xr.pucker,xr.funnel),clamp(-3.5*spread))
+  out.round=mix(out.round,front*mouth*purse,trust)
+  out.brow=mix(out.brow,xr.brow,trust)
+  out.angry=mix(out.angry,.15+.85*xr.angry,trust)
+  if(out.tongueOut){
+   // Preserve the lip crossing and the visibility gate. Use the
+   // independent tongue modes only on the protruding side of the plane.
+   const weight=clamp((out.tongueOut-1/3)*1.5)
+   out.tongueOut=mix(out.tongueOut,Math.max(1/3,xr.tongue),.35*weight)
+   out.tongueSide=mix(out.tongueSide,signed(xr.side*1.4),.45*weight)
+   out.tongueHeight=mix(out.tongueHeight,signed(xr.height*2),.4*weight)
+  }
+ }
  return out
 }
