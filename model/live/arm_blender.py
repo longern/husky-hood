@@ -13,6 +13,7 @@ from softbody import Rig, fold_shear
 import glove
 from elbow_psd import OFFSET, PROFILES, PRESS
 
+CONTACT_EXPRESSION = 'smoothstep(1.235,1.30,d)*p*(1-smoothstep(0,.055,abs(r+.093)))*(1-smoothstep(0,.14,abs(t)))'
 SIDES = [('left',1), ('right',-1)]
 
 
@@ -301,7 +302,7 @@ def garment_drivers(keys, rig):
     for side,s in SIDES:
         def key(k): return side+k
         params = dict(d=key('Down'),r=key('Reach'),t=key('Turn'))
-        expr(key('ArmContact'),'smoothstep(1.20,1.30,d)*p*(1-smoothstep(0,.055,abs(r+.093)))*(1-smoothstep(0,.14,abs(t)))',
+        expr(key('ArmContact'),CONTACT_EXPRESSION,
              p=key('AxillaCompression'),**params)
         expr(key('AxillaFold'),'smoothstep(.7,1.19,t+.30*smoothstep(.50,.90,r))*smoothstep(.50,.95,d)*smoothstep(.06,.44,r)',**params)
         angle(key('Hand'),key('Wrist'),f'{-s}*atan2(2*(w*z+x*y),1-2*(y*y+z*z))')
@@ -418,6 +419,8 @@ def pressure_driver(keys,side):
 
 def apply(path, hands_only=False, axilla_only=False):
     avatar = Rig(path)
+    if not hands_only and avatar.mesh['extras'].get('shoulderFit'):
+        raise ValueError('Use the pre-fit softbody bake for the Blender cage, before shoulder_fit.py.')
     suit = bpy.data.objects['Suit']
     rig = suit.parent
     keys = suit.data.shape_keys
@@ -467,7 +470,9 @@ def apply(path, hands_only=False, axilla_only=False):
         return key
     if axilla_only:
         for side,_ in SIDES:
-            transfer(side+'ArmContact')
+            key = transfer(side+'ArmContact')
+            curve = keys.animation_data.drivers.find(key.path_from_id('value'))
+            curve.driver.expression = CONTACT_EXPRESSION
             transfer(side+'AxillaPress')
             pressure_driver(keys,side)
         suit.data.update()

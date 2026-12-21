@@ -8,7 +8,9 @@ from fit_layer import patch, vectors
 from hm_fit import smooth, curve
 from rig_fit import suit_indices
 from posture import fit_suit
-from axillary import flank_support, fold_inset
+from axillary import flank_support, fold_inset, fold_path, latissimus
+from softbody import Rig, arm_pose
+from scipy.spatial import cKDTree
 
 GRAIN = .046
 ROUGHNESS = .347
@@ -275,6 +277,8 @@ def finish(suit, src=Path('.'), dest=Path('.')):
     v = vectors(mesh.vertices)[:,[0,2,1]]*[1000.,1000.,-1000.]
     v += build(v)
     fit_suit(v)
+    changes = contact(v)
+    v += latissimus(v)
     to_blender = np.array([.001,-.001,.001])
     mesh.vertices.foreach_set('co', (v[:,[0,2,1]]*to_blender).astype('f').ravel())
     mesh.update()
@@ -296,12 +300,27 @@ def finish(suit, src=Path('.'), dest=Path('.')):
     suit.shape_key_add(name='Basis',from_mix=False)
     main = surface()
     shapes = {}
-    changes = contact(v)
+    # Use the evaluated skin for the curve through the fold. One displacement
+    # field covers both walls. Resample in T pose, where the walls are apart.
+    avatar = Rig(src/'S18-Live-1.0.vrm')
+    skin = avatar.skin(arm_pose(1))
+    samples = main[0,avatar.ids]*1000
+    tree = cKDTree(samples)
     for side, sign in [('left',1), ('right',-1)]:
         key = suit.shape_key_add(name=side+'Axilla',from_mix=False)
         pos = v + changes*(sign*v[:,0:1]>0)
         key.data.foreach_set('co',(pos[:,[0,2,1]]*to_blender).astype('f').ravel())
         key.value = 1
+        if sign==1:
+            closed = surface()[0,avatar.ids]*1000
+            posed = np.einsum('ijk,ik->ij',skin[:,:,:3],closed)+skin[:,:,3]
+            bend = fold_path(posed,skin[:,:,:3])
+        flip = np.array([sign,1,1])
+        dist,idx = tree.query(v*flip,k=5)
+        w = 1/np.maximum(dist,.4)**2
+        pos += np.einsum('ij,ijk->ik',w/w.sum(1,keepdims=True),bend[idx])*flip
+        key.data.foreach_set('co',(pos[:,[0,2,1]]*to_blender).astype('f').ravel())
+        mesh.update()
         shapes[key.name] = surface()-main
         key.value = 0
     arm.show_viewport = True

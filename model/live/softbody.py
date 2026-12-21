@@ -43,6 +43,8 @@ class Rig:
 
         # WEIGHTS_0 stores the fitted overlay as a standard sparse accessor.
         # Rebuild from the unchanged dense skin to avoid accumulating a fit.
+        if rebake and self.mesh['extras'].get('shoulderFit'):
+            raise ValueError('Re-export the base VRM before the full softbody bake.')
         if rebake:
             d['accessors'][p['attributes']['WEIGHTS_0']].pop('sparse', None)
 
@@ -80,10 +82,11 @@ class Rig:
         self.parent = {i:self.parent[k] for i,k in enumerate(d['skins'][0]['joints']) if k in self.parent}
         self.ib = read(d['skins'][0]['inverseBindMatrices'],16).astype(float).reshape(-1,4,4).transpose(0,2,1)
         self.ib[:,:3,3] *= 1000
+        # The trunk sculpt also samples this skin before the first corrective.
         self.keys = {name:read(t['POSITION'],3)[self.ids]*1000
-                     for name,t in zip(self.mesh['extras']['targetNames'],p['targets'])}
+                     for name,t in zip(self.mesh['extras']['targetNames'],p['targets'])} if p.get('targets') else {}
 
-    def skin(self, pose):
+    def joint_matrices(self, pose):
         world = []
         zero = np.zeros(3)
         for i, node in enumerate(self.nodes):
@@ -99,7 +102,10 @@ class Rig:
             m[:3,:3] = Rotation.from_rotvec(angle).as_matrix()
             m[:3,3] = np.asarray(node['translation'])*1000
             world.append(world[self.parent[i]]@m if i else m)
-        return np.einsum('ij,ijkl->ikl',self.w,(np.array(world)@self.ib)[self.j])[:,:3,:]
+        return (np.array(world)@self.ib)[:,:3,:]
+
+    def skin(self, pose):
+        return np.einsum('ij,ijkl->ikl',self.w,self.joint_matrices(pose)[self.j])
 
     def pose(self, pose, weights=None):
         m = self.skin(pose)
@@ -578,6 +584,8 @@ def refresh_arm_contact(rig):
 def bake_axilla(path, *, refresh=False):
     from axillary import axillary_press
     rig = Rig(path)
+    if rig.mesh['extras'].get('shoulderFit'):
+        raise ValueError('Rebake on the source VRM, then run shoulder_fit.py.')
     if refresh:
         refresh_arm_contact(rig)
     write_shapes(rig,axillary_press(rig),path,pressure_only=True)
@@ -586,9 +594,12 @@ def bake_axilla(path, *, refresh=False):
 if __name__=='__main__':
     import sys
     from axillary import axillary_contact
-    if sys.argv[1:]==['--axilla-only']:
-        bake_axilla(AVATAR,refresh=True)
+    if sys.argv[1:2]==['--axilla-only']:
+        if len(sys.argv)>3:
+            sys.exit('Usage: softbody.py --axilla-only [source.vrm]')
+        bake_axilla(Path(sys.argv[2]) if len(sys.argv)==3 else AVATAR,refresh=True)
         sys.exit(0)
+    model = Rig(rebake=True)
     # The compatibility export shares the same pivots and glove weights.
     # Avoid adding pose-driven morphs that VRM 0.x players do not drive.
     path = AVATAR.with_name('S18-Live.vrm')
@@ -597,7 +608,6 @@ if __name__=='__main__':
         fit_gloves(compat, hand_graph(compat))
         glove.apply_sculpt(compat,True,normals)
         write_vrm(compat.doc,compat.body,path)
-    model = Rig(rebake=True)
     arm_psd.add_twists(model)
     write_shapes(model,bake(model,axillary_contact(model)),AVATAR)
     bake_axilla(AVATAR)

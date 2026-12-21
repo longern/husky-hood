@@ -186,7 +186,8 @@ function posedArm(rig,side,angles,drive){
  const suit=doc.meshes.find(m=>m.name==='Suit')
  const part=suit.primitives[0]
  const target=part.targets[suit.extras.targetNames.indexOf(side+'Axilla')]
- const delta=read(target.POSITION),weight=axillaWeight(angles[0],angles[1])
+ const portable=drive==='standard'
+ const delta=read(target.POSITION),weight=portable?0:axillaWeight(angles[0],angles[1])
  const p=read(part.attributes.POSITION),idx=read(part.attributes.JOINTS_0)
  const w=read(part.attributes.WEIGHTS_0),faces=read(part.indices)
  const basis=doc.extensions.VRM?new T.Vector3(-1,1,-1):new T.Vector3(1,1,1)
@@ -197,7 +198,7 @@ function posedArm(rig,side,angles,drive){
   const keys=suit.extras.targetNames
   const values=suit.weights.slice()
   const dictionary=Object.fromEntries(keys.map((key,i)=>[key,i]))
-  flexDriver({morphTargetDictionary:dictionary,morphTargetInfluences:values},get)()
+  if(!portable)flexDriver({morphTargetDictionary:dictionary,morphTargetInfluences:values},get)()
   for(const [i,w] of values.entries()){
    if(w>0 && !keys[i].endsWith('Axilla'))fields.push([read(part.targets[i].POSITION),w])
   }
@@ -390,6 +391,95 @@ test('the relaxed lat tapers into the ribs and the sleeve closes progressively f
    previous=rows
   }
   assert.ok(previous[3].gap<0,side+' incomplete adduction')
+ }
+})
+
+// Measure actual openings through the rendered surface. Width comparisons at
+// a few heights miss a second hole above a closed part of the axillary fold.
+function axillaOpenings({points,faces},sign,yaw){
+ const angle=T.MathUtils.degToRad(yaw),c=Math.cos(angle),s=Math.sin(angle)
+ const projected=points.map(p=>{
+  const x=sign*p.x,scale=4793/(4793-x*s-p.z*c)
+  return [(x*c-p.z*s)*scale,1454+(p.y-1454)*scale]
+ })
+ const start=1210,end=1320
+ const rows=Array.from({length:end-start+1},()=>[])
+ for(let i=0;i<faces.length;i+=3){
+  const a=projected[faces[i]],b=projected[faces[i+1]],d=projected[faces[i+2]]
+  if(!a || !b || !d)continue
+  const low=Math.max(start,Math.ceil(Math.min(a[1],b[1],d[1])))
+  const high=Math.min(end+1,Math.ceil(Math.max(a[1],b[1],d[1])))
+  if(low>=high)continue
+  // Each triangle covers one interval on a horizontal scanline.
+  const tri=[a,b,d].sort((p,q)=>p[1]-q[1])
+  for(let y=low;y<high;y++){
+   const split=(p,q)=>p[0]+(q[0]-p[0])*(y-p[1])/(q[1]-p[1])
+   const x=split(tri[0],tri[2])
+   const other=y<tri[1][1]?split(tri[0],tri[1]):split(tri[1],tri[2])
+   rows[y-start].push([Math.min(x,other),Math.max(x,other)])
+  }
+ }
+ return rows.map(intervals=>{
+  let edge=-Infinity,gap=0
+  for(const [l,r] of intervals.sort((a,b)=>a[0]-b[0])){
+   if(edge>122 && edge<202)gap=Math.max(gap,l-edge)
+   edge=Math.max(edge,r)
+  }
+  return gap
+ })
+}
+
+test('standard shoulder fit works without a driver and live contact closes the upper fold',()=>{
+ const rig=load('S18-Live-1.0.vrm')
+ for(const [side,sign] of [['left',1],['right',-1]]){
+  const angles=[relaxedArm.swing,relaxedArm.lift,relaxedArm.flex,0,0,0,1]
+  const standard=posedArm(rig,side,angles,'standard')
+  const enhanced=posedArm(rig,side,angles,true)
+  const gap=(pose,yaw)=>axillaOpenings(pose,sign,yaw)[1280-1210]
+  assert.ok(gap(standard,0)<5 && gap(standard,10)<8,side+' excessive default opening')
+  assert.ok(gap(enhanced,0)<.1 && gap(enhanced,10)<.1,side+' missing live contact')
+ }
+})
+
+test('the lat silhouette does not turn sharply inward as the arm falls',()=>{
+ const rig=load('S18-Live-1.0.vrm')
+ // Replay the two frames just before contact. Project the surface with
+ // the same 11 degree close-up used to inspect the top of the fold.
+ const yaw=T.MathUtils.degToRad(11),s=Math.sin(yaw),c=Math.cos(yaw)
+ const eye=405/2/Math.tan(T.MathUtils.degToRad(7))
+ const sequence=[
+  [1.20736,-.03841,.48231,.14253,.14253,-.02997,.85747],
+  [1.26775,-.07288,.33248,.05254,.05254,-.00363,.94746]
+ ]
+ for(const [side,sign] of [['left',1],['right',-1]]){
+  for(const angles of sequence){
+   const pose=posedArm(rig,side,angles,true)
+   for(const p of pose.points){
+    if(!p)continue
+    const x=sign*p.x-170,f=eye/(eye-s*x-c*p.z)
+    p.x=sign*(170+f*(c*x-s*p.z))
+    p.y=1278+f*(p.y-1278)
+   }
+   const edge=Array.from({length:11},(_,i)=>axillaSection(pose,sign,1280+2*i).flank)
+   const reversal=Math.max(...edge.map((x,i)=>Math.max(...edge.slice(0,i+1))-x))
+   assert.ok(reversal<1.5,side+' upper lat reversal '+reversal)
+  }
+ }
+})
+
+test('no isolated daylight above the sleeve opening while lowering or turning',()=>{
+ const rig=load('S18-Live-1.0.vrm')
+ for(const [side,sign] of [['left',1],['right',-1]]){
+  for(const down of [1.25,1.268,1.28,1.29,relaxedArm.swing,1.32,1.34,1.36]){
+   const pose=posedArm(rig,side,[down,relaxedArm.lift,relaxedArm.flex,0,0,0,1],true)
+   for(const yaw of [0,6,8,10,12,14,16,18,20]){
+    const widths=axillaOpenings(pose,sign,yaw)
+    const closed=widths.findIndex(w=>w<.025)
+    assert.ok(closed>=0)
+    const widest=Math.max(...widths.slice(closed))
+    assert.ok(widest<.65,`${side} arm ${down}, turn ${yaw}°, reopened ${widest.toFixed(2)} mm`)
+   }
+  }
  }
 })
 

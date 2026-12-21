@@ -56,7 +56,7 @@ export function flexDriver(suit,bone){
    const turn=-e.setFromQuaternion(rot,'ZYX').x
    const retained=axillaCompression(down)
    const alignment=(1-smoothstep(Math.abs(reach+.093),0,.055))*(1-smoothstep(Math.abs(turn),0,.14))
-   put(side+'ArmContact',smoothstep(down,1.20,1.30)*retained*alignment)
+   put(side+'ArmContact',smoothstep(down,1.235,1.30)*retained*alignment)
    // Blend in the two-sided pressure solve only past first contact.
    if(index[side+'AxillaPress']!==undefined)
     put(side+'AxillaPress',Math.min(1,(1-retained)/fullPress)*alignment)

@@ -1,8 +1,13 @@
-"""blender -b --factory-startup --python-exit-code 1 -P tests/live-contact.py"""
+"""Blender mesh checks or optional continuous sweeps in CPython.
+
+blender -b --factory-startup --python-exit-code 1 -P tests/live-contact.py
+python3 tests/live-contact.py --ccd  # ipctk 1.6.2
+"""
 from pathlib import Path
 import sys
 
-from mathutils.bvhtree import BVHTree
+if '--ccd' not in sys.argv:
+    from mathutils.bvhtree import BVHTree
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -74,9 +79,9 @@ def legs(hip,other,knee,opening):
     check('legs',(y>320)&(y<1100),pose,weights)
 
 
-def arm(side,s,down,reach,roll,bend,rest,turn_offset=0.):
+def arm_fields(side,s,down,reach,roll,bend,rest,turn_offset=0.):
     pose = arm_pose(s,down,reach,bend,roll,rest,turn_offset)
-    contact = smooth(1.20,1.30,down)*compression(down)
+    contact = smooth(1.235,1.30,down)*compression(down)
     arm_rot = Rotation.from_rotvec(pose[side+'UpperArm'])
     total = Rotation.from_rotvec(pose[side+'Shoulder'])*arm_rot
     turn = abs(total.as_euler('xyz')[0])
@@ -91,6 +96,11 @@ def arm(side,s,down,reach,roll,bend,rest,turn_offset=0.):
     weights[side+'AxillaPress'] = min(1,(1-compression(down))/(1-compression(1.36)))*alignment
     weights[side+'AxillaFold'] = smooth(.70,1.19,turn+.30*smooth(.50,.90,reach))*smooth(.50,.95,down)*smooth(.06,.44,reach)
     weights.update({side+'Sleeve'+k:w for k,w in blend([down,reach,turn,bend]).items()})
+    return pose, weights
+
+
+def arm(side,s,*args):
+    pose,weights = arm_fields(side,s,*args)
     return check(side+' shoulder and elbow',(x*s>74)&(x*s<642)&(y>1100),pose,weights)
 
 
@@ -147,6 +157,52 @@ def glove(side, s, raised, thumb):
             assert .80<ratio<1.1,(side,digit,ratio)
 
 
+def standard_shoulder(side, sign, down, reach, turn):
+    # Check the inner seam without any pose-driven field. A skin fitted
+    # only to the hanging arm can fold into itself in forward reach.
+    pose = arm_pose(sign,down,reach,turn_offset=turn)
+    defaults = {k:w for k,w in zip(rig.keys,rig.mesh['weights']) if w}
+    check(side+' standard shoulder',(x*sign>74)&(x*sign<400)&(y>1100),pose,defaults)
+
+
+def sweep_contact():
+    """Check moving triangles between samples as well as at the endpoints."""
+    import ipctk as ipc
+    mask = (abs(x)>90)&(abs(x)<376)&(y>1140)&(y<1490)
+    ids,f = np.unique(rig.tri[mask[rig.tri].all(1)],return_inverse=True)
+    f = f.reshape(-1,3).astype(np.int32)
+    edges = np.unique(np.sort(np.vstack((f[:,[0,1]],f[:,[1,2]],f[:,[2,0]])),axis=1),axis=0)
+    assert len(f)>6000
+    mesh = ipc.CollisionMesh(rig.rest[ids],edges,f)
+    # Ordinary VRM playback retains authored defaults and node constraints.
+    # Only the enhanced pass drives custom pose-space expressions.
+    defaults = {k:w for k,w in zip(rig.keys,rig.mesh['weights']) if w}
+    for enhanced in (False,True):
+        steps = 0
+        for reach,turn in [(-.093,0),(-.08,-.035),(-.11,.04)]:
+            prev = None
+            for down in np.linspace(1.20,1.36,65):
+                pose,weights = {},{}
+                for side,sign in [('left',1),('right',-1)]:
+                    bones,keys = arm_fields(side,sign,down,reach,0,.245,1,turn)
+                    pose.update(bones)
+                    weights.update(keys)
+                q = rig.pose(pose,weights if enhanced else defaults)[0][ids]
+                # IPC assumes linear vertex trajectories inside each step.
+                if prev is None:
+                    assert not ipc.has_intersections(mesh,q),(enhanced,reach,turn,down)
+                else:
+                    assert ipc.is_step_collision_free(mesh,prev,q),(enhanced,reach,turn,down)
+                    steps += 1
+                prev = q
+        print(f'{steps} collision-free arm intervals, custom expressions {enhanced}')
+
+
+if '--ccd' in sys.argv:
+    sweep_contact()
+    sys.exit(0)
+
+
 for side,s in [('left',1),('right',-1)]:
     for raised,thumb in [(0,True),(0,False),(1,True),(2,True),(4,False)]:
         glove(side,s,raised,thumb)
@@ -154,6 +210,7 @@ for side,s in [('left',1),('right',-1)]:
     armpit(side,s)
     for down,reach,roll in [(1.02,.52,1.23),(1.117,.346,1.228),(1.228,.206,1.184),
                              (1.31,.81,.71),(1.22,.99,.88),(1.02,1.13,1.18)]:
+        standard_shoulder(side,s,down,reach,roll)
         for bend in (1.237,2.023):
             arm(side,s,down,reach,0,bend,0,roll)
     for d in range(126):

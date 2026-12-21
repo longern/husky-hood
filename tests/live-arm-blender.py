@@ -112,7 +112,7 @@ for down,reach,turn in [(d,-.093,0) for d in (1.24,1.30,1.303,1.307,1.32,1.34,1.
     press = compression(down)
     expected = {
         'Axilla':press*smooth(1.04,1.295,down)*(1-.76*smooth(-.093,.115,reach))*(1-smooth(.28,.7,reach)),
-        'ArmContact':press*smooth(1.20,1.30,down)*(1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,abs(turn))),
+        'ArmContact':press*smooth(1.235,1.30,down)*(1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,abs(turn))),
         'AxillaPress':min(1,(1-press)/(1-compression(1.36)))*(1-smooth(0,.055,abs(reach+.093)))*(1-smooth(0,.14,abs(turn))),
         'AxillaFold':smooth(.70,1.19,turn+.30*smooth(.50,.90,reach))*smooth(.50,.95,down)*smooth(.06,.44,reach)
     }

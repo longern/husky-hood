@@ -26,15 +26,20 @@
 
 `trunk.finish` 在 `torso.finish` 之后运行。它重塑胸腹和背部，把腋下接触形变分别写入 `Suit` 的 `leftAxilla`、`rightAxilla` 形态键。Blender 读取上臂相对于上胸的姿态，网页根据同一组下垂角和前伸角计算权重。手臂贴近时，前腋襞从上臂内侧前方掠过。抬臂后，形态键回到零。两侧可独立动作。调整形态键时一起核对 `trunk.py` 的驱动表达式与 `elbow.js` 的 `axillaWeight`。
 
-自然垂臂时，躯干沿背阔肌向腰侧收窄。前腋襞上方仍能与上臂重叠，下方保留渐开的间隙。`axillary.flank_support` 限定 `trunk.contact` 横向包覆的区域，`fold_inset` 控制腋褶上端，`fold_shear` 控制前伸内旋时的相对滑动。VRM 0.x 仅使用基础 `Axilla` 修正。
+自然垂臂时，躯干沿背阔肌向腰侧收窄。`axillary.latissimus` 在绑定姿态塑造从肋侧向腋后襞延伸的底形。`fold_path` 在垂臂姿态中让腋褶两侧沿同一条弧线转弯，再反算回 `Axilla`。前腋襞上方仍能与上臂重叠，下方保留渐开的间隙。`axillary.flank_support` 限定 `trunk.contact` 横向包覆的区域，`fold_inset` 控制腋褶上端，`fold_shear` 控制前伸内旋时的相对滑动。VRM 0.x 仅使用基础 `Axilla` 修正。
 
-VRM 1.0 在两个姿势下离线求解局部四面体的准静态接触。以蒙皮后的胸壁近似深层支撑，法向约束强、切向约束弱。上臂内侧随垂臂贴近，躯干侧不预设向外的推力。网页按姿势混合结果，不逐帧求解肌肉和筋膜。`Axilla` 和 `ArmContact` 共用 `axillaCompression` 曲线。下垂角为包含绑定修正的弧度值，自然站姿为 1.303，内收到 1.36 时保留约 38% 的基础形变。`AxillaPress` 在 1.30 到 1.36 之间补入深度挤压，前伸和转臂时减弱。Blender 控制笼与 VRM 网格采样不同，接触量单独校正。
+VRM 1.0 在两个姿势下离线求解局部四面体的准静态接触。第二次求解以初次贴合的形状为参考构形，把进一步内收产生的骨骼位移作为载荷，先释放腋褶边缘再计算接触。接触约束的目标间距为 0.18 mm，深度内收时为 0.225 至 0.305 mm。实际距离还会受到三角面离散和形态键插值的影响。以蒙皮后的胸壁近似深层支撑，法向约束强、切向约束弱。上臂内侧随垂臂贴近，躯干侧不预设向外的推力。网页按姿势混合结果，不逐帧求解肌肉和筋膜。`Axilla` 和 `ArmContact` 共用 `axillaCompression` 曲线。下垂角为包含绑定修正的弧度值，自然站姿为 1.303，内收到 1.36 时保留约 38% 的基础形变。`AxillaPress` 在 1.30 到 1.36 之间补入深度挤压，前伸和转臂时减弱。Blender 控制笼与 VRM 网格采样不同，接触量单独校正。
 
-从当前工程重烘焙时，以下命令更新 VRM 1.0 的 `ArmContact` 和 `AxillaPress`，再写入另存的 Blender 工程，保留基础 `Axilla`、手套和肩臂造型。修改基础腋褶时还需同步两份 VRM 和控制笼的 `Axilla`。用 `tests/live-rig.mjs` 核对正面截面与渐变间隙，用 `tests/live-contact.py`、`tests/live-arm-blender.py` 检查实际贴合与穿模。
+VRM 1.0 发布前，`shoulder_fit.py` 把多姿势接触结果的一部分拟合到默认网格和原有的四个骨骼权重。在手臂前伸、下垂、内旋的样本上同时约束相交和腋后襞曲率。左右按位置和关节名镜像。普通播放器按 VRM 1.0 约束和默认形态键显示，保留上臂与躯干之间逐渐张开的空隙。本站默认根据动作驱动同一份文件里的剩余形变。下垂角在 1.235 到 1.30 之间逐渐加载 `ArmContact`。抬臂时卸载，避免上臂牵出背阔肌尖角。无需第二份网页专用模型。
+
+以下局部重烘焙命令使用完整导出步骤保留的 `build/live/S18-unfitted.vrm`。该文件是拟合前的接触解，未保留时先按下文从基础网格导出。Blender 控制笼使用此阶段的原始修正。发布 VRM 的 `Suit.extras.shoulderFit` 标记表示默认网格已改变，其修正只包含剩余位移，不能用于重烘焙或直接写回 Blender。用 `tests/live-rig.mjs` 核对两种播放方式的截面、收臂时的回折和转身时的独立开口，用 `tests/live-contact.py`、`tests/live-arm-blender.py` 检查贴合与穿模。
+
+可选的连续碰撞测试用普通 Python 安装 `ipctk==1.6.2` 后运行 `python3 tests/live-contact.py --ccd`。测试覆盖左右腋下在三条收臂轨迹上的线性顶点运动，分别使用默认权重和自动姿势驱动。IPC 只参与离线验证。VRM 1.0 的自定义表情保存了形变数据，普通播放器需要实现关节角度到 `s18_*` 表情权重的映射才能复现本项目的接触效果。
 
 ```sh
-OPENBLAS_NUM_THREADS=1 python3 model/live/softbody.py --axilla-only
-blender -b live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- live/S18-Live-1.0.vrm build/S18-pressed.blend --axilla-only
+OPENBLAS_NUM_THREADS=1 python3 model/live/softbody.py --axilla-only build/live/S18-unfitted.vrm
+blender -b live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm build/S18-pressed.blend --axilla-only
+OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm live/S18-Live-1.0.vrm
 ```
 
 在 `trunk.py` 的 `front_panel` 中，`sections` 的首列为离地高度，后续各列按 `radii` 对应的横向位置填写前后深度，均以毫米计。左右镜像后做双三次样条插值。胸肌下缘和腹部横纹在曲面上单独过渡。乳头处沿用 HM08 的同心边环，在同一层乳胶上做小幅起伏。调整位置时同时改动边环位移和隆起中心，避免在稀疏面上出现尖角。网页使用棚灯和材质反射，外部 VRM 软件使用各自的灯光。
@@ -87,11 +92,13 @@ VRM 1.0 用十个 `Curl` 形态键补偿线性蒙皮在指节弯曲时的压扁�
 
 每条腿使用两层屈膝修正。`KneeFlex` 在原有弹性层上加入髌骨和膝窝两侧的支撑。`KneePress` 控制大腿后侧和小腿肚之间的间距，约 82° 到 98° 时权重最大，约 119° 时卸载完毕，此时基础形变已使两侧靠近。调整 `softbody.py` 的 `knee_relief` 或 `knee_press` 后，检查侧面、后斜面和正背面。修改驱动曲线时同步更新 `flex.mjs` 及 `tests/live-contact.py` 的 `knee_weights`。
 
-在 Blender 基础模型重建和 VRM 导出完成后，从仓库根目录依次执行以下命令。`softbody.py` 可重复烘焙形态键。修改扭转骨权重时先重新导出基础 VRM。`arm_blender.py` 每次读取 `build/live` 中还未加入扭转骨的工程，覆盖 `live/` 中的发布工程。手工修改请先另存。先校验动作再按下节重建网页。
+在 Blender 基础模型重建和 VRM 导出完成后，从仓库根目录依次执行以下命令。`softbody.py` 应在肩部拟合前烘焙形态键。重建时先重新导出基础 VRM。`arm_blender.py` 每次读取 `build/live` 中还未加入扭转骨的工程，覆盖 `live/` 中的发布工程。手工修改请先另存。先校验动作再按下节重建网页。
 
 ```sh
 OPENBLAS_NUM_THREADS=1 python model/live/softbody.py
-blender -b build/live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- live/S18-Live-1.0.vrm live/S18-Live.blend
+cp live/S18-Live-1.0.vrm build/live/S18-unfitted.vrm
+blender -b build/live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm live/S18-Live.blend
+OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm live/S18-Live-1.0.vrm
 blender -b live/S18-Live.blend --python-exit-code 1 -P tests/live-arm-blender.py
 blender -b --factory-startup --python-exit-code 1 -P tests/live-contact.py
 node --test tests/live-*.mjs

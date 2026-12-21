@@ -31,6 +31,47 @@ def fold_inset(v):
     return -6*np.sign(x)*band*smooth(1272,1311,y)*smooth(1335,1314,y)
 
 
+def latissimus(v):
+    """Sculpt the posterior axillary fold on the unposed S18, in mm."""
+    x,y,z = v.T
+    u,side = abs(x),np.sign(x)
+    d = np.zeros_like(v)
+    # Sweep the broad sheet from the ribs towards the posterior insertion.
+    ridge = smooth(1100,1225,y)*smooth(1355,1302,y)
+    sweep = 125+.36*(y-1180)
+    back = ridge*np.exp(-((u-sweep)/41)**2-((z+57-.166*(y-1200))/34)**2)
+    edge = np.exp(-((y-1270)/28)**2-((u-166)/27)**2-((z+38)/22)**2)
+    d[:,0] = side*(1.3*back+.58*edge)
+    d[:,2] = -4.4*back-2.3*edge
+
+    # Flatten the lateral apex and blend into the humeral end of the fold.
+    belly = np.exp(-((y-1276)/27)**2-((z-7)/31)**2)*smooth(146,171,u)*smooth(202,184,u)
+    crest = np.exp(-((u-185.5)/10.5)**2-((z+2)/16)**2-((y-1286)/18)**2)
+    band = np.exp(-((u-201)/22)**2-((y-1310)/30)**2-((z+26)/22)**2)
+    d[:,0] += side*(1.35*band*smooth(212,193,u)-2.6*belly-1.06*crest)
+    d[:,1] -= .6*band
+    d[:,2] -= .9*band
+    mask = smooth(78,108,u)*smooth(275,245,u)*smooth(1400,1368,y)*smooth(65,38,z)*smooth(-132,-92,z)
+    return d*mask[:,None]
+
+
+def fold_path(pos, skin):
+    """Curve both sides of the left crease together in the lowered pose.
+
+    Bend the common path in depth without squeezing the two walls together.
+    Invert the blended bone transforms to store the result in the Axilla key.
+    """
+    x,y,z = pos.T
+    band = smooth(1238,1306,y)*smooth(1350,1312,y)*smooth(55,18,abs(x-170))*smooth(55,30,abs(z))
+    dx = -5.6*np.exp(-((z+22)/23)**2)*band
+    dx += .65*np.exp(-((y-1302)/10.5)**2-((z-3)/18)**2)*smooth(35,15,abs(x-170))
+    move = np.zeros_like(pos)
+    move[:,0] = dx
+    active = dx!=0
+    move[active] = np.linalg.solve(skin[active],move[active,:,None])[:,:,0]
+    return move
+
+
 def axillary_contact(rig):
     weight = compression(1.303)
     s, skin = rig.pose(arm_pose(1), {'leftAxilla':weight})
@@ -48,10 +89,67 @@ def axillary_press(rig):
     full = {'leftAxilla':1., 'leftArmContact':1., 'ArmContours':1.}
     onset,_ = rig.pose(arm_pose(1,1.30),full)
     loaded,skin = rig.pose(arm_pose(1,1.36),full)
-    return _solve(rig,onset,skin,loaded)
+    # Release the free edges of the sleeve before solving. Doing it after
+    # the solve moves the triangles away from their contact constraints.
+    x,y,z=onset.T
+    rx=rig.rest[:,0]
+    window=smooth(54,16,abs(x-170))*smooth(58,22,abs(z))*smooth(1195,1238,y)*smooth(1310,1288,y)
+    window*=1-smooth(240,270,rx)*smooth(1290,1240,y)*smooth(16,42,-z)
+    restored=(1-compression(1.36))*(rig.keys['leftAxilla']+rig.keys['leftArmContact'])
+    load=loaded-np.einsum('ijk,ik->ij',skin,restored*(1-window[:,None]))
+    return _solve(rig,onset,skin,load,restored*window[:,None])
 
 
-def _solve(rig, s, skin, loaded=None):
+def contact_rows(U,f,ed,ux,*,spatial=False):
+    """Return barycentric separation constraints for a projected contact patch."""
+    # Both sides of crease sample common yz projection on their triangles.
+    # Use surface vertices + edge crossings, recalculated outside each solve.
+    i,j=ed.T
+    d=U[j,1:]-U[i,1:]
+    def cross(a,b):return a[...,0]*b[...,1]-a[...,1]*b[...,0]
+    a,b,c=U[f].transpose(1,0,2)
+    N=units(np.cross(b-a,c-a))
+    A=(b-a)[:,1:]
+    B=(c-a)[:,1:]
+    P=a[:,1:]
+    dist=cross(A,B)
+    if spatial:
+        # Avoid quadratic arrays when fitting a complete sequence of poses.
+        p,l=cKDTree(U[:,1:]).sparse_distance_matrix(cKDTree(P),23,output_type="coo_matrix").nonzero()
+    else:
+        p,l=np.where((abs(U[:,None,1:]-P[None,:,:])<23).all(2))
+    keep=(p[:,None]!=f[l]).all(1)&(abs(dist[l])>.5)
+    p,l=p[keep],l[keep]
+    D=U[p,1:]-P[l]
+    u=cross(D,B[l])/dist[l]
+    v=cross(A[l],D)/dist[l]
+    k=(u>=-1e-7)&(v>=-1e-7)&(u+v<1.0000001)&(abs(ux[p]-ux[f[l]].mean(1))>8)
+    p,l,u,v=p[k],l[k],u[k],v[k]
+    idx=np.column_stack([p,f[l]])
+    nn=N[l]*np.sign(N[l,0,None])
+    coeff=np.stack([np.ones(len(u)),u+v-1,-u,-v],1)*np.sign(N[l,0,None])
+    cent=(U[i,1:]+U[j,1:])/2
+    tree=cKDTree(cent)
+    pairs=tree.query_pairs(20,output_type="ndarray") if spatial else np.array(list(tree.query_pairs(20)))
+    p,l=pairs.T
+    k=(abs(ux[ed[p]].mean(1)-ux[ed[l]].mean(1))>10)&(i[p]!=i[l])&(i[p]!=j[l])&(j[p]!=i[l])&(j[p]!=j[l])
+    p,l=p[k],l[k]
+    D=U[i[l],1:]-U[i[p],1:]
+    det=cross(d[p],d[l])
+    det[abs(det)<1.e-9]=np.nan
+    u=cross(D,d[l])/det
+    v=cross(D,d[p])/det
+    k=(u>0)&(v>0)&(u<1)&(v<1)
+    p,l,u,v=p[k],l[k],u[k],v[k]
+    edges=np.column_stack([ed[p],ed[l]])
+    orient=np.sign(ux[ed[p]].mean(1)-ux[ed[l]].mean(1))
+    ne=units(np.cross(U[j[p]]-U[i[p]],U[j[l]]-U[i[l]]))
+    ne*=np.sign(ne[:,0,None])
+    weights=np.stack([1-u,u,v-1,-v],1)*orient[:,None]
+    return np.vstack([idx,edges]),np.vstack([coeff,weights]),np.vstack([nn,ne])
+
+
+def _solve(rig, s, skin, loaded=None, restore=None):
     x,y,z = s.T
     rx = rig.rest[:,0]
     h = rig.tri
@@ -61,7 +159,7 @@ def _solve(rig, s, skin, loaded=None):
     faces=h[mask[h].all(1)]
     ii,f=np.unique(faces,return_inverse=True)
     f=f.reshape(faces.shape)
-    r=(s if loaded is None else loaded)[ii]
+    r=s[ii]
     n=len(ii)
     a,b,c=r[f].transpose(1,0,2)
     norm=np.cross(b-a,c-a)
@@ -112,12 +210,13 @@ def _solve(rig, s, skin, loaded=None):
         d=np.minimum(J*orientation-15,0)
         g=scatter(co*(d*orientation)[:,None,None])
         g[:n]=0
-        return .5*(d@d+10*q@q),g.ravel()+10*q
-    sol=minimize(quality,np.zeros(e.size),jac=True,method='L-BFGS-B',options={'maxiter':150})
+        return .5*(d@d+2*q@q),g.ravel()+2*q
+    sol=minimize(quality,np.zeros(e.size),jac=True,method='L-BFGS-B',options={'maxiter':460})
     e=e+sol.x.reshape(-1,3)
     M=mat(e)
     V=np.linalg.det(M)*orientation/6
-    assert V.min()>0
+    if not np.isfinite(V).all() or V.min()<=0:
+        raise ValueError('Invalid reference tetrahedron in armpit')
     invM=np.linalg.inv(M)
 
     # Stable Neo-Hookean energy per unit rest volume.
@@ -145,58 +244,20 @@ def _solve(rig, s, skin, loaded=None):
     if loaded is None:
         # Let the proximal inner sleeve settle medially as the arm drops.
         # Leave the distal gap open and solve any pressure at the fold.
-        seat=sleeve*smooth(1217,1277,Y)*smooth(1330,1302,Y)
+        seat=sleeve*smooth(1218,1277,Y)*smooth(1330,1302,Y)
         seat*=smooth(54,17,abs(Z+4))*smooth(43,16,abs(X-174))
         seat[bounds]=0
-        base[2*n:,0]-=4.85*seat
+        base[2*n:,0]-=(4.6+3.0*smooth(1262,1295,Y))*seat
 
     # Finite attachment stiffness at deep boundary. Keep outer perimeter anchored.
-    goal=base[2*n:].copy()
+    # Measure strain against the seated, unpenetrated state. Apply the
+    # second skeletal motion as boundary travel through all three layers.
+    travel=np.zeros_like(r) if loaded is None else (loaded-s)[ii]
+    goal=base[2*n:]+travel
     base[2*n:]=e[2*n:]
+    base+=np.tile(travel,(3,1))
     free[2*n:]=True
     free[bounds+2*n]=False
-
-    def constraints(U):
-        # Both sides of crease sample common yz projection on their triangles.
-        # Use surface vertices + edge crossings, recalculated outside each solve.
-        i,j=ed.T
-        d=U[j,1:]-U[i,1:]
-        def cross(a,b):return a[...,0]*b[...,1]-a[...,1]*b[...,0]
-        a,b,c=U[f].transpose(1,0,2)
-        N=units(np.cross(b-a,c-a))
-        A=(b-a)[:,1:]
-        B=(c-a)[:,1:]
-        P=a[:,1:]
-        dist=cross(A,B)
-        p,l=np.where((abs(U[:,None,1:]-P[None,:,:])<23).all(2))
-        keep=(p[:,None]!=f[l]).all(1)&(abs(dist[l])>.5)
-        p,l=p[keep],l[keep]
-        D=U[p,1:]-P[l]
-        u=cross(D,B[l])/dist[l]
-        v=cross(A[l],D)/dist[l]
-        k=(u>=-1e-7)&(v>=-1e-7)&(u+v<1.0000001)&(abs(ux[p]-ux[f[l]].mean(1))>8)
-        p,l,u,v=p[k],l[k],u[k],v[k]
-        idx=np.column_stack([p,f[l]])
-        nn=N[l]*np.sign(N[l,0,None])
-        coeff=np.stack([np.ones(len(u)),u+v-1,-u,-v],1)*np.sign(N[l,0,None])
-        cent=(U[i,1:]+U[j,1:])/2
-        pairs=np.array(list(cKDTree(cent).query_pairs(20)))
-        p,l=pairs.T
-        k=(abs(ux[ed[p]].mean(1)-ux[ed[l]].mean(1))>10)&(i[p]!=i[l])&(i[p]!=j[l])&(j[p]!=i[l])&(j[p]!=j[l])
-        p,l=p[k],l[k]
-        D=U[i[l],1:]-U[i[p],1:]
-        det=cross(d[p],d[l])
-        det[abs(det)<1.e-9]=np.nan
-        u=cross(D,d[l])/det
-        v=cross(D,d[p])/det
-        k=(u>0)&(v>0)&(u<1)&(v<1)
-        p,l,u,v=p[k],l[k],u[k],v[k]
-        edges=np.column_stack([ed[p],ed[l]])
-        orient=np.sign(ux[ed[p]].mean(1)-ux[ed[l]].mean(1))
-        ne=units(np.cross(U[j[p]]-U[i[p]],U[j[l]]-U[i[l]]))
-        ne*=np.sign(ne[:,0,None])
-        weights=np.stack([1-u,u,v-1,-v],1)*orient[:,None]
-        return np.vstack([idx,edges]),np.vstack([coeff,weights]),np.vstack([nn,ne])
 
     # The local deep normal is derived from the smoothed surface.
     # Only the normal component gets the extra support term.
@@ -235,8 +296,8 @@ def _solve(rig, s, skin, loaded=None):
 
     U=base.copy()
 
-    for k in [60,120,260,520,1000,1800,3400,4800]:
-        ci,coeff,nn=constraints(U[:n])
+    for k in [60,120,260,520,1000,1800,3400,7000,15000,32000]:
+        ci,coeff,nn=contact_rows(U[:n],f,ed,ux)
         cn=coeff[:,:,None]*nn[:,None,:]
         # Determine which side belongs to the arm before overlap, even
         # when the loaded mesh has already passed through the flank.
@@ -246,12 +307,12 @@ def _solve(rig, s, skin, loaded=None):
         else:
             valid=(refgap>.06)&(refgap<13)&(ux[ci].min(1)<209)&(ux[ci].max(1)>228)
         cn,ci=cn[valid],ci[valid]
-        margin=.28
+        margin=0.18
         if loaded is not None:
             # Leave travel for tangential sliding at the anterior edge
             # when interpolating between the centred and rolled sleeve.
             pos=U[ci].mean(1)
-            margin=.36+.58*smooth(-7.,4.,pos[:,2])*smooth(38.,16.,abs(pos[:,1]-1256))
+            margin=.225+.08*smooth(-7.,4.,pos[:,2])*smooth(38.,16.,abs(pos[:,1]-1256))
         sol=minimize(elastic,(U-base)[free].ravel(),jac=True,method='L-BFGS-B',options={'maxiter':105,'ftol':1e-8,'maxcor':8})
         U[free]=base[free]+sol.x.reshape(-1,3)
         J=np.linalg.det(mat(U)@invM)
@@ -259,17 +320,12 @@ def _solve(rig, s, skin, loaded=None):
     if not np.isfinite(J).all() or J.min() <= 0:
         raise ValueError('Inverted tetrahedron in armpit')
     local = np.zeros_like(s)
-    local[ii] = np.linalg.solve(skin[ii],(U[:n]-r)[:,:,None])[:,:,0]
+    local[ii] = np.linalg.solve(skin[ii],(U[:n]-base[:n])[:,:,None])[:,:,0]
     name='ArmContact'
     if loaded is not None:
         # Store the residual relative to the existing two driven fields.
-        # Taper the restoration outside the solved contact zone.
         name='AxillaPress'
-        window=smooth(54,16,abs(x-170))*smooth(58,22,abs(z))*smooth(1195,1238,y)*smooth(1320,1282,y)
-        # Release the back of the sleeve below the fold. Restoring the
-        # entire unloaded contour there forms a ridge on the free surface.
-        window *= 1-smooth(240,270,rx)*smooth(1290,1240,y)*smooth(16,42,-z)
-        local += (1-compression(1.36))*(rig.keys['leftAxilla']+rig.keys['leftArmContact'])*window[:,None]
+        local+=restore
     # Mirror the solved contact, joining all UV splits in rest space.
     ids = np.flatnonzero(np.any(local,axis=1))
     distance, mirrored = cKDTree(rig.rest).query(rig.rest[ids]*[-1,1,1])
