@@ -5,6 +5,7 @@ import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
 import {createGlrCapture} from './glr-capture.mjs'
 import {createHmrCapture} from './hmr-capture.mjs'
 import {handCapture} from './hand-capture.mjs'
+import {relaxDigits} from './hand-motion.mjs'
 import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
 import {relaxedArm} from './elbow.js'
 
@@ -415,7 +416,7 @@ function draw(){
   const rest=mix('rest'+side,a?0:1-go,sm)
   const turn=mix('turn'+side,a?.turn??0,sm)
   const plane=mix('plane'+side,go,sm)
-  for(const fn of ['Index','Middle','Ring','Little'])for(const part of ['Proximal','Intermediate','Distal'])bone(side+fn+part)?.rotation.set(0,0,-s*(.19-.155*up))
+  relaxDigits(bone,side,s,.19-.155*up)
   const wrist=hands.drive(side,s,now,dt,ease,up,a)
   fitArm(side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t),rest,turn,wrist)
  }

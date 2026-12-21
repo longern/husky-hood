@@ -5,6 +5,7 @@ import {relaxedArm} from './elbow.js'
 import {createStudio} from './studio.mjs'
 import {loadRig} from './avatar-runtime.mjs'
 import {bindMotion} from './motion.js'
+import {relaxDigits} from './hand-motion.mjs'
 
 // The standalone player and the homepage both mount this scene.
 export async function mountLive(root, avatar, readTracking, signal, ui) {
@@ -49,9 +50,7 @@ function pose(mode='stand',t=0){
    let lift=mode==='wave'&&s===1
    setArm(l,s,lift?.632:relaxedArm.swing,lift?.33:relaxedArm.lift,
            lift?1.91:relaxedArm.flex,lift?1:0,lift?1:0,lift?.3*Math.sin(t*6):0,lift?0:1)
-   for(let fn of ['Index','Middle','Ring','Little']){
-    for(let seg of ['Proximal','Intermediate','Distal'])bone(l+fn+seg)?.rotation.set(0,0,-s*(lift?.05:.19))
-   }
+   relaxDigits(bone,l,s,lift?.05:.19)
   }
   if(mode==='wave'){expr('happy',.66);bone('head').rotation.z=-.095}
   if(mode==='blink')expr('blink',1)

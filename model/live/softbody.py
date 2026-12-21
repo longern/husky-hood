@@ -3,6 +3,7 @@ import json
 import struct
 from pathlib import Path
 import arm_psd
+import glove
 import elbow_psd
 import hinge_fit
 from portable import prepare as prepare_vrm
@@ -257,19 +258,9 @@ def fit_gloves(rig, graph):
 
 
 def finger_shapes(rig, graph, side, sign):
-    """Independent elastic patches, driven by each finger's local bend."""
     for digit in ('Index','Middle','Ring','Little','Thumb'):
         name = side+digit
-        influence = np.array([n.startswith(name) for n in rig.names])
-        mask = (influence[rig.j]*rig.w).sum(1)
-        for _ in range(4):
-            mask = np.maximum(mask,graph@mask)
-        angles = [[0,0,-a] for a in np.radians([70,88,50])]
-        if digit=='Thumb':
-            angles = [[.22,-.39,-1.08],[.22,.31,-.04],[0,.75,0]]
-        pose = {name+level:Rotation.from_euler('XYZ',[x,sign*y,sign*z]).as_rotvec()
-                for level,(x,y,z) in zip(('Proximal','Intermediate','Distal'),angles)}
-        yield name+'Curl',pad_region(rig,mask,pose,5,1)
+        yield name+'Curl', glove.curl(rig,graph,name,sign)
 
 
 def shapes(rig, sign):
@@ -506,6 +497,7 @@ def write_vrm(doc, data, path):
 def bake(rig, pressure):
     graph = hand_graph(rig)
     fit_gloves(rig,graph)
+    glove.apply_sculpt(rig,False,normals)
     updates = dict(pressure)
     contours = arm_relief(rig,1)+arm_relief(rig,-1)
     # Keep the proximal inward-facing patch unchanged where it touches the ribs.
@@ -533,8 +525,9 @@ if __name__=='__main__':
     # Avoid adding pose-driven morphs that VRM 0.x players do not drive.
     path = AVATAR.with_name('S18-Live.vrm')
     compat = Rig(path)
-    if not compat.mesh['extras'].get('gloveFit'):
+    if not compat.mesh['extras'].get('handSculpt'):
         fit_gloves(compat, hand_graph(compat))
+        glove.apply_sculpt(compat,True,normals)
         write_vrm(compat.doc,compat.body,path)
     model = Rig(rebake=True)
     arm_psd.add_twists(model)

@@ -73,7 +73,8 @@ export function flexDriver(suit,bone){
    if(index[side+'IndexCurl']!==undefined){
     for(const digit of ['Index','Middle','Ring','Little']){
      const hinge=q(digit+'Intermediate')
-     put(side+digit+'Curl',-s*2*Math.atan2(hinge.z,hinge.w)/1.53)
+     const bend=clamp(-s*2*Math.atan2(hinge.z,hinge.w)/1.53,0,1)
+     put(side+digit+'Curl',bend*(.24+.76*bend))
     }
     // VRM 1.0 calls the first thumb bone Metacarpal.
     const thumb=q('ThumbMetacarpal')

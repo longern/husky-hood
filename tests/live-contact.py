@@ -29,6 +29,7 @@ def check(region,mask,pose,weights):
         if i<j and set(f[i]).isdisjoint(f[j]):
             raise AssertionError((region,weights,xyz[f[i]].mean(0),xyz[f[j]].mean(0)))
     checks += 1
+    return xyz
 
 
 def elbow_contact(side,sign):
@@ -99,9 +100,10 @@ def glove(side, s, raised, thumb):
         a,b,c,fan = closed[i] if i>=raised else (3,4,5,[12,0,-6,-10][i])
         for level,bend,spread in zip(levels,(a,b,c),(fan,0,0)):
             pose[side+digit+level] = Rotation.from_euler('ZYX',[-s*bend,-s*spread,0],degrees=True).as_rotvec()
-        weights[side+digit+'Curl'] = min(1,np.radians(b)/1.53)
+        bend = min(1,np.radians(b)/1.53)
+        weights[side+digit+'Curl'] = bend*(.24+.76*bend)
     reach = [0,.06,1,1,1][raised] if thumb else 0
-    angles = [[.22+.08*reach,-.39+.21*reach,-1.08+.36*reach],
+    angles = [[.22+.08*reach,-.39+.21*reach,(-1.115 if not raised else -1.08)+.36*reach],
               [.22,.31+.13*reach,-.04],[0,.75,0]] if thumb else [[0,-.64,0],[0,0,0],[0,-.1,0]]
     for level,(rx,ry,rz) in zip(levels,angles):
         rotation = Rotation.from_euler('XYZ',[rx,s*ry,s*rz])
@@ -109,8 +111,16 @@ def glove(side, s, raised, thumb):
             axis = np.array([1,-s*.1,s*.27])
             rotation *= Rotation.from_rotvec(.73*axis/np.linalg.norm(axis))
         pose[side+'Thumb'+level] = rotation.as_rotvec()
-    weights[side+'ThumbCurl'] = -angles[0][2]/1.08
-    check(side+' glove',x*s>645,pose,weights)
+    weights[side+'ThumbCurl'] = min(1,-angles[0][2]/1.08)
+    xyz = check(side+' glove',x*s>645,pose,weights)
+    if raised==0 and thumb:
+        # Follow the same dorsal and palmar vertices through flexion.
+        # A flattened hinge can pass the triangle overlap check.
+        for digit in ('Index','Middle','Ring','Little'):
+            centre = -rig.ib[rig.names.index(side+digit+'Intermediate'),:3,3]
+            a,b = [np.argmin(np.linalg.norm(rig.rest-centre-[0,h,0],axis=1)) for h in (21,-10)]
+            ratio = np.linalg.norm(xyz[a]-xyz[b])/np.linalg.norm(rig.rest[a]-rig.rest[b])
+            assert .80<ratio<1.1,(side,digit,ratio)
 
 
 for side,s in [('left',1),('right',-1)]:

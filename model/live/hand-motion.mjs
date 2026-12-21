@@ -7,6 +7,16 @@ const joints=['Proximal','Intermediate','Distal']
 const thumb=['Metacarpal','Proximal','Distal']
 const thumbAxis=[new Vector3(1,-.1,.27).normalize(),new Vector3(1,.1,-.27).normalize()]
 const sides=['left','right']
+// At rest the little finger hangs lower and the terminal joints
+// flex less than the middle joints. Use the same pose on tracking loss.
+const relaxed=[[.66,.76,.47],[.79,.91,.57],[.96,1,.67],[1.14,1.22,.78]]
+const contact=[1.074,1.099,.734]
+
+export function relaxDigits(bone,side,s,rest){
+ for(let j=0;j<4;j++)for(let k=0;k<3;k++){
+  bone(side+fingers[j]+joints[k])?.rotation.set(0,0,-s*rest*relaxed[j][k],'ZYX')
+ }
+}
 
 // The video itself is unmirrored. The S17b selfie convention maps Pose
 // wrist 16 (the user's right) to the avatar's left. Prefer the corresponding
@@ -75,16 +85,25 @@ export function measureHand(item,s,aspect){
  const width=metric.local[5].distanceTo(metric.local[17])
  const reach=(metric.local[4].z-metric.local[5].z)/width
  const opening=clamp(.32*(Math.atan2(a.z,a.x)-.49)+.72*reach,.08,.64)
- return {digits,fold,opening,rotation:image.rotation.slerp(metric.rotation,.32)}
+ // Use both 3D estimates in palm widths. Projected overlap alone is
+ // common for a closed fist and for fingers crossing at different depths.
+ const proximity=p=>p[4].distanceTo(p[8])/p[5].distanceTo(p[17])
+ const gap=Math.max(proximity(metric.local),proximity(image.local))
+ const fist=smoothstep(digits[0].b,1.25,1.5)*smoothstep(digits[1].b,1,1.5)
+ const pinch=(1-smoothstep(gap,.095,.34))*(1-fist)
+ return {digits,fold,opening,pinch,rotation:image.rotation.slerp(metric.rotation,.32)}
 }
 
 function poseDigits(bone,side,s,pose,rest,mix){
+ const pinch=pose.pinch*mix
  for(let j=0;j<4;j++){
   const d=pose.digits[j]
   const turns=[d.a,d.b,d.c]
+  const fan=(j?d.fan:lerp(d.fan,-.025,pose.pinch))*mix
   for(let k=0;k<3;k++){
    const finger=bone(side+fingers[j]+joints[k])
-   finger?.rotation.set(0,k?0:-s*d.fan*mix,-s*lerp(rest,turns[k],mix),'ZYX')
+   const bend=j?turns[k]:lerp(turns[k],contact[k],pose.pinch)
+   finger?.rotation.set(0,k?0:-s*fan,-s*lerp(rest*relaxed[j][k],bend,mix),'ZYX')
   }
  }
  // Sweep outside the bent index before opposing it. There is more
@@ -93,13 +112,17 @@ function poseDigits(bone,side,s,pose,rest,mix){
  const free=i=>1-smoothstep(pose.digits[i].b*mix/1.53,.1,.8)
  const cross=free(0)*(.06+.94*free(1))*f
  const spread=pose.opening*mix*(1-f)+.39*f+.36*arc-.21*cross
- const bend=1.08*f*(2-f)-.36*cross
- bone(side+'Thumb'+thumb[0])?.rotation.set(.22*f+.08*cross,-s*spread,-s*bend,'XYZ')
- bone(side+'Thumb'+thumb[1])?.rotation.set(.22*f,s*(.31*f-.21*arc+.13*cross),-s*.04*f,'XYZ')
+ const bend=1.08*f*(2-f)-.36*cross+.035*f*(1-free(0))
+ // Oppose the fitted S18 tips at contact without snapping the other
+ // three digits to a canned gesture or translating any joint.
+ const oppose=(v,target)=>lerp(v,target,pinch)
+ const sweep=.22*pinch*(1-pinch)
+ bone(side+'Thumb'+thumb[0])?.rotation.set(oppose(.22*f+.08*cross,.223),-s*oppose(spread,.458),-s*(oppose(bend,.893)+sweep),'XYZ')
+ bone(side+'Thumb'+thumb[1])?.rotation.set(oppose(.22*f,.167),s*oppose(.31*f-.21*arc+.13*cross,.201),-s*oppose(.04*f,.031),'XYZ')
  // Roll the thumb pad toward the fingers along the fitted distal axis.
  const tip=bone(side+'Thumb'+thumb[2])
- tip?.rotation.set(0,s*(.85*f-.1*mix),0)
- tip?.rotateOnAxis(thumbAxis[s===1?0:1],.73*f)
+ tip?.rotation.set(0,s*oppose(.85*f-.1*mix,.62),0)
+ tip?.rotateOnAxis(thumbAxis[s===1?0:1],oppose(.73*f,.569))
 }
 
 // Solve orientation relative to the moving forearm. Separate pronation
@@ -139,7 +162,7 @@ export function createHandDriver(bone){
   if(!st.pose)st.pose={...goal,digits:goal.digits.map(d=>({...d})),rotation:goal.rotation.clone()}
   const {pose}=st
   pose.rotation.slerp(goal.rotation,rate)
-  for(const k of ['fold','opening'])pose[k]=lerp(pose[k],goal[k],rate)
+  for(const k of ['fold','opening','pinch'])pose[k]=lerp(pose[k],goal[k],rate)
   for(let i=0;i<4;i++)for(const k of ['a','b','c','fan'])pose.digits[i][k]=lerp(pose.digits[i][k],goal.digits[i][k],rate)
   poseDigits(bone,side,s,pose,.19-.155*up,st.mix)
   st.aim=lerp(st.aim??0,Number(!!arm&&active),rate)

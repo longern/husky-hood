@@ -243,6 +243,11 @@ test('individual glove correctives follow normalized VRM finger joints and retur
    flex()
    assert.ok(weight(side+finger+'Curl')>.99)
    assert.equal(weight((s===1?'right':'left')+finger+'Curl'),0)
+   if(!thumb){
+    joint.rotation.z=-s*1.53/2
+    flex()
+    assert.ok(Math.abs(weight(side+finger+'Curl')-.31)<1e-5)
+   }
    joint.rotation.z=0
    flex()
    assert.equal(weight(side+finger+'Curl'),0)

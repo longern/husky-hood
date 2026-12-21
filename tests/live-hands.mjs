@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Bone,Quaternion,Vector3} from 'three'
-import {assignHands,createHandDriver,measureHand} from '../model/live/hand-motion.mjs'
+import {assignHands,createHandDriver,measureHand,relaxDigits} from '../model/live/hand-motion.mjs'
 import {handCapture} from '../model/live/hand-capture.mjs'
 
 // Camera-facing palm, vertical wrist axis. Opposite sides are reflections.
@@ -42,6 +42,38 @@ test('a V sign, pointing, thumbs up and an open palm articulate individual digit
     else assert.ok(a<.1&&b<.1&&c<.1)
    })
   }
+ }
+})
+
+test('a pinch needs depth agreement and blends back to staggered resting fingers',()=>{
+ for(const s of [1,-1]){
+  const side=s===1?'left':'right'
+  const hand=glove([],s)
+  const tips=[[30,24,9],[54,44,24],[51,70,44],[36,92,60],[36,80,0],[36,109,24],[35,106,46],[36,92,60]]
+  tips.forEach(([x,y,z],i)=>{
+   hand.world[i+1].set(s*x,-y,-z).multiplyScalar(.001)
+   hand.points[i+1].copy(hand.world[i+1]).add(hand.points[0])
+  })
+  const bones={}
+  const bone=k=>bones[k]??=new Bone()
+  const driver=createHandDriver(bone)
+  relaxDigits(bone,side,s,.19)
+  const angle=name=>-s*bone(side+name).rotation.z
+  const rest=angle('IndexIntermediate')
+  assert.ok(rest<angle('MiddleIntermediate')&&angle('MiddleIntermediate')<angle('LittleIntermediate'))
+  assert.equal(measureHand(hand,s,1).pinch,1)
+  driver.sample([hand],1,{},0)
+  for(let i=0;i<25;i++)driver.drive(side,s,0,1/60,.2,0,false,true)
+  assert.ok(Math.abs(angle('ThumbMetacarpal')-.893)<.001)
+  assert.ok(Math.abs(angle('IndexIntermediate')-1.099)<.001)
+  assert.ok(angle('MiddleIntermediate')<.1)
+  hand.world[4].z+=.05
+  assert.equal(measureHand(hand,s,1).pinch,0)
+  hand.points[4].z+=.05
+  hand.world[4].z-=.05
+  assert.equal(measureHand(hand,s,1).pinch,0)
+  for(let i=0;i<35;i++)driver.drive(side,s,400+i*16,1/60,.2,0,false,true)
+  assert.ok(Math.abs(angle('IndexIntermediate')-rest)<.01)
  }
 })
 

@@ -10,6 +10,7 @@ from scipy.spatial import cKDTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arm_psd import POSES, RADIUS, TWIST, twist_share
 from softbody import Rig
+import glove
 from elbow_psd import OFFSET, PROFILES, PRESS
 
 SIDES = [('left',1), ('right',-1)]
@@ -259,6 +260,11 @@ def sync_skin(avatar, suit, coords, indices, weights):
             g.add([int(rows[i])],float(fitted[i,j]),'REPLACE')
 
 
+def curl_expression(sign):
+    bend = f'min(1,max(0,{-2*sign}*atan2(z,w)/1.53))'
+    return f'{bend}*(.24+.76*{bend})'
+
+
 def garment_drivers(keys, rig):
     """Simple drivers only, including flexion about rotated bone-local axes."""
     def scalar(name):
@@ -300,7 +306,7 @@ def garment_drivers(keys, rig):
         angle(key('Hand'),key('Wrist'),f'{-s}*atan2(2*(w*z+x*y),1-2*(y*y+z*z))')
         pair(key('Wrist'),key('WristFlex'),key('WristExtend'),.628,.628)
         for digit in ('Index','Middle','Ring','Little'):
-            angle(key(digit+'Intermediate'),key(digit+'Curl'),f'min(1,max(0,{-2*s}*atan2(z,w)/1.53))')
+            angle(key(digit+'Intermediate'),key(digit+'Curl'),curl_expression(s))
         angle(key('ThumbProximal'),key('ThumbCurl'),f'min(1,max(0,{-s}*atan2(2*(w*z-x*y),1-2*(y*y+z*z))/1.08))')
         angle(key('UpperLeg'),key('HipFlex'),'smoothstep(0,1.309,-'+hinge+')')
         angle(key('UpperLeg'),key('Opening'),f'{s}*asin(min(1,max(-1,2*(w*z+x*y))))')
@@ -367,17 +373,52 @@ def fit_thigh_contact(suit, cage):
     bpy.context.view_layer.update()
 
 
-def apply(path):
+def sculpt_gloves(suit):
+    """Move all keys together so changing an unrelated key keeps the new basis."""
+    if suit.get('handSculpt'):
+        return
+    pads = bpy.data.objects['Paw pads']
+    for obj in (suit,pads):
+        mesh = obj.data
+        xyz = np.empty((len(mesh.vertices),3),dtype='f')
+        basis = mesh.shape_keys.reference_key.data if mesh.shape_keys else mesh.vertices
+        basis.foreach_get('co',xyz.ravel())
+        mm = xyz[:,[0,2,1]]*[1000,1000,-1000]
+        offset = glove.sculpt(mm,obj==pads)[:,[0,2,1]]*[.001,-.001,.001]
+        if mesh.shape_keys:
+            for block in mesh.shape_keys.key_blocks:
+                data = np.empty_like(xyz)
+                block.data.foreach_get('co',data.ravel())
+                data += offset
+                block.data.foreach_set('co',data.ravel())
+        xyz += offset
+        mesh.vertices.foreach_set('co',xyz.ravel())
+        mesh.update()
+    for side,_ in SIDES:
+        for digit in ('Index','Middle','Ring','Little'):
+            mid,tip = [pads.vertex_groups[side+digit+k] for k in ('Intermediate','Distal')]
+            rows = [v.index for v in pads.data.vertices
+                    if any(g.group in (mid.index,tip.index) and g.weight>0 for g in v.groups)]
+            mid.remove(rows)
+            tip.add(rows,1.,'REPLACE')
+    suit['handSculpt'] = 1
+
+
+def apply(path, hands_only=False):
     avatar = Rig(path)
     suit = bpy.data.objects['Suit']
     rig = suit.parent
     keys = suit.data.shape_keys
-    if 'leftUpperArmTwist' in rig.data.bones:
-        raise ValueError('Run on a freshly exported Blender cage.')
+    if ('leftUpperArmTwist' in rig.data.bones) != hands_only:
+        raise ValueError('Use --hands-only on a fitted cage and omit it on a fresh export.')
+    if not avatar.mesh['extras'].get('handSculpt'):
+        raise ValueError('Bake the VRM glove first with softbody.py.')
+    sculpt_gloves(suit)
     xyz = np.empty((len(suit.data.vertices),3),dtype='f')
     keys.reference_key.data.foreach_get('co',xyz.ravel())
     local_mm = xyz[:,[0,2,1]]*[1000,1000,-1000]
-    install_twists(suit,rig,local_mm)
+    if not hands_only:
+        install_twists(suit,rig,local_mm)
     # Resample only the local offsets. Leave the cage, seams, UVs and
     # Catmull-Clark modifier intact for subsequent sculpting.
     distance, indices = cKDTree(avatar.rest).query(local_mm,k=5)
@@ -390,7 +431,7 @@ def apply(path):
     w = 1/np.maximum(.4,distance)**2
     w /= w.sum(1,keepdims=True)
     def transfer(name):
-        key = suit.shape_key_add(name=name,from_mix=False)
+        key = keys.key_blocks[name] if hands_only else suit.shape_key_add(name=name,from_mix=False)
         delta = np.einsum('ij,ijk->ik',w,avatar.keys[name][indices])
         # The cage already has a tighter resting axilla than the export.
         if name.endswith('ArmContact'):
@@ -400,6 +441,16 @@ def apply(path):
         result = xyz+delta[:,[0,2,1]]*[.001,-.001,.001]
         key.data.foreach_set('co',result.astype('f').ravel())
         return key
+    if hands_only:
+        for side,sign in SIDES:
+            for digit in ('Index','Middle','Ring','Little','Thumb'):
+                key = transfer(side+digit+'Curl')
+                if digit!='Thumb':
+                    curve = keys.animation_data.drivers.find(key.path_from_id('value'))
+                    curve.driver.expression = curl_expression(sign)
+        suit.data.update()
+        bpy.context.view_layer.update()
+        return
     transfer('ArmContours').value=1.
     for side,sign in SIDES:
         for suffix in ['ArmRaise',*PROFILES]+['ElbowPress'+str(d) for d in PRESS]+['Sleeve'+n for n in POSES]:
@@ -418,7 +469,7 @@ def apply(path):
 
 
 if __name__=='__main__':
-    vrm,output = sys.argv[sys.argv.index('--')+1:]
-    apply(Path(vrm))
+    vrm,output,*options = sys.argv[sys.argv.index('--')+1:]
+    apply(Path(vrm),'--hands-only' in options)
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(output).resolve()),compress=False)
