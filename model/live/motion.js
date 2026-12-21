@@ -1,14 +1,13 @@
 import * as T from 'three'
 import {liveBudget} from './live-budget.mjs'
+import {yieldPreview} from './preview-setup.mjs'
 
 import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
-import {createGlrCapture} from './glr-capture.mjs'
-import {createHmrCapture} from './hmr-capture.mjs'
-import {handCapture} from './hand-capture.mjs'
 import {createFaceDriver, rehearsal} from './face-motion.mjs'
 import {relaxedArm,trackedArm} from './elbow.js'
 
-export function bindMotion(root, view, readTracking, signal) {
+export async function bindMotion(root, view, capture, signal) {
+const {glr,hmr,hands,msg}=capture
 const {camera,controls,setview,ui}=view
 const {selectShot}=ui
 function shoulders(a,b){
@@ -17,7 +16,7 @@ function shoulders(a,b){
  b.fromArray(points[1])
 }
 const $=id=>root.querySelector('#'+id)
-let shot=ui.shot,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0
+let shot=ui.shot,demo=true,cam=false,worker,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1
 let arms={}
 const budget=liveBudget()
 function liveStats(now){
@@ -35,12 +34,6 @@ let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
 const active=(el,yes)=>el.classList.toggle('ok',yes)
-const message=$('msg')
-function msg(text,delay=0){
- if(!delay&&performance.now()<=lastMessage)return
- if(message.textContent!==text)message.textContent=text
- lastMessage=performance.now()+delay
-}
 const viewport=$('viewport')
 let width=innerWidth,height=innerHeight,homeDistance=1
 view.width=width;view.height=height
@@ -151,8 +144,6 @@ ui.frame=number=>{setMatch(false);framing(number)}
 ui.background=bg=>{view.shadow=bg!=='green'}
 ui.background(root.querySelector('[data-bg].selected').dataset.bg)
 signal.addEventListener('abort',()=>{ui.frame=ui.background=null},{once:true})
-$('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'}
-
 // Distinguish a slow, successful inference from an explicit miss.
 // The pose worker deliberately skips some input frames.
 let lastPose=0
@@ -190,7 +181,6 @@ $('motion').onclick=()=>{
  demo=!demo;motionLabel(demo?'pause':'play',demo?'暂停演示':'继续演示')
  msg(demo?'动作演示中':'演示已暂停',80)
 }
-const hands=handCapture($,readTracking,now=>body&&bodyFresh(now,bt)?body.wrists:undefined)
 function resetBody(){
  stabilize=createBodyDriver()
  body=null;arms={};bt=lastPose=0
@@ -213,123 +203,66 @@ function applyBody(sample,captured,now){
   if(sample[side])arms[side]={pose:sample[side],time:now}
  }
 }
-const glr=createGlrCapture(root,$,readTracking,msg,sample=>{
- if(sample){budget.tracked();face=sample;ft=glr.active?performance.now():prevResult}
- else if(glr.active){face=null;ft=0}
-},()=>{
- face=null;ft=0
- const {sy,sl,sp,levelGaze}=base
- base={sy,sl,sp,levelGaze}
-})
-const hmr=createHmrCapture(root,$,readTracking,applyBody,resetBody,msg)
-let session
-function stop(text){
- glr.stop()
- hmr.stop()
- hands.stop()
- session?.abort()
- session=null
- delete root.dataset.inference
- if(hot&&!signal.aborted){
-  budget.reset(performance.now())
-  view.ratio=budget.ratio(width,height,devicePixelRatio)
-  lowered=false
- }
- const wasMatched=!controls.enabled
- cam=false;hot=false;busy=false;stream?.getTracks().forEach(t=>t.stop());video.srcObject=null;stream=null;worker?.terminate();worker=null
- match.clear()
- root.querySelector('.zoom').hidden=false
- if(!signal.aborted){
-  if(wasMatched)framing()
-  else refreshFraming()
- }
- face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;prevResult=0;delay=150;demo=true
- $('readout').hidden=true;$('fps').textContent='';$('cam').classList.remove('on');$('cam').disabled=!view.webgpu;$('cam').querySelector('span').textContent='开启摄像头'
- motionLabel('pause','暂停演示');$('mode').querySelector('i').classList.remove('active')
- if(view.webgpu)msg(text||'动作演示中',2600)
-}
-function fail(e){
- console.error(e)
- const tips={NotAllowedError:'没有摄像头权限，请在浏览器设置中允许访问',NotFoundError:'没有检测到摄像头',NotReadableError:'摄像头正在被占用，请关闭其他使用它的软件'}
- if(/WebGPU/.test(e.message))return stop('WebGPU 跟踪不可用，请检查设备和浏览器支持')
- stop(tips[e.name]||'跟踪未能启动，请检查网络或用新版 Chrome、Edge 重试')
-}
-async function start(){
- if(session){stop();return}
- session=new AbortController()
- const cameraSignal=session.signal
- $('cam').disabled=true;msg('等待摄像头授权 · 仅在本机处理',2500)
- try{
-  if(!view.webgpu){stop('摄像头动捕需要支持 WebGPU 的设备与浏览器');return}
-  if(!navigator.mediaDevices?.getUserMedia){stop('请使用 HTTPS 或 localhost 打开摄像头');return}
-  const input=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:30}},audio:false})
-  if(cameraSignal.aborted){input.getTracks().forEach(t=>t.stop());return}
-  stream=input
-  video.srcObject=stream
-  await video.play()
-  if(cameraSignal.aborted)return
-  stream.getVideoTracks()[0].addEventListener('ended',()=>stop('摄像头已断开'),{signal:cameraSignal})
-  msg('正在准备人脸和姿态模型…',3000)
-  $('cam').disabled=false
-  $('cam').classList.add('on')
-  $('cam').querySelector('span').textContent='关闭摄像头'
-  // Load only the selected face solver, in parallel with the box detector and Pose Lite.
-  glr.start()
-  const files=await readTracking(cameraSignal)
-  if(cameraSignal.aborted)return
-  const urls=[]
-  function objectURL(key,type='text/javascript'){
-   const url=URL.createObjectURL(new Blob([files[key]],{type}))
-   urls.push(url)
-   return url
-  }
-  cameraSignal.addEventListener('abort',()=>urls.forEach(url=>URL.revokeObjectURL(url)),{once:true})
-  const init={locator:files.locator,pose:files.pose,vision:objectURL('vision')}
-  worker=new Worker(objectURL('track'))
-  worker.onerror=e=>{if(!cameraSignal.aborted)fail(e)}
-  worker.onmessage=e=>{
-   if(cameraSignal.aborted){e.data.frame?.close();e.data.crop?.close();return}
-   const {ready,error}=e.data
-   if(error){fail(Error(error));return}
-   if(ready){
-    root.dataset.inference='WebGPU'
-    hot=true;hands.start(init);hmr.start()
-    budget.reset(performance.now())
-    lowered=true
-    msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
-    return
-   }
-   if('crop' in e.data){glr.sample(e.data);return}
-   busy=false;const time=performance.now()
-   if(prevResult)delay=delay*.64+.36*Math.min(2200,time-prevResult)
-   prevResult=time
-   glr.sample(e.data)
-   hmr.sample(e.data,time)
-  }
-  worker.postMessage({init},[init.locator,init.pose])
+// Bind only after the first real frame. A session can already own a live
+// stream and initialized workers when the renderer gets here.
+const driver={
+ start(source){
+  worker=source
   cam=true;demo=false
+  budget.reset(performance.now())
+  lowered=true
   refreshFraming()
-  motionLabel('calibrate','校准');$('readout').hidden=false
-  $('mode').querySelector('i').classList.add('active')
- }catch(e){if(!cameraSignal.aborted)fail(e)}
+  motionLabel('calibrate','校准')
+ },
+ stop(){
+  if(!signal.aborted){
+   budget.reset(performance.now())
+   view.ratio=budget.ratio(width,height,devicePixelRatio)
+   lowered=false
+  }
+  const wasMatched=!controls.enabled
+  cam=false;busy=false;worker=null
+  match.clear()
+  root.querySelector('.zoom').hidden=false
+  if(!signal.aborted){
+   if(wasMatched)framing()
+   else refreshFraming()
+  }
+  face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;prevResult=0;delay=150;demo=true
+  $('fps').textContent=''
+  motionLabel('pause','暂停演示')
+ },
+ result(time){
+  busy=false
+  if(prevResult)delay=delay*.64+.36*Math.min(2200,time-prevResult)
+  prevResult=time
+ },
+ wrists:now=>body&&bodyFresh(now,bt)?body.wrists:undefined,
+ body:applyBody,resetBody,
+ face(sample){
+  if(sample){budget.tracked();face=sample;ft=glr.active?performance.now():prevResult}
+  else if(glr.active){face=null;ft=0}
+ },
+ resetFace(){
+  face=null;ft=0
+  const {sy,sl,sp,levelGaze}=base
+  base={sy,sl,sp,levelGaze}
+ }
 }
-$('cam').disabled=false;$('cam').onclick=start
-window.addEventListener('pagehide',()=>stop(),{signal})
 let frameId,pendingDraw=false
-signal.addEventListener('abort',()=>{cancelAnimationFrame(frameId);stop()},{once:true})
+signal.addEventListener('abort',()=>cancelAnimationFrame(frameId),{once:true})
 view.onDeviceLost=()=>{
  if(signal.aborted)return
  cancelAnimationFrame(frameId)
- stop('WebGPU 设备已断开，请重新进入动捕')
- $('cam').disabled=true
+ capture.disable('WebGPU 设备已断开，请重新进入动捕')
 }
 // One pose in flight, even when the GPU is also busy with inference.
 async function present(motion){
  pendingDraw=true
- const owner=session
+ const owner=worker
  try{
   await view.render(motion)
-  if(owner&&owner===session&&hot)budget.rendered()
+  if(owner&&owner===worker)budget.rendered()
  }catch(error){
   if(!signal.aborted){
    console.error('Preview render failed',error)
@@ -338,7 +271,7 @@ async function present(motion){
  }finally{pendingDraw=false}
 }
 async function consume(now){
- if(busy||!hot||now-stamp<20||lastCapture===video.currentTime||video.readyState<2)return
+ if(busy||now-stamp<20||lastCapture===video.currentTime||video.readyState<2)return
  const {poseDue,faceDue}=budget.request(now,glr.available)
  if(!poseDue&&!faceDue)return
  lastCapture=video.currentTime;stamp=now;busy=true
@@ -348,10 +281,15 @@ async function consume(now){
  const transfer=[frame]
  const request=faceDue?glr.request(transfer):{}
  worker.postMessage({frame,time:Math.round(now),poseDue,refine:hmr.needsFrame,...request},transfer)
- }catch(e){if(source===worker)fail(e)}
+ }catch(e){if(source===worker)capture.fail(e)}
 }
 const drive=createFaceDriver()
-let elapsed=0,lastDraw=0
+let elapsed=0,lastDraw=0,paintControls=false
+// Give the dock and inspector their next paint before submitting another
+// idle demo frame. Live capture, the first frame and orbit stay independent.
+root.addEventListener('click',event=>{
+ if(!cam&&lastDraw&&event.target.closest('button'))paintControls=true
+},{signal})
 function draw(){
  const now=performance.now()
  if(cam&&now-lastDraw<hmr.frameInterval(now)){
@@ -369,14 +307,14 @@ function draw(){
    lowered=true
    view.ratio=Math.max(.52,Math.min(1,Math.sqrt(445000/(width*height))))
  }
- if(cam&&hot){liveStats(now);consume(now);hands.capture(video,now)}
+ if(cam){liveStats(now);consume(now);hands.capture(video,now)}
  elapsed+=dt
  const t=elapsed,ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
  // A long GPU frame can span the entire dropout grace period.
  // Present each new result at least once, then expire stale samples.
  const f=cam&&face&&(ft>lastDraw||faceFresh(now))?face:null
  const b=cam&&body&&(bt>lastDraw||bodyFresh(now,bt))?body:null
- if(cam&&hot){
+ if(cam){
   active($('fd'),!!f);active($('bd'),!!b)
   const waiting=busy&&prevResult&&now-prevResult>faceAge()
   msg(waiting?'等待下一帧识别结果…':f?(b?(hmr.active?'跟踪中 · InstantHMR':'跟踪中 · 面部与躯干'):'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
@@ -423,7 +361,9 @@ function draw(){
  }
  if(cam){$('mt').value=head.tongueOut;$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
  if(!match.draw(dt,base))controls.update()
- if(!pendingDraw&&!view.switching&&(!cam||hot)){
+ const defer=paintControls&&!cam
+ paintControls=false
+ if(!defer&&!pendingDraw&&!view.switching){
   // Measure the renderer's pacing, not the independent UI refresh rate.
   const interval=lastDraw?(now-lastDraw)/1000:dt
   if(interval>0&&interval<2.5)average=average*.89+interval*.11
@@ -433,11 +373,14 @@ function draw(){
  }
  frameId=requestAnimationFrame(draw)
 }
+// Let queued UI events run between binding controls and the first layout
+// measurement. The user's shot or panel size may have changed in between.
+await yieldPreview(signal)
 if(viewport.clientWidth)resize()
 else framing()
 if(!view.webgpu){
  $('handStatus').textContent='跟踪需要 WebGPU'
- $('cam').disabled=true
+ capture.disable()
  $('hands').disabled=true
  $('faceModel').disabled=true
  $('faceStatus').textContent='跟踪需要 WebGPU'
@@ -446,10 +389,11 @@ if(!view.webgpu){
  msg('当前为 WebGL 预览，摄像头动捕需要 WebGPU',Infinity)
 }
 draw()
-return function avatarChanged(){
+function changed(){
  match.clear()
  match=createCameraMatch(camera,controls,shoulders)
  framing()
  if($('match').checked)updateMatch(true)
 }
+return {changed,driver}
 }

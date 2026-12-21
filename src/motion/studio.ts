@@ -1,4 +1,5 @@
 import {startStudio} from '../../model/live/stage-session.mjs'
+import {loadAvatar} from '../../model/live/avatar-source.mjs'
 import {readMotionAsset} from '../../model/live/remote-assets.mjs'
 import style from '../../model/live/stage.css?inline'
 import stage from '../../model/live/stage.html?raw'
@@ -30,7 +31,9 @@ export function mount(host: ShadowRoot | HTMLElement, assets: Assets, signal: Ab
   startStudio(root, {
     signal, onReady,
     loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void) =>
-      readMotionAsset(assets.avatar, transfer, progress),
+      loadAvatar(() => new Worker(new URL('../../model/live/avatar-worker.mjs', import.meta.url),
+        {type: 'module', name: 'Husky avatar'}),
+        {...assets.avatar, url: new URL(assets.avatar.url, document.baseURI).href}, transfer, progress),
     async loadRenderer() {
       const entry = new URL(assets.motion.url, document.baseURI)
       if (retries) entry.searchParams.set('retry', String(retries))

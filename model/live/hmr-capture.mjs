@@ -98,6 +98,7 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
   if(started)msg(mode.value==='lite'?'已切回 Pose Lite · 原版跟踪':'正在准备 InstantHMR · 原版继续跟踪',2000)
   return sync()
  }
+ $('hmrInfo').hidden=mode.value!=='hmr'
  show(hint())
  return {
   start(){started=true;sync()},

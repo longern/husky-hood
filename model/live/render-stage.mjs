@@ -3,7 +3,7 @@ import {VRMUtils} from './vendor/three-vrm.module.min.js'
 import {relaxedArm} from './elbow.js'
 import {createStudio} from './studio.mjs'
 import {prepareSuit} from './suit-morph.mjs'
-import {yieldPreview,warmPreview} from './preview-setup.mjs'
+import {yieldPreview,warmPreview,measureStudioQueue} from './preview-setup.mjs'
 import {loadRig} from './avatar-runtime.mjs'
 import {createHandDriver,relaxDigits} from './hand-motion.mjs'
 import {poseHead} from './face-motion.mjs'
@@ -39,7 +39,7 @@ export async function createStage(canvas,width,signal,report,lost){
  const webgpu=!!backend.isWebGPUBackend
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(14,1,.01,100)
  const ground=createGround()
- let disposeStudio,rig
+ let disposeStudio,rig,needPortrait=false
  const hand=createHandDriver(name=>rig.bone(name))
  renderer.onDeviceLost=lost
  function dispose(){
@@ -60,6 +60,7 @@ export async function createStage(canvas,width,signal,report,lost){
  signal.addEventListener('abort',dispose,{once:true})
  await yieldPreview(signal)
  disposeStudio=createStudio(renderer,scene,width)
+ const studioQueue=remote?measureStudioQueue(backend.device.queue):null
  scene.add(ground)
  scene.onBeforeRender=()=>rig.prepareDraw?.()
  function pose(mode='stand',t=0){
@@ -100,38 +101,28 @@ export async function createStage(canvas,width,signal,report,lost){
   return ['leftUpperArm','rightUpperArm'].map(name=>rig.bone(name).getWorldPosition(new T.Vector3()).toArray())
  }
 
- async function portrait(){
+ // Take a square crop from the first real view. Project the head with
+ // that frame's camera so a preselected full-body shot also works.
+ function portrait(){
   const {frame}=rig
   const target=frame?.head.clone()??new T.Vector3(0,1.714,.05)
   if(frame)target.y+=(frame.top-target.y)*.22
-  const size=frame?Math.max(frame.height*.24,2.3*(frame.top-frame.head.y)):.49
-  const lens=new T.PerspectiveCamera(14,1,.01,100)
-  const distance=size/(2*Math.tan(7*Math.PI/180))
-  lens.position.copy(target).add(new T.Vector3(.21,0,1).normalize().multiplyScalar(distance))
-  lens.lookAt(target)
-  ground.visible=false
-  pose()
-  renderer.setDrawingBufferSize(132,132,1)
-  if(remote)await renderer.compileAsync(scene,lens)
-  else await warmPreview(renderer,scene,lens,signal)
-  await backend.device?.queue.onSubmittedWorkDone()
-  signal.throwIfAborted()
-  renderer.render(scene,lens)
-  // A synchronous pixel read on the first submission can stall the
-  // browser compositor even though rendering happens in a worker.
-  const snapshot=remote?canvas.transferToImageBitmap():null
+  const height=frame?Math.max(frame.height*.24,2.3*(frame.top-frame.head.y)):.49
+  const depth=-target.applyMatrix4(camera.matrixWorldInverse).z
+  target.applyMatrix4(camera.projectionMatrix)
+  const size=Math.min(canvas.width,canvas.height,
+   height*canvas.height*camera.projectionMatrix.elements[5]/(2*depth))
+  const x=(1+target.x)*canvas.width/2-size/2
+  const y=(1-target.y)*canvas.height/2-size/2
   const ctx=surface(132).getContext('2d')
-  if(!snapshot)ctx.drawImage(canvas,0,0)
-  await backend.device?.queue.onSubmittedWorkDone()
-  if(snapshot){
-   ctx.drawImage(snapshot,0,0)
-   snapshot.close()
-  }
-  return ctx.getImageData(0,0,132,132)
+  ctx.drawImage(canvas,x,y,size,size,0,0,132,132)
+  return ctx
  }
 
- async function load(data){
+ async function load(blob){
   report('正在准备骨骼和表情…')
+  const data=await blob.arrayBuffer()
+  signal.throwIfAborted()
   const next=await loadRig(data)
   const previous=rig
   try{
@@ -142,11 +133,16 @@ export async function createStage(canvas,width,signal,report,lost){
    previous?.vrm.scene.removeFromParent()
    rig=next
    scene.add(rig.vrm.scene)
-   const image=await portrait()
+   pose()
+   camera.position.set(0,1.42,4.3)
+   // Only the initial hidden view may display partial warm-up passes.
+   const queueMs=previous?0:await studioQueue
+   await warmPreview(renderer,scene,camera,signal,{remote,queueMs})
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
-   const info={name,version,enhanced,canCorrect,frame,webgpu,image,shoulders:shoulders(),
+   const info={name,version,enhanced,canCorrect,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
+   needPortrait=true
    hand.reset()
    previous?.dispose()
    return info
@@ -175,8 +171,10 @@ export async function createStage(canvas,width,signal,report,lost){
   if(motion)animate(motion)
   else if(mode!==undefined)pose(mode)
   renderer.render(scene,camera)
+  const thumbnail=needPortrait?portrait():null
+  needPortrait=false
   await backend.device?.queue.onSubmittedWorkDone()
-  return shoulders()
+  return {shoulders:shoulders(),image:thumbnail?.getImageData(0,0,132,132)}
  }
  return {load,draw,get vrm(){return rig?.vrm}}
 }

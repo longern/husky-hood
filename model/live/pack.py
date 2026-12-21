@@ -84,7 +84,7 @@ def build(check):
              "--minify", "--legal-comments=inline"],
             cwd=HERE, stdout=subprocess.PIPE, check=True,
         ).stdout
-    assets = {"avatar": avatar, "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
+    assets = {"avatar": avatar, "loader": bundle("avatar-worker.mjs"), "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
               "track": bundle("track.js"), "hmr": bundle("hmr-worker.mjs"),
               "glr": bundle("glr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}

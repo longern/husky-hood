@@ -26,17 +26,30 @@ export default defineConfig({
       })
     }
   }],
+  worker: {
+    format: 'es',
+    rolldownOptions: {output: {entryFileNames: 'chunks/[name]-[hash].js'}}
+  },
   build: {
     target: 'es2022',
     write: false,
     modulePreload: false,
+    // Each entry runs as a native ES module, including inside workers.
+    // Avoid a DOM-based preload helper shared with the landing page.
+    lib: {
+      entry: {app: 'src/main.tsx', mocap: 'src/motion/player.ts', studio: 'src/motion/studio.ts'},
+      formats: ['es']
+    },
     rolldownOptions: {
-      input: {app: 'src/main.tsx', mocap: 'src/motion/player.ts', studio: 'src/motion/studio.ts'},
       preserveEntrySignatures: 'strict',
       output: {
+        minify: true,
         entryFileNames: '[name].js',
-        chunkFileNames: chunk => chunk.moduleIds.some(id => id.includes('/three/build/'))
-          ? 'chunks/three-[hash].js' : 'chunks/[name]-[hash].js'
+        chunkFileNames(chunk) {
+          if (chunk.moduleIds.some(id => id.endsWith('/three.webgpu.js'))) return 'chunks/three-[hash].js'
+          if (chunk.moduleIds.some(id => id.endsWith('/three.core.js'))) return 'chunks/core-[hash].js'
+          return 'chunks/[name]-[hash].js'
+        }
       }
     }
   }

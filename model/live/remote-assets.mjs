@@ -80,7 +80,7 @@ async function read(cache,[url,size,digest],signal,progress,local=false){
 // Local versioned VRM and compressed tracker packages. Development builds
 // have mutable URLs and intentionally bypass persistent storage.
 export async function readMotionAsset(asset,signal,progress){
- const url=new URL(asset.url,document.baseURI).href
+ const url=new URL(asset.url,globalThis.document?.baseURI).href
  if(!asset.sha256||!globalThis.crypto?.subtle){
   const response=await fetch(url,{signal,cache:'no-store'})
   if(!response.ok)throw Error('HTTP '+response.status)

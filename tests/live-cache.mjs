@@ -1,3 +1,5 @@
+import {loadAvatar,readAvatar} from '../model/live/avatar-source.mjs'
+import {gzipSync} from 'node:zlib'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -119,4 +121,36 @@ test('online entry is lightweight and shares versioned cache metadata with the h
   assert.equal(resource.sha256,createHash('sha256').update(raw).digest('hex'))
  }
  assert.doesNotMatch(read('docs/studio.js'),/serviceWorker|WebGPURenderer/)
+})
+
+test('avatar worker can be cancelled without starting a second download',async t=>{
+ const {network}=setup(t)
+ const controller=new AbortController()
+ let terminated=0
+ const job=loadAvatar(()=>({postMessage(){},terminate(){terminated++}}),asset,controller.signal)
+ controller.abort()
+ await assert.rejects(job,{name:'AbortError'})
+ assert.equal(terminated,1)
+ assert.equal(network.mock.callCount(),0)
+})
+
+test('a reported VRM verification failure is not retried on the page',async t=>{
+ const {network}=setup(t)
+ const job=loadAvatar(()=>({
+  postMessage(){this.onmessage({data:{error:'Invalid digest'}})},
+  terminate(){}
+ }),asset,new AbortController().signal)
+ await assert.rejects(job,/Invalid digest/)
+ assert.equal(network.mock.callCount(),0)
+})
+
+test('the embedded VRM and a verified HTTP asset both yield reusable download blobs',async t=>{
+ setup(t)
+ const signal=new AbortController().signal
+ for(const source of [asset,gzipSync(data).toString('base64')]){
+  const blob=await readAvatar(source,signal)
+  assert.equal(blob.type,'model/gltf-binary')
+  assert.deepEqual(new Uint8Array(await structuredClone(blob).arrayBuffer()),data)
+  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),data)
+ }
 })

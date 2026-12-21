@@ -2,13 +2,14 @@ import {PerspectiveCamera} from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {bindMotion} from './motion.js'
 import {openPreview} from './preview-worker.mjs'
+import {yieldPreview} from './preview-setup.mjs'
 
 // The standalone player and the homepage both mount this scene.
-export async function mountLive(root,avatar,readTracking,signal,ui){
+export async function mountLive(root,loading,capture,signal,ui){
 const $=id=>root.querySelector('#'+id)
 const label=$('loadLabel')
 let view
-const preview=await openPreview(avatar,signal,
+const preview=await openPreview(loading,signal,
  text=>{if(!signal.aborted)label.textContent=text},()=>view?.onDeviceLost?.())
 signal.throwIfAborted()
 const {canvas,thread}=preview
@@ -31,7 +32,10 @@ function render(motion,mode){
  const current=rig
  activeDraw=preview.draw({width,height,ratio,position:camera.position.toArray(),
   rotation:camera.quaternion.toArray(),fov:camera.fov,shadow:view.shadow,
-  enhanced:rig.enhanced,motion,mode}).then(shoulders=>{current.shoulders=shoulders})
+  enhanced:rig.enhanced,motion,mode}).then(({shoulders,image})=>{
+   current.shoulders=shoulders
+   if(image&&!signal.aborted)$('portrait').getContext('2d').putImageData(image,0,0)
+  })
  return activeDraw
 }
 function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.044:0,draw=true){
@@ -56,10 +60,14 @@ function describe(original,initial=false){
  root.dataset.vrm=rig.version
  status.classList.remove('error')
  status.textContent=''
- $('portrait').getContext('2d').putImageData(rig.image,0,0)
 }
 describe(true,true)
-const changed=bindMotion(root,view,readTracking,signal)
+label.textContent='正在绘制角色…'
+await yieldPreview(signal)
+const {changed,driver}=await bindMotion(root,view,capture,signal)
+await activeDraw
+signal.throwIfAborted()
+if(view.webgpu)capture.attach(driver)
 function updateCorrection(){
  rig.enhanced=rig.canCorrect && enhanced.checked
  ui.correction()
@@ -72,7 +80,7 @@ async function replace(local){
  status.classList.remove('error')
  status.textContent='正在载入角色…'
  try{
-  const data=local ? await local.arrayBuffer() : avatar
+  const data=local??await loading
   if(signal.aborted)return
   await activeDraw
   signal.throwIfAborted()

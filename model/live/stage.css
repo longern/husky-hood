@@ -95,7 +95,7 @@ header {
   mask-image:linear-gradient(90deg,#000,transparent 35%,transparent 65%,#000)
 }
 .green #viewport::before,.hide #viewport::before {display:none}
-.studio:not([data-phase="ready"]) :is(.feedback,.zoom,#zero) {display:none}
+.studio:not([data-phase="ready"]) :is(.zoom,#zero),.studio:not([data-phase="ready"]):not([data-camera]) .feedback {display:none}
 .studio:not([data-phase="ready"]) #viewport>canvas {visibility:hidden}
 .studio:not([data-phase="ready"]) #portrait {display:none}
 #loading {
@@ -116,6 +116,11 @@ header {
   box-shadow:0 2px 4px #26305206,0 6px 24px #2227470a;
   -webkit-backdrop-filter:blur(22px) saturate(1.25);backdrop-filter:blur(22px) saturate(1.25)
 }
+/* No avatar is visible behind the controls during GPU warm-up. */
+.studio[data-phase="loading"] .glass {
+  -webkit-backdrop-filter:none;backdrop-filter:none
+}
+.studio[data-phase="loading"] button {transition:none}
 .feedback,#clean,.shots,.zoom,#back {position:absolute}
 .feedback {
   top:var(--edge);left:max(var(--edge),var(--left));bottom:max(100px,var(--bottom) + 80px);
@@ -444,3 +449,17 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
 @media (prefers-reduced-motion:reduce){
   * {animation:none!important;transition:none!important}
 }
+
+/* Camera setup is usable before the stage or the tracking model is ready.
+   Keep the same video element through the handoff, hidden until requested. */
+.studio[data-camera]:not([data-phase="ready"]) .feedback {display:flex;max-width:calc(100% - 2 * var(--edge) - 44px)}
+.studio[data-camera="setup"] #measures {display:block;width:auto;max-width:100%;padding:6px}
+.studio[data-camera="setup"] :is(#signals,#measures label,#handLine,#inspect3d,#inspectEyes) {display:none}
+.studio[data-camera="setup"] #measures:has(#input.off) {padding:0;border:none;box-shadow:none}
+.studio[data-camera="setup"] .inspectButtons {margin:0}
+.studio[data-camera="setup"] #self {padding:0 14px}
+.studio[data-camera="setup"] #input:not(.off) {width:min(228px,60cqw);height:auto;max-height:clamp(64px,100dvh - 324px,26dvh);object-fit:contain;margin-bottom:6px;background:#151728}
+.studio[data-camera="setup"][data-phase="loading"] #viewport {padding:54px 0 80px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+.studio[data-camera="setup"][data-phase="loading"] #measures {position:static;max-height:none}
+.studio[data-camera="setup"][data-phase="loading"] :is(.feedback,#loading) {position:static;transform:none}
+.studio[data-camera="setup"][data-phase="loading"] #mode {position:absolute;left:var(--edge);max-width:calc(100% - 2 * var(--edge))}

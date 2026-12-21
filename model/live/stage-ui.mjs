@@ -27,19 +27,8 @@ export function bindStage(root,$,signal){
   })
   ui.background?.(el.dataset.bg)
  })
- // These settings can change before the renderer or camera drivers exist.
+ // These settings can change before the renderer exists.
  $('match').onchange=()=>{$('lensPanel').hidden=!$('match').checked}
- function hint(model,status,info,choice,points){
-  const update=()=>{
-   const extra=$(model).value===choice||$(model).value==='gnm'
-   $(info).hidden=!extra
-   $(status).textContent=extra?'开启摄像头后加载':points+' 个关键点'
-  }
-  $(model).onchange=update
-  update()
- }
- hint('faceModel','faceStatus','glrInfo','glr',478)
- hint('bodyModel','bodyStatus','hmrInfo','hmr',33)
  ui.correction=()=>{
   $('driveInfo').textContent=$('enhanced').checked?'按姿势修正关节和吻部。关闭可对比基础绑定。':'仅使用基础绑定。其他软件的灯光和约束支持可能不同。'
  }
@@ -52,9 +41,16 @@ export function bindStage(root,$,signal){
   panel.hidden=!open
   prefs.setAttribute('aria-expanded',String(open))
  }
+ // Temporarily show the self-view toggle without changing the user's
+ // choice of collapsed/expanded readout. Keep an opened video visible.
+ let setup=false
  function details(open){
-  measures.hidden=!open
+  measures.hidden=!open&&!setup
   signals.setAttribute('aria-expanded',String(open))
+ }
+ ui.cameraSetup=preparing=>{
+  setup=preparing
+  details(signals.getAttribute('aria-expanded')==='true'||!$('input').classList.contains('off'))
  }
  function layout(){
   settings(wide.matches)

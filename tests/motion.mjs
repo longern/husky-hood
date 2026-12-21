@@ -4,12 +4,16 @@ import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright-core'
 
-test('motion loads in stages and releases the camera on return', {timeout: 300000}, async () => {
-  const browser = await chromium.launch({
+function openBrowser() {
+  return chromium.launch({
     executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
     args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--enable-unsafe-webgpu',
       '--enable-features=Vulkan', '--use-vulkan=swiftshader']
   })
+}
+
+test('motion loads in stages and releases the camera on return', {timeout: 300000}, async () => {
+  const browser = await openBrowser()
   try {
     const page = await browser.newPage({viewport:{width:390, height:844}, isMobile:true, hasTouch:true})
     page.setDefaultTimeout(70000)
@@ -40,10 +44,28 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
 
     // The settings are live while the VRM is still in flight, and a failed
     // renderer must not cancel the user's download or reset any controls.
+    const loaderReady = page.waitForEvent('worker', w => w.url().includes('/avatar-worker-'))
+    // A cached download and a preview retry must share the same Blob.
+    // Flag large digest inputs and copies made in the page's realm.
+    await page.evaluate(() => {
+      window.avatarWork = []
+      const digest = SubtleCrypto.prototype.digest
+      SubtleCrypto.prototype.digest = function(algorithm, data) {
+        if (data.byteLength > 8e6) window.avatarWork.push('digest')
+        return digest.call(this, algorithm, data)
+      }
+      const slice = ArrayBuffer.prototype.slice
+      ArrayBuffer.prototype.slice = function(...args) {
+        if (this.byteLength > 8e6) window.avatarWork.push('slice')
+        return slice.apply(this, args)
+      }
+    })
     const held = Promise.withResolvers()
     await page.route('**/S18-Live-1.0.vrm*', route => held.resolve(route), {times:1})
     await page.route('**/mocap.js*', route => route.abort(), {times:1})
     await page.click('#liveOpen')
+    const loader = await loaderReady
+    const loaderClosed = loader.waitForEvent('close')
     await page.waitForSelector('#liveRetry')
     assert.equal(await page.isEnabled('#cam'),false)
     await page.click('#prefs')
@@ -63,6 +85,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.isDisabled('#downloadVRM'),true)
     await (await held.promise).continue()
     const file = await early
+    await loaderClosed
     assert.ok(readFileSync(await file.path()).equals(readFileSync('live/S18-Live-1.0.vrm')))
     assert.equal(await page.isVisible('#liveRetry'),true)
     // Watch the actual worker's shader creation, not the hood canvas.
@@ -78,7 +101,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
         return create.call(this, options)
       }
     })
-    await page.waitForSelector('#cam:enabled')
+    await page.waitForSelector('.studio[data-phase="ready"]')
     assert.equal(await page.isVisible('#scene'),true)
     assert.equal(await page.isVisible('#lensPanel'),true)
     assert.equal(await page.isVisible('.studio.dark'),true)
@@ -95,6 +118,11 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.click('#panelClose')
     assert.equal(await page.getAttribute('.studio','data-renderer'), 'WebGPU')
     assert.equal(await page.getAttribute('.studio','data-render-thread'), 'worker')
+    assert.deepEqual(await page.evaluate(() => window.avatarWork), [])
+    assert.ok(await page.locator('#portrait').evaluate(canvas => {
+      const data = canvas.getContext('2d').getImageData(0,0,132,132).data
+      return data.some((value,index) => index % 4 === 3 && value > 200)
+    }))
     assert.equal(await preview.evaluate(() => self.skinShaderSeen),true)
     assert.equal(page.url(), url.href)
     assert.equal(await page.evaluate(() => window.cameraRequests), 0)
@@ -200,7 +228,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(hmrLoads(), 0)
     assert.equal(handLoads(), 0)
     await page.click('#cam')
-    await page.waitForSelector('#cam:enabled')
+    await page.locator('#msg').filter({hasText:'摄像头权限'}).waitFor()
     assert.match(await page.innerText('#msg'), /摄像头权限/)
     assert.equal(requests.some(path => path.endsWith('Live-Tracking.bin')), false)
 
@@ -406,6 +434,121 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(requests.filter(path => path.endsWith('.vrm')).length,1)
     assert.equal(requests.slice(beforeLive).some(p=>p.endsWith('.glb')),false)
     assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('camera and selected trackers start before the renderer and hand off one stream', {timeout: 150000}, async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844}, isMobile:true, hasTouch:true})
+    page.setDefaultTimeout(60000)
+    const errors = [], packages = []
+    page.on('pageerror', e => errors.push(e.message))
+    page.on('request', r => {
+      const name = new URL(r.url()).pathname.split('/').pop()
+      if (/^Live-.*\.bin$/.test(name)) packages.push(name)
+    })
+    const renderer = Promise.withResolvers(), avatar = Promise.withResolvers()
+    await page.route('**/mocap.js*', route => renderer.resolve(route), {times:1})
+    await page.route('**/S18-Live-1.0.vrm*', route => avatar.resolve(route), {times:1})
+    await page.addInitScript(() => {
+      window.calls = []
+      const canvas = document.createElement('canvas')
+      canvas.width = 640
+      canvas.height = 480
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = '#32354f'
+      setInterval(() => ctx.fillRect(0,0,640,480), 100)
+      navigator.mediaDevices.getUserMedia = async options => {
+        window.calls.push(options.audio)
+        if (window.calls.length === 1) throw new DOMException('denied', 'NotAllowedError')
+        if (window.calls.length === 2) {
+          const pending = Promise.withResolvers()
+          window.grant = () => pending.resolve(window.late = canvas.captureStream(10))
+          return pending.promise
+        }
+        return window.camera = canvas.captureStream(10)
+      }
+    })
+    await page.goto(new URL('live/',process.env.SITE_URL || 'http://127.0.0.1:3000/').href,{waitUntil:'domcontentloaded'})
+    await Promise.all([renderer.promise,avatar.promise])
+    assert.deepEqual(await page.evaluate(() => window.calls), [])
+    await page.click('#cam')
+    await page.locator('#msg').filter({hasText:'摄像头权限'}).waitFor()
+    await page.click('#cam')
+    await page.locator('.studio[data-camera="requesting"]').waitFor()
+    await page.click('#cam')
+    assert.deepEqual(packages, [])
+    await page.click('#cam')
+    await page.locator('.studio[data-camera="setup"]').waitFor()
+    await page.evaluate(() => window.grant())
+    await page.waitForFunction(() => !window.late.active)
+    assert.equal(await page.isVisible('#signals'), false)
+    assert.equal(await page.locator('#input').evaluate(video => video.classList.contains('off')), true)
+    await page.click('#self')
+    await page.locator('.studio[data-inference="WebGPU"][data-face-model="mediapipe"][data-phase="loading"]').waitFor()
+    assert.equal(await page.evaluate(() => {
+      const video = document.querySelector('#input')
+      return video.srcObject === window.camera && !video.paused && video.videoWidth === 640
+    }), true)
+    assert.equal(await page.isVisible('#input'),true)
+    assert.equal(await page.isVisible('#loadLabel'),true)
+    assert.equal(await page.isEnabled('#motion'),false)
+    assert.deepEqual(packages.sort(),['Live-Face.bin','Live-Tracking.bin'])
+    await (await avatar.promise).continue()
+    await (await renderer.promise).continue()
+    await page.locator('.studio[data-phase="ready"][data-camera="tracking"]').waitFor()
+    await page.locator('#fps').filter({hasText:'fps'}).waitFor()
+    assert.equal(await page.innerText('#motion'),'校准')
+    assert.equal(await page.evaluate(() => document.querySelector('#input').srcObject === window.camera),true)
+    assert.deepEqual(await page.evaluate(() => window.calls),[false,false,false])
+    assert.equal(packages.length,2)
+    await page.click('#cam')
+    assert.equal(await page.evaluate(() => window.camera.active),false)
+    assert.deepEqual(errors,[])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('a preview failure releases an early camera and retry does not reopen it', {timeout:60000}, async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+    const first = Promise.withResolvers(), retry = Promise.withResolvers()
+    await page.route('**/mocap.js*', route => {
+      if (route.request().url().includes('retry=')) retry.resolve(route)
+      else first.resolve(route)
+    })
+    await page.route('**/S18-Live-1.0.vrm*', () => {})
+    await page.addInitScript(() => {
+      window.calls = 0
+      navigator.mediaDevices.getUserMedia = async () => {
+        window.calls++
+        const canvas = document.createElement('canvas')
+        const stream = window.camera = canvas.captureStream(5)
+        canvas.getContext('2d').fillRect(0,0,80,80)
+        return stream
+      }
+    })
+    await page.goto(process.env.SITE_URL || 'http://127.0.0.1:3000/')
+    await page.click('#liveOpen')
+    await page.click('#cam')
+    await page.locator('.studio[data-camera="setup"]').waitFor()
+    await (await first.promise).abort()
+    await page.waitForSelector('#liveRetry')
+    assert.equal(await page.evaluate(() => window.camera.active),false)
+    assert.equal(await page.isEnabled('#cam'),false)
+    await page.click('#liveRetry')
+    await retry.promise
+    assert.equal(await page.isEnabled('#cam'),true)
+    assert.equal(await page.evaluate(() => window.calls),1)
+    await page.click('#cam')
+    await page.locator('.studio[data-camera="setup"]').waitFor()
+    await page.click('#liveHome')
+    assert.equal(await page.evaluate(() => window.camera.active),false)
   } finally {
     await browser.close()
   }

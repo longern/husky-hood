@@ -1,3 +1,4 @@
+import {loadAvatar} from './avatar-source.mjs'
 import {startStudio} from './stage-session.mjs'
 
 // The inline bootstrap executes before the large payload tags. Local files
@@ -12,7 +13,13 @@ async function raw(key){
 let rendererURL
 startStudio(document.querySelector('.studio'),{
  signal:new AbortController().signal,
- loadAvatar:()=>raw('avatar'),
+ async loadAvatar(signal){
+  const url=URL.createObjectURL(new Blob([await raw('loader')],{type:'text/javascript'}))
+  try{
+   return await loadAvatar(()=>new Worker(url,{type:'module',name:'Husky avatar'}),
+    document.getElementById('pkg-avatar').textContent,signal)
+  }finally{URL.revokeObjectURL(url)}
+ },
  async loadRenderer(){
   // The same URL also starts the worker after the VRM is available.
   if(rendererURL)URL.revokeObjectURL(rendererURL)

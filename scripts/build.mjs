@@ -16,7 +16,7 @@ async function prerender(assets) {
 }
 
 const assets = await catalog()
-const {output} = await build()
+const [{output}] = await build()
 const files = new Map(output.map(file => [file.fileName, file.type === 'chunk' ? file.code : file.source]))
 files.set('viewer.css', await readFile('src/viewer.css'))
 function reference(name) {
