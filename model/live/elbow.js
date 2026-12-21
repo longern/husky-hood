@@ -20,7 +20,8 @@ export function axillaWeight(down,forward){
 // elbow is 25 mm above and 31 mm in front of the shoulder in the T pose.
 // The wrist sits 15 mm behind it. Ignoring these offsets biases every
 // reach and subtracts about 11 degrees from the visible elbow bend.
-export function trackedArm({swing,lift,turn,flex,up}){
+export function trackedArm({swing,lift,turn,flex,up},s18=true){
+ if(!s18)return {swing:swing-.075,lift,turn,flex,up}
  const bend=flex+Math.atan2(31,241)+Math.atan2(15,242)
  const roll=clamp(turn,-1.15,1.45)*smoothstep(flex,.18,.60)
  const y=25*Math.cos(roll)+31*Math.sin(roll)

@@ -9,13 +9,15 @@ async function raw(key){
  const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(text):Uint8Array.from(atob(text),c=>c.charCodeAt(0))
  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
+let rendererURL
 startStudio(document.querySelector('.studio'),{
  signal:new AbortController().signal,
  loadAvatar:()=>raw('avatar'),
  async loadRenderer(){
-  const url=URL.createObjectURL(new Blob([await raw('main')],{type:'text/javascript'}))
-  try{return await import(url)}
-  finally{URL.revokeObjectURL(url)}
+  // The same URL also starts the worker after the VRM is available.
+  if(rendererURL)URL.revokeObjectURL(rendererURL)
+  rendererURL=URL.createObjectURL(new Blob([await raw('main')],{type:'text/javascript'}))
+  return import(rendererURL)
  },
  async readTracking(signal,kind='base'){
   const files={}
@@ -27,9 +29,10 @@ startStudio(document.querySelector('.studio'),{
   return files
  },
  onReady(player){
+  URL.revokeObjectURL(rendererURL)
   Object.defineProperty(window,'vrm',{get:()=>player.vrm})
   window.setview=player.setview
-  window.renderOnce=()=>player.renderer.render(player.scene,player.camera)
+  window.renderOnce=player.renderOnce
   window.ready=true
  }
 })

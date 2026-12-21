@@ -92,14 +92,10 @@ export function estimateCamera({anchors,aspect},span,lens){
  return {x:tx,y:ty,depth:d,half,aspect}
 }
 
-export function createCameraMatch(camera,controls,bone){
+export function createCameraMatch(camera,controls,shoulders){
  const a=new Vector3(),b=new Vector3(),offset=new Vector3()
  const orientation=new Quaternion(),euler=new Euler()
- const shoulders=()=>{
-  bone('leftUpperArm').getWorldPosition(a)
-  bone('rightUpperArm').getWorldPosition(b)
- }
- shoulders()
+ shoulders(a,b)
  const span=a.distanceTo(b)
  const initialFov=camera.fov
  let fit,at,filters,previous
@@ -144,7 +140,7 @@ export function createCameraMatch(camera,controls,bone){
   previous??={...fit}
   const alpha=1-Math.exp(-dt/.105)
   for(const k of ['u','v','d'])previous[k]+=alpha*(fit[k]-previous[k])
-  shoulders()
+  shoulders(a,b)
   const centre=a.lerp(b,.5)
   // The preview is mirrored horizontally and image Y points down.
   offset.set(previous.u,previous.v,1).multiplyScalar(Math.exp(previous.d))

@@ -10,7 +10,7 @@
 </head>
 <body>
   <div id="stage"><div id="notice" role="status">正在打开动捕界面…</div></div>
-  <script type="application/json" id="assets">{"studio":{"name":"studio.js","url":"studio.js?v=61381d6b9b58","size":"0.0 MB"},"motion":{"name":"mocap.js","url":"mocap.js?v=ab686bd02fc8","size":"0.4 MB"},"avatar":{"name":"../live/S18-Live-1.0.vrm","url":"../live/S18-Live-1.0.vrm?v=ccd1d8ed85e6","size":"17.4 MB","bytes":17356764,"sha256":"ccd1d8ed85e6976437614a45b5498ba746db059a7a8ce51662bd225023784967"},"tracking":{"name":"Live-Tracking.bin","url":"Live-Tracking.bin?v=f1e382fa221d","size":"5.2 MB","bytes":5167095,"sha256":"f1e382fa221dcae6130f913e0bae39d0bba167be916ffd78603e0c9b6b1aab5d"},"face":{"name":"Live-Face.bin","url":"Live-Face.bin?v=2da5582123d5","size":"3.1 MB","bytes":3122477,"sha256":"2da5582123d5652338e4ee36f02e29a645e5487e022e9fd144b7d710a3444269"},"hands":{"name":"Live-Hands.bin","url":"Live-Hands.bin?v=6f896248caca","size":"5.9 MB","bytes":5854164,"sha256":"6f896248caca2d590ba17303ea8879f9217de039b3d442aa76dabc11a9f46086"},"hmr":{"name":"Live-HMR.bin","url":"Live-HMR.bin?v=c0f2d50f0394c6c1","size":"0.0 MB","bytes":5860,"sha256":"c0f2d50f0394c6c1e77edfde2e1b872aac9f2d31697cfad348ca820a7c6bd0f2"},"glr":{"name":"Live-GLR.bin","url":"Live-GLR.bin?v=9ef99f5e8481","size":"0.1 MB","bytes":118313,"sha256":"9ef99f5e848105a7d4a25e496c41116cf17284e98f358ae4e22be8f17b78b9c3"}}</script>
+  <script type="application/json" id="assets">{"studio":{"name":"studio.js","url":"studio.js?v=61381d6b9b58","size":"0.0 MB"},"motion":{"name":"mocap.js","url":"mocap.js?v=d54aa0bf2766","size":"0.4 MB"},"avatar":{"name":"../live/S18-Live-1.0.vrm","url":"../live/S18-Live-1.0.vrm?v=ccd1d8ed85e6","size":"17.4 MB","bytes":17356764,"sha256":"ccd1d8ed85e6976437614a45b5498ba746db059a7a8ce51662bd225023784967"},"tracking":{"name":"Live-Tracking.bin","url":"Live-Tracking.bin?v=f1e382fa221d","size":"5.2 MB","bytes":5167095,"sha256":"f1e382fa221dcae6130f913e0bae39d0bba167be916ffd78603e0c9b6b1aab5d"},"face":{"name":"Live-Face.bin","url":"Live-Face.bin?v=2da5582123d5","size":"3.1 MB","bytes":3122477,"sha256":"2da5582123d5652338e4ee36f02e29a645e5487e022e9fd144b7d710a3444269"},"hands":{"name":"Live-Hands.bin","url":"Live-Hands.bin?v=6f896248caca","size":"5.9 MB","bytes":5854164,"sha256":"6f896248caca2d590ba17303ea8879f9217de039b3d442aa76dabc11a9f46086"},"hmr":{"name":"Live-HMR.bin","url":"Live-HMR.bin?v=c0f2d50f0394c6c1","size":"0.0 MB","bytes":5860,"sha256":"c0f2d50f0394c6c1e77edfde2e1b872aac9f2d31697cfad348ca820a7c6bd0f2"},"glr":{"name":"Live-GLR.bin","url":"Live-GLR.bin?v=9ef99f5e8481","size":"0.1 MB","bytes":118313,"sha256":"9ef99f5e848105a7d4a25e496c41116cf17284e98f358ae4e22be8f17b78b9c3"}}</script>
   <script type="module">
     const assets=JSON.parse(document.getElementById('assets').textContent)
     try {
@@ -18,7 +18,7 @@
       studio.mount(document.getElementById('stage'),assets,new AbortController().signal,player=>{
         Object.defineProperty(window,'vrm',{get:()=>player.vrm})
         window.setview=player.setview
-        window.renderOnce=()=>player.renderer.render(player.scene,player.camera)
+        window.renderOnce=player.renderOnce
         window.ready=true
       })
     } catch(error) {

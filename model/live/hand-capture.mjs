@@ -1,11 +1,9 @@
-import {createHandDriver} from './hand-motion.mjs'
-
 // The optional tracker borrows the session's WebGPU module URL. It
 // owns a different worker and has at most one video frame in flight.
-export function handCapture($,bone,readTracking,getWrists){
+export function handCapture($,readTracking,getWrists){
  const toggle=$('hands'),status=$('handStatus'),line=$('handLine')
  const idle=status.textContent
- let resources,session,source,driver,ready=false,pending=false,lastTime=0,lastFrame=-1
+ let resources,session,source,latest,ready=false,pending=false,lastTime=0,lastFrame=-1
  function showCount(count){
   $('hd').classList.toggle('ok',count>0)
   $('handCount').textContent=count?count+' 只手':'未入镜'
@@ -15,6 +13,7 @@ export function handCapture($,bone,readTracking,getWrists){
   session=null
   source?.terminate()
   source=null
+  latest=null
   ready=pending=false
   lastTime=0;lastFrame=-1
   line.hidden=true
@@ -43,7 +42,6 @@ export function handCapture($,bone,readTracking,getWrists){
     if(signal.aborted)return
     if(data.error){fail(data.error);return}
     if(data.ready){
-     driver??=createHandDriver(bone)
      ready=true
      showCount(0)
      line.hidden=false
@@ -52,7 +50,7 @@ export function handCapture($,bone,readTracking,getWrists){
     }
     pending=false
     const now=performance.now()
-    driver.sample(data.items,data.aspect,getWrists(now),now)
+    latest=[data.items,data.aspect,getWrists(now),now]
     showCount(data.items.length)
    }
    source.postMessage({init:{...resources,hand}},[hand])
@@ -71,8 +69,8 @@ export function handCapture($,bone,readTracking,getWrists){
  toggle.onchange=sync
  return {
   start({vision}){resources={vision};sync()},
-  stop(){release();resources=null;driver?.reset()},
+  stop(){release();resources=null},
   capture,
-  drive(...args){return driver?.drive(...args,ready)}
+  take(){const sample=latest;latest=null;return {ready,sample}}
  }
 }

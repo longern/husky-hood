@@ -120,6 +120,14 @@ npm start
 
 `npm run build` 生成轻量在线入口 `live/index.html`。`pack.py` 生成可离线打开的 `live/offline.html` 和在线版按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Face.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌原版所需的模型，手部模型按开关解压。离线页内嵌 GLR-Small 和 InstantHMR 的加载与推理代码，以及 GNM 拟合数据。这两种识别模型首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
 
+### 预览线程
+
+支持 Worker WebGPU 和 OffscreenCanvas 的浏览器会在独立的渲染 Worker 中解析 VRM、更新骨骼表情和绘图。页面线程负责设置、摄像头、镜头操作和动作参数，每次只提交一帧。渲染 Worker 启动失败时，播放器会换一张画布在主线程重试。关闭动捕页时，预览和识别 Worker 分别终止。
+
+可在开发者工具检查 `.studio` 的 `data-render-thread`（`worker` 或 `main`）和 `data-renderer`。在独立页调试时，`window.setview()` 和 `window.renderOnce()` 返回可等待的绘制结果。要直接检查 `window.vrm` 对象，请打开 `/live/?renderer=main`，因为场景对象归渲染线程所有。
+
+`suit-morph.mjs` 将 S18 服装的相对位置和法线形变按顶点压紧，权重发生变化时在蒙皮之前用 WebGPU 计算一次。VRM 文件保持原样，其他角色与 WebGL 预览沿用 Three.js 的形变路径。
+
 ### 可选的 GLR-Small 面部追踪
 
 「面部追踪」默认使用 MediaPipe。切换到「GLR-Small · 含舌部」或「GLR-Small + GNM」后，摄像头授权且视频就绪时，GLR 的独立 Worker 与基础包并行加载。三种模式共用轻量人脸框定位器。直接启动 GLR 时不会下载 MediaPipe 的 478 点人脸网格和表情模型。由 MediaPipe 切到 GLR 后也会停止这两项推理。身体和手部追踪独立运行。看到「729 点」后，睁眼、轻闭嘴巴、正视镜头并校准。

@@ -23,13 +23,6 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
       }
     })
     await page.addInitScript(() => {
-      const create = GPUDevice.prototype.createShaderModule
-      GPUDevice.prototype.createShaderModule = function(options) {
-        if (options.code.includes('morphTargetInfluences') || options.code.includes('texture_2d_array')) {
-          window.skinShaderSeen = true
-        }
-        return create.call(this, options)
-      }
       window.cameraRequests = 0
       navigator.mediaDevices.getUserMedia = async options => {
         window.cameraRequests++
@@ -72,7 +65,19 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const file = await early
     assert.ok(readFileSync(await file.path()).equals(readFileSync('live/S18-Live-1.0.vrm')))
     assert.equal(await page.isVisible('#liveRetry'),true)
+    // Watch the actual worker's shader creation, not the hood canvas.
+    const workerReady = page.waitForEvent('worker', w => w.url().includes('/mocap.js'))
     await page.click('#liveRetry')
+    const preview = await workerReady
+    await preview.evaluate(() => {
+      const create = GPUDevice.prototype.createShaderModule
+      GPUDevice.prototype.createShaderModule = function(options) {
+        if (options.code.includes('morphTargetInfluences') || options.code.includes('texture_2d_array')) {
+          self.skinShaderSeen = true
+        }
+        return create.call(this, options)
+      }
+    })
     await page.waitForSelector('#cam:enabled')
     assert.equal(await page.isVisible('#scene'),true)
     assert.equal(await page.isVisible('#lensPanel'),true)
@@ -89,15 +94,18 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.selectOption('#faceModel','mediapipe')
     await page.click('#panelClose')
     assert.equal(await page.getAttribute('.studio','data-renderer'), 'WebGPU')
-    await page.waitForFunction(() => window.skinShaderSeen)
+    assert.equal(await page.getAttribute('.studio','data-render-thread'), 'worker')
+    assert.equal(await preview.evaluate(() => self.skinShaderSeen),true)
     assert.equal(page.url(), url.href)
     assert.equal(await page.evaluate(() => window.cameraRequests), 0)
     const avatars = requests.filter(path => path.endsWith('.vrm'))
     assert.deepEqual(avatars, ['/live/S18-Live-1.0.vrm'])
     assert.equal(await page.innerText('.studio .brand b'), 'S18 动捕')
-    // The production player and viewer must reuse a single Three.js module.
+    // Each realm loads the same Three module URL. With cache disabled
+    // by routing, the dedicated worker can make a separate request.
     const engineRequests = requests.filter(path => /\/chunks\/three-.*\.js$/.test(path))
-    assert.equal(engineRequests.length, 1)
+    assert.equal(new Set(engineRequests).size, 1)
+    assert.ok(engineRequests.length <= 2)
     // The controls have their own space. The canvas must follow the preview
     // on rotation, even after Three.js has set its initial drawing buffer.
     const bounds = selector => page.locator(selector).boundingBox()
@@ -368,7 +376,9 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.click('#cam')
     const route = await pending
     assert.equal(await page.evaluate(() => window.audio), false)
+    const closed = preview.waitForEvent('close')
     await page.click('#liveHome')
+    await closed
     await route.abort()
     assert.equal(await page.evaluate(() => window.testStream.getTracks()[0].readyState), 'ended')
     assert.equal(await page.locator('#liveDialog').isVisible(), false)

@@ -18,7 +18,7 @@
       studio.mount(document.getElementById('stage'),assets,new AbortController().signal,player=>{
         Object.defineProperty(window,'vrm',{get:()=>player.vrm})
         window.setview=player.setview
-        window.renderOnce=()=>player.renderer.render(player.scene,player.camera)
+        window.renderOnce=player.renderOnce
         window.ready=true
       })
     } catch(error) {

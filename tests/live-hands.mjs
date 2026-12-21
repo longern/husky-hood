@@ -118,7 +118,7 @@ test('the optional worker cancels its pending download and ignores stale complet
   return new Promise(resolve=>{done=resolve})
  }
  const toggle=nodes.hands
- const controller=handCapture(k=>nodes[k],null,read)
+ const controller=handCapture(k=>nodes[k],read)
  controller.start({})
  assert.equal(calls,0)
  toggle.checked=true

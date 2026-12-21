@@ -5,14 +5,17 @@ import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
 import {createGlrCapture} from './glr-capture.mjs'
 import {createHmrCapture} from './hmr-capture.mjs'
 import {handCapture} from './hand-capture.mjs'
-import {relaxDigits} from './hand-motion.mjs'
-import {createFaceDriver, poseHead, rehearsal} from './face-motion.mjs'
-import {relaxedArm} from './elbow.js'
+import {createFaceDriver, rehearsal} from './face-motion.mjs'
+import {relaxedArm,trackedArm} from './elbow.js'
 
 export function bindMotion(root, view, readTracking, signal) {
-const {renderer,scene,camera,controls,ground,setview,ui}=view
+const {camera,controls,setview,ui}=view
 const {selectShot}=ui
-const bone=name=>view.rig.bone(name)
+function shoulders(a,b){
+ const points=view.rig.shoulders
+ a.fromArray(points[0])
+ b.fromArray(points[1])
+}
 const $=id=>root.querySelector('#'+id)
 let shot=ui.shot,demo=true,cam=false,stream,worker,hot=false,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1,lastMessage=0
 let arms={}
@@ -23,11 +26,11 @@ function liveStats(now){
  const fps=v=>v===0?'0':v<1?v.toFixed(1):Math.round(v)
  $('fps').textContent='画面 '+fps(rates.render)+' · 面捕 '+fps(rates.face)+' fps'
  const ratio=budget.ratio(width,height,devicePixelRatio)
- if(Math.abs(renderer.getPixelRatio()-ratio)>.01)renderer.setPixelRatio(ratio)
+ if(Math.abs(view.ratio-ratio)>.01)view.ratio=ratio
 }
 let delay=150,prevResult=0,average=.02,lowered=false
 const video=$('input'),clock=new T.Clock()
-let match=createCameraMatch(camera,controls,bone)
+let match=createCameraMatch(camera,controls,shoulders)
 let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
@@ -40,6 +43,9 @@ function msg(text,delay=0){
 }
 const viewport=$('viewport')
 let width=innerWidth,height=innerHeight,homeDistance=1
+view.width=width;view.height=height
+const fullRatio=()=>Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(width*height)))
+view.ratio=fullRatio()
 function zoomLabel(){
  const ratio=homeDistance/controls.getDistance()
  const text=Math.round(100*ratio)+'%'
@@ -91,7 +97,7 @@ function framing(i=shot,preserve=false){
   controls.target.y+=cy-preserve.cy
   camera.position.copy(controls.target).add(delta)
   controls.update()
- }else setview(0,cy,h,'stand',0,cx,cz)
+ }else setview(0,cy,h,'stand',0,cx,cz,false)
  homeDistance=distance
  previousFrame={cy}
  zoomLabel()
@@ -100,7 +106,7 @@ let previousFrame
 function resize(){
  if(!viewport.clientWidth||!viewport.clientHeight)return
  width=viewport.clientWidth;height=viewport.clientHeight
- renderer.setSize(width,height,false)
+ view.width=width;view.height=height
  camera.aspect=width/height
  camera.updateProjectionMatrix()
  refreshFraming()
@@ -142,7 +148,7 @@ $('match').onchange=()=>{
 }
 $('lens').addEventListener('input',()=>updateMatch(true),{signal})
 ui.frame=number=>{setMatch(false);framing(number)}
-ui.background=bg=>{ground.visible=bg!=='green'}
+ui.background=bg=>{view.shadow=bg!=='green'}
 ui.background(root.querySelector('[data-bg].selected').dataset.bg)
 signal.addEventListener('abort',()=>{ui.frame=ui.background=null},{once:true})
 $('self').onclick=()=>{$('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'}
@@ -184,7 +190,7 @@ $('motion').onclick=()=>{
  demo=!demo;motionLabel(demo?'pause':'play',demo?'暂停演示':'继续演示')
  msg(demo?'动作演示中':'演示已暂停',80)
 }
-const hands=handCapture($,bone,readTracking,now=>body&&bodyFresh(now,bt)?body.wrists:undefined)
+const hands=handCapture($,readTracking,now=>body&&bodyFresh(now,bt)?body.wrists:undefined)
 function resetBody(){
  stabilize=createBodyDriver()
  body=null;arms={};bt=lastPose=0
@@ -226,7 +232,7 @@ function stop(text){
  delete root.dataset.inference
  if(hot&&!signal.aborted){
   budget.reset(performance.now())
-  renderer.setPixelRatio(budget.ratio(width,height,devicePixelRatio))
+  view.ratio=budget.ratio(width,height,devicePixelRatio)
   lowered=false
  }
  const wasMatched=!controls.enabled
@@ -238,9 +244,9 @@ function stop(text){
   else refreshFraming()
  }
  face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;prevResult=0;delay=150;demo=true
- $('readout').hidden=true;$('fps').textContent='';$('cam').classList.remove('on');$('cam').disabled=!renderer.backend.isWebGPUBackend;$('cam').querySelector('span').textContent='开启摄像头'
+ $('readout').hidden=true;$('fps').textContent='';$('cam').classList.remove('on');$('cam').disabled=!view.webgpu;$('cam').querySelector('span').textContent='开启摄像头'
  motionLabel('pause','暂停演示');$('mode').querySelector('i').classList.remove('active')
- if(renderer.backend.isWebGPUBackend)msg(text||'动作演示中',2600)
+ if(view.webgpu)msg(text||'动作演示中',2600)
 }
 function fail(e){
  console.error(e)
@@ -254,7 +260,7 @@ async function start(){
  const cameraSignal=session.signal
  $('cam').disabled=true;msg('等待摄像头授权 · 仅在本机处理',2500)
  try{
-  if(!renderer.backend.isWebGPUBackend){stop('摄像头动捕需要支持 WebGPU 的设备与浏览器');return}
+  if(!view.webgpu){stop('摄像头动捕需要支持 WebGPU 的设备与浏览器');return}
   if(!navigator.mediaDevices?.getUserMedia){stop('请使用 HTTPS 或 localhost 打开摄像头');return}
   const input=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user',frameRate:{ideal:30}},audio:false})
   if(cameraSignal.aborted){input.getTracks().forEach(t=>t.stop());return}
@@ -311,25 +317,25 @@ $('cam').disabled=false;$('cam').onclick=start
 window.addEventListener('pagehide',()=>stop(),{signal})
 let frameId,pendingDraw=false
 signal.addEventListener('abort',()=>{cancelAnimationFrame(frameId);stop()},{once:true})
-const queue=renderer.backend.device?.queue
-renderer.onDeviceLost=()=>{
+view.onDeviceLost=()=>{
  if(signal.aborted)return
  cancelAnimationFrame(frameId)
  stop('WebGPU 设备已断开，请重新进入动捕')
  $('cam').disabled=true
 }
-function present(){
- if(pendingDraw||(cam&&!hot))return
- renderer.render(scene,camera)
- // Share GPU time with inference without building a queue of stale poses.
- if(queue){
-  pendingDraw=true
-  const owner=session
-  queue.onSubmittedWorkDone().then(()=>{
-   pendingDraw=false
-   if(owner&&owner===session&&hot)budget.rendered()
-  },()=>{pendingDraw=false})
- }else if(cam)budget.rendered()
+// One pose in flight, even when the GPU is also busy with inference.
+async function present(motion){
+ pendingDraw=true
+ const owner=session
+ try{
+  await view.render(motion)
+  if(owner&&owner===session&&hot)budget.rendered()
+ }catch(error){
+  if(!signal.aborted){
+   console.error('Preview render failed',error)
+   view.onDeviceLost()
+  }
+ }finally{pendingDraw=false}
 }
 async function consume(now){
  if(busy||!hot||now-stamp<20||lastCapture===video.currentTime||video.readyState<2)return
@@ -353,16 +359,15 @@ function draw(){
   return
  }
  const delta=clock.getDelta(),dt=Math.min(.09,delta)
- if(delta>0 && delta<2.5)average=average*.89+delta*.11
  // Restore the fine surface detail for paused inspection, even if a
  // slow frame during the demo reduced the live rendering resolution.
  if(!demo&&!cam&&lowered){
-   renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(width*height))))
+   view.ratio=fullRatio()
    lowered=false
  }
  if(demo&&!cam&&average>.068 && !lowered && elapsed>.48){
    lowered=true
-   renderer.setPixelRatio(Math.max(.52,Math.min(1,Math.sqrt(445000/(width*height)))))
+   view.ratio=Math.max(.52,Math.min(1,Math.sqrt(445000/(width*height))))
  }
  if(cam&&hot){liveStats(now);consume(now);hands.capture(video,now)}
  elapsed+=dt
@@ -377,10 +382,8 @@ function draw(){
   msg(waiting?'等待下一帧识别结果…':f?(b?(hmr.active?'跟踪中 · InstantHMR':'跟踪中 · 面部与躯干'):'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
  }
  const {rig}=view
- const {setLegs,fitArm,trackedArm}=rig
- rig.reset()
  // Avoid forcing the S18 jaw clearance on imported avatars without a tongue.
- const input=f?.tongueOut&&!rig.vrm.expressionManager?.getExpression('tongueOut')?{...f,tongueOut:0}:f
+ const input=f?.tongueOut&&!rig.hasTongue?{...f,tongueOut:0}:f
  const head=drive(input,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
  // A nose moving across the image does not imply a shoulder tilt.
  // If tracking is lost, release to neutral instead of changing drivers.
@@ -389,7 +392,6 @@ function draw(){
  const sy=mix('sy',b?sat(b.yaw-(base.sy??0),-.8,.8):demo?.32*head.yaw:0,torsoEase)
  const sp=mix('sp',b?sat(b.pitch-(base.sp??0),-.45,.5):0,torsoEase)
  const follow=mix('follow',(!f&&b) ? .9 : 0,sm)
- poseHead(bone,head,lean,sy,sp,follow)
  // Both ankles must be in view. Half-body tracking and dropouts ease
  // back to neutral instead of extrapolating occluded legs.
  const tracked=$('legs').checked&&b?.legs
@@ -403,12 +405,13 @@ function draw(){
   const foot=mix('foot'+i,l?travel(l.foot,.09,.42):0,legEase)
   return {hip,knee,open,ankle:sat(hip-knee+foot,-.419,.559)}
  })
- setLegs(legs)
+ const armPose=[]
  const wave=demo&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
  for(const [side,s] of [['left',1],['right',-1]]){
   // Ignore one or two dropped arm detections before relaxing the hand.
   const last=arms[side]
-  const a=b&&$('arms').checked&&last&&(last.time>lastDraw||bodyFresh(now,last.time))?trackedArm(last.pose):null,go=s===1?wave:0
+  const fresh=b&&$('arms').checked&&last&&(last.time>lastDraw||bodyFresh(now,last.time))
+  const a=fresh?trackedArm(last.pose,rig.canCorrect):null,go=s===1?wave:0
   const down=mix('down'+side,a?a.swing:T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
   const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
   const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)
@@ -416,22 +419,23 @@ function draw(){
   const rest=mix('rest'+side,a?0:1-go,sm)
   const turn=mix('turn'+side,a?.turn??0,sm)
   const plane=mix('plane'+side,go,sm)
-  relaxDigits(bone,side,s,.19-.155*up)
-  const wrist=hands.drive(side,s,now,dt,ease,up,a)
-  fitArm(side,s,down,forward,bend,plane,up,go*.28*Math.sin(6*t),rest,turn,wrist)
+  armPose.push({side,s,down,forward,bend,plane,up,wave:go*.28*Math.sin(6*t),rest,turn,tracked:!!a})
  }
- fitArm.separate?.()
- rig.driveFace(head.expressions)
  if(cam){$('mt').value=head.tongueOut;$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
- lastDraw=now
- rig.update(dt)
  if(!match.draw(dt,base))controls.update()
- present()
+ if(!pendingDraw&&!view.switching&&(!cam||hot)){
+  // Measure the renderer's pacing, not the independent UI refresh rate.
+  const interval=lastDraw?(now-lastDraw)/1000:dt
+  if(interval>0&&interval<2.5)average=average*.89+interval*.11
+  const step=Math.min(.09,interval)
+  lastDraw=now
+  present({head,lean,sy,sp,follow,legs,arms:armPose,hands:hands.take(),now,dt:step,ease})
+ }
  frameId=requestAnimationFrame(draw)
 }
 if(viewport.clientWidth)resize()
 else framing()
-if(!queue){
+if(!view.webgpu){
  $('handStatus').textContent='跟踪需要 WebGPU'
  $('cam').disabled=true
  $('hands').disabled=true
@@ -444,10 +448,7 @@ if(!queue){
 draw()
 return function avatarChanged(){
  match.clear()
- match=createCameraMatch(camera,controls,bone)
- const frame=view.rig.frame
- ground.position.set(frame?.centre.x??0,(frame?.bottom??0)+.002,frame?.centre.z??0)
- ground.scale.setScalar(frame?frame.height/1.87:1)
+ match=createCameraMatch(camera,controls,shoulders)
  framing()
  if($('match').checked)updateMatch(true)
 }

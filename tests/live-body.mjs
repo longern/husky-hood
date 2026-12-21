@@ -97,7 +97,7 @@ test('matching mirrors the camera, keeps a fixed neutral orientation and release
  const camera=new PerspectiveCamera(14,4/3,.01,100),controls={enabled:true}
  const l=new Object3D(),r=new Object3D()
  l.position.set(.19,1.4,0);r.position.set(-.19,1.4,0)
- const match=createCameraMatch(camera,controls,name=>name.startsWith('left')?l:r)
+ const match=createCameraMatch(camera,controls,(a,b)=>{l.getWorldPosition(a);r.getWorldPosition(b)})
  const input=scene(camera.aspect,66)
  assert.ok(match.sample(input,1000,66))
  assert.equal(match.draw(.02,{}),true)

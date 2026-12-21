@@ -4,7 +4,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MToonNodeMaterial} from '@pixiv/three-vrm-materials-mtoon/nodes'
 import {VRMLoaderPlugin, VRMUtils, VRMRequiredHumanBoneName, MToonMaterialLoaderPlugin,
         VRMLookAtBoneApplier} from './vendor/three-vrm.module.min.js'
-import {poseArm, axillaWeight, createArmDriver, trackedArm} from './elbow.js'
+import {poseArm, axillaWeight, createArmDriver} from './elbow.js'
 import {fitStudioMaterials} from './studio.mjs'
 import {flexDriver, legDriver} from './flex.mjs'
 import {jawDriver} from './face-motion.mjs'
@@ -138,7 +138,6 @@ function makeRig(vrm,version) {
   vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,
   name:vrm.meta.name || vrm.meta.title || 'VRM',
   canCorrect:!!isS18, enhanced:!!isS18,
-  trackedArm:isS18?trackedArm:pose=>({...pose,swing:pose.swing-.075}),
   reset(){
    vrm.humanoid.resetNormalizedPose()
    vrm.expressionManager?.resetValues()

@@ -101,7 +101,7 @@ function room(renderer) {
   return probe
 }
 
-export function createStudio(renderer, scene) {
+export function createStudio(renderer, scene, width = globalThis.innerWidth) {
   T.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init())
   renderer.toneMapping = T.NeutralToneMapping
   renderer.toneMappingExposure = .985
@@ -129,7 +129,7 @@ export function createStudio(renderer, scene) {
   shadow.position.copy(key.position)
   shadow.target.position.set(0,1.34,.14)
   shadow.castShadow = true
-  const size = innerWidth < 720 ? 512 : 768
+  const size = width < 720 ? 512 : 768
   shadow.shadow.mapSize.set(size,size)
   shadow.shadow.camera.coordinateSystem = renderer.coordinateSystem
   shadow.shadow.camera.near = .10
