@@ -568,7 +568,7 @@ h2 {
 @media(max-height:530px) and (orientation:landscape),(max-width:760px) and (orientation:landscape){
   #liveDialog #liveHome {top:calc(7px + env(safe-area-inset-top))}
 }
-#liveHost[data-clean] + #liveHome { display:none }
+#liveHost:is([data-clean],[data-expanded]) + #liveHome { display:none }
 #liveNotice {
   position:absolute;inset:0;
   display:grid;place-content:center;justify-items:center;

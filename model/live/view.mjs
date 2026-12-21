@@ -106,7 +106,7 @@ root.addEventListener('dragover',e=>e.preventDefault(),{signal})
 root.addEventListener('drop',e=>{
  e.preventDefault()
  if(!e.dataTransfer.files.length||root.classList.contains('hide'))return
- ui.settings(true)
+ ui.character(true)
  replace(e.dataTransfer.files[0])
 },{signal})
 return view

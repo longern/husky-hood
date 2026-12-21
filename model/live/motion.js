@@ -34,7 +34,7 @@ let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
 const active=(el,yes)=>el.classList.toggle('ok',yes)
-const viewport=$('viewport')
+const viewport=$('viewport'),shots=root.querySelector('.shots')
 let width=innerWidth,height=innerHeight,homeDistance=1
 view.width=width;view.height=height
 const fullRatio=()=>Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(width*height)))
@@ -61,9 +61,11 @@ function framing(i=shot,preserve=false){
  const aspect=width/height,full=i===1,face=i===2
  const clean=root.classList.contains('hide')
  const small=width<=720, short=height<430
- const toolbar=!clean&&root.querySelector('.shots').offsetHeight
+ // The bottom dock overlays the stage except above the mobile settings
+ // sheet. Use its actual footprint including safe-area padding.
+ const toolbar=full&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shots.getBoundingClientRect().top):0
  const top=clean?height*.035:short?height*.09:small?(cam?88:66):height*.068
- const bottom=toolbar?toolbar+(short?15:42):height*.045
+ const bottom=toolbar?toolbar+(short?9:20):height*.045
  const model=view.rig.frame
  let focus,span,across,cx=0,cz
  if(model){
@@ -109,6 +111,7 @@ function refreshFraming(){
 }
 const observer=new ResizeObserver(resize)
 observer.observe(viewport)
+observer.observe(shots)
 signal.addEventListener('abort',()=>{
  observer.disconnect()
  controls.removeEventListener('change',zoomLabel)
@@ -318,7 +321,8 @@ function draw(){
  if(cam){
   active($('fd'),!!f);active($('bd'),!!b)
   const waiting=busy&&prevResult&&now-prevResult>faceAge()
-  msg(waiting?'等待下一帧识别结果…':f?(b?(hmr.active?'跟踪中 · InstantHMR':'跟踪中 · 面部与躯干'):'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
+  if(ui.compact)msg(waiting?'识别中…':f?(b?'跟踪中':'仅面部 · 请露出双肩'):(b?'仅躯干 · 请正视镜头':'等待入镜'))
+  else msg(waiting?'等待下一帧识别结果…':f?(b?(hmr.active?'跟踪中 · InstantHMR':'跟踪中 · 面部与躯干'):'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
  }
  const {rig}=view
  // Avoid forcing the S18 jaw clearance on imported avatars without a tongue.

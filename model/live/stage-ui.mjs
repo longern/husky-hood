@@ -3,20 +3,26 @@
 export function bindStage(root,$,signal){
  const canvas=$('viewport')
  const ui={settings,shot:0}
+ const presets=Array.from(root.querySelectorAll('[data-shot]'))
+ let currentShot
  function selectShot(number){
-  for(const button of root.querySelectorAll('[data-shot]')){
+  if(number===currentShot)return
+  currentShot=number
+  $('shotLabel').textContent=presets[number]?.title||'跟随'
+  for(const button of presets){
    const selected=+button.dataset.shot===number
    button.classList.toggle('selected',selected)
    button.setAttribute('aria-pressed',String(selected))
   }
  }
  ui.selectShot=selectShot
- root.querySelectorAll('[data-shot]').forEach(el=>el.onclick=()=>{
+ presets.forEach(el=>el.onclick=()=>{
   ui.shot=+el.dataset.shot
   selectShot(ui.shot)
   $('match').checked=false
   $('lensPanel').hidden=true
   ui.frame?.(ui.shot)
+  if(ui.compact)closeFraming()
  })
  root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
   root.classList.remove('green','dark')
@@ -30,35 +36,107 @@ export function bindStage(root,$,signal){
  // These settings can change before the renderer exists.
  $('match').onchange=()=>{$('lensPanel').hidden=!$('match').checked}
  ui.correction=()=>{
-  $('driveInfo').textContent=$('enhanced').checked?'按姿势修正关节和吻部。关闭可对比基础绑定。':'仅使用基础绑定。其他软件的灯光和约束支持可能不同。'
+  $('driveInfo').textContent=$('enhanced').checked?'':'已切换到 VRM 基础绑定'
  }
  $('enhanced').onchange=ui.correction
  ui.correction()
  const panel=$('panel'),prefs=$('prefs'),measures=$('measures')
  const wide=matchMedia('(min-width:761px) and (min-height:531px)')
- const signals=$('signals')
+ const signals=$('signals'),mode=$('mode'),stats=$('stats')
+ const zoom=$('zoomToggle'),options=$('framingOptions'),steps=$('zoomSteps')
+ const tools=root.querySelector('.viewTools'),fullscreen=$('fullscreen'),hide=$('clean')
+ const avatar=$('avatarToggle'),files=$('avatarControls')
+ const tree=root.getRootNode(),host=tree.host
+ const tips=bindHelp(root,$,signal)
+ let expanded=false,restorePanel,setup=false
+ function character(open){
+  files.hidden=!open
+  avatar.setAttribute('aria-expanded',String(open))
+  if(open){
+   dismiss()
+   if(ui.compact)details(false)
+  }
+ }
+ avatar.onclick=()=>character(files.hidden)
+ ui.character=character
+ function showZoom(open){
+  options.hidden=ui.compact&&!open
+  zoom.setAttribute('aria-expanded',String(open))
+  if(open){
+   details(false)
+   if(!panel.hidden)settings(false)
+  }
+ }
+ function closeFraming(){
+  showZoom(false)
+  zoom.focus({preventScroll:true})
+ }
+ zoom.onclick=()=>showZoom(options.hidden)
+ $('zero').addEventListener('click',()=>{if(ui.compact)closeFraming()},{signal})
+ function dismiss(){
+  tips.close()
+  showZoom(false)
+ }
+ function outside(e){
+  if(!options.hidden&&ui.compact&&!e.target.closest('.shots'))showZoom(false)
+  if(!files.hidden&&!e.target.closest('.character'))character(false)
+  if(!e.target.closest('.help,[role="tooltip"]'))tips.close()
+ }
+ root.addEventListener('pointerdown',outside,{signal})
+ root.addEventListener('focusin',outside,{signal})
+ window.addEventListener('resize',dismiss,{signal})
  function settings(open){
+  tips.close()
+  if(open&&ui.compact)details(false)
   panel.hidden=!open
   prefs.setAttribute('aria-expanded',String(open))
  }
- // Temporarily show the self-view toggle without changing the user's
- // choice of collapsed/expanded readout. Keep an opened video visible.
- let setup=false
  function details(open){
-  measures.hidden=!open&&!setup
+  measures.hidden=!open&&(!setup||ui.compact)
   signals.setAttribute('aria-expanded',String(open))
+  mode.disabled=!ui.compact||$('readout').hidden
+  if(!mode.disabled){
+   mode.setAttribute('aria-expanded',String(open))
+   mode.setAttribute('aria-controls','measures')
+  }else{
+   mode.removeAttribute('aria-expanded')
+   mode.removeAttribute('aria-controls')
+  }
  }
  ui.cameraSetup=preparing=>{
   setup=preparing
-  details(signals.getAttribute('aria-expanded')==='true'||!$('input').classList.contains('off'))
+  // Never expose the camera feed on a phone without an explicit tap.
+  if(ui.compact)details(!$('readout').hidden&&!measures.hidden)
+  else details(signals.getAttribute('aria-expanded')==='true'||!$('input').classList.contains('off'))
  }
  function layout(){
-  settings(wide.matches)
+  ui.compact=!wide.matches
+  character(false)
+  showZoom(false)
+  // Share one set of buttons and one tracker. Only move lightweight controls
+  // on a breakpoint change, never the live video or the renderer canvas.
+  if(ui.compact){
+   tools.prepend(fullscreen)
+   files.append(hide)
+   options.append(steps)
+   measures.prepend(stats)
+  }else{
+   tools.append(steps,hide,fullscreen)
+   signals.prepend(stats)
+  }
+  avatar.setAttribute('aria-label',ui.compact?'更多':'角色')
+  avatar.title=ui.compact?'更多操作':'角色 · 打开或下载 VRM'
+  files.setAttribute('aria-label',ui.compact?'更多操作':'角色文件')
+  if(!expanded)settings(wide.matches)
   details(wide.matches)
  }
  layout()
  wide.addEventListener('change',layout,{signal})
  signals.onclick=()=>details(measures.hidden)
+ mode.onclick=()=>{
+  if(!panel.hidden)settings(false)
+  details(measures.hidden)
+ }
  prefs.onclick=()=>settings(panel.hidden)
  $('panelClose').onclick=()=>{settings(false);prefs.focus({preventScroll:true})}
  const grip=$('grip')
@@ -107,16 +185,95 @@ export function bindStage(root,$,signal){
    refresh(el)
   }
  }
- function clean(on){
-  root.classList.toggle('hide',on)
-  root.getRootNode().host?.toggleAttribute('data-clean',on)
-  if(!on)$('clean').focus({preventScroll:true})
+ // Expand the existing stage, never the modal dialog or canvas alone.
+ // The same layout is an in-page fallback on phones without Fullscreen API.
+ const native=()=>tree.fullscreenElement===root||tree.webkitFullscreenElement===root
+ function expand(on){
+  if(expanded===on||signal.aborted)return
+  dismiss()
+  character(false)
+  expanded=on
+  if(on)restorePanel=!panel.hidden
+  settings(!on&&restorePanel)
+  root.classList.toggle('expanded',on)
+  host?.toggleAttribute('data-expanded',on)
+  fullscreen.setAttribute('aria-pressed',String(on))
+  const label=on?'退出全屏':'全屏'
+  fullscreen.title=fullscreen.querySelector('span').textContent=label
+  fullscreen.setAttribute('aria-label',label)
  }
- $('clean').onclick=()=>clean(true)
- $('back').onclick=()=>clean(false)
+ async function exit(){
+  if(native()){
+   try{
+    const end=document.exitFullscreen||document.webkitExitFullscreen
+    await end.call(document)
+   }catch{
+    if(native())return
+   }
+  }
+  expand(false)
+ }
+ fullscreen.onclick=async()=>{
+  if(expanded)return exit()
+  const request=root.requestFullscreen||root.webkitRequestFullscreen
+  expand(true)
+  if(request){
+   try{await request.call(root)}
+   catch{ /* Browser policy may allow in-page expansion only. */ }
+  }
+ }
+ function fullscreenChanged(){
+  if(!native()&&expanded){
+   if(root.classList.contains('hide'))clean(false)
+   expand(false)
+  }
+ }
+ document.addEventListener('fullscreenchange',fullscreenChanged,{signal})
+ document.addEventListener('webkitfullscreenchange',fullscreenChanged,{signal})
+ signal.addEventListener('abort',()=>{
+  host?.removeAttribute('data-expanded')
+  host?.removeAttribute('data-clean')
+ },{once:true})
+ const back=$('back')
+ let backTimer,backFrame
+ function cancelHide(){
+  cancelAnimationFrame(backFrame)
+  clearTimeout(backTimer)
+ }
+ function hideBack(){
+  cancelHide()
+  back.classList.remove('visible')
+ }
+ // Count from the next paint. A busy renderer may not present the
+ // button immediately, and a press in progress must remain actionable.
+ function scheduleHide(){
+  cancelHide()
+  backFrame=requestAnimationFrame(()=>{backTimer=setTimeout(hideBack,5000)})
+ }
+ back.onpointerdown=cancelHide
+ back.onpointercancel=back.onpointerup=scheduleHide
+ signal.addEventListener('abort',hideBack,{once:true})
+ function clean(on){
+  character(false)
+  hideBack()
+  dismiss()
+  root.classList.toggle('hide',on)
+  host?.toggleAttribute('data-clean',on)
+  if(!on)(ui.compact?avatar:hide).focus({preventScroll:true})
+ }
+ hide.onclick=()=>clean(true)
+ back.onclick=()=>clean(false)
  document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.defaultPrevented)return
-  if(root.classList.contains('hide')){e.preventDefault();clean(false)}
+  if(!files.hidden){
+   e.preventDefault()
+   character(false)
+   avatar.focus({preventScroll:true})
+  }else if(tips.close()){e.preventDefault()}
+  else if(root.classList.contains('hide')){e.preventDefault();clean(false)}
+  else if(ui.compact&&!options.hidden){e.preventDefault();closeFraming()}
+  else if(ui.compact&&!measures.hidden){e.preventDefault();details(false);mode.focus({preventScroll:true})}
+  else if(expanded){e.preventDefault();exit()}
   else if(!panel.hidden&&!wide.matches){e.preventDefault();$('panelClose').click()}
  },{signal})
  let tap=-Infinity,origin
@@ -129,9 +286,107 @@ export function bindStage(root,$,signal){
   origin=null
   if(start?.pointerId!==e.pointerId||Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>8)return
   if(root.classList.contains('hide')){
-   if(e.timeStamp-tap<330)clean(false)
-   tap=e.timeStamp
+   if(e.timeStamp-tap<330){
+    tap=-Infinity
+    clean(false)
+   }else{
+    tap=e.timeStamp
+    hideBack()
+    back.classList.add('visible')
+    scheduleHide()
+   }
   }else if(!wide.matches&&!panel.hidden)settings(false)
  },{signal})
+ bindAutoHide(root,signal,()=>ui.compact&&expanded&&!root.classList.contains('hide')
+  &&root.dataset.phase==='ready'&&!['requesting','setup','error'].includes(root.dataset.camera)
+  &&panel.hidden&&files.hidden&&options.hidden&&measures.hidden)
  return ui
+}
+
+// Auto-hide only the chrome. Keep the camera framing and gesture surface fixed.
+// Explicit clean output is independent and never wakes on ordinary interaction.
+function bindAutoHide(root,signal,canHide){
+ let timer,frame
+ const pointers=new Set()
+ function cancel(){
+  cancelAnimationFrame(frame)
+  clearTimeout(timer)
+ }
+ function wake(){
+  cancel()
+  root.classList.remove('idle')
+  if(!pointers.size&&canHide()){
+   // Give the controls a chance to paint before counting their visible time.
+   frame=requestAnimationFrame(()=>{
+    timer=setTimeout(()=>{
+     if(canHide()&&!root.querySelector('.ui :focus-visible'))root.classList.add('idle')
+    },3000)
+   })
+  }
+ }
+ root.addEventListener('pointerdown',e=>{pointers.add(e.pointerId);wake()},{signal})
+ function release(e){
+  if(pointers.delete(e.pointerId))wake()
+ }
+ for(const type of ['pointerup','pointercancel'])window.addEventListener(type,release,{signal})
+ root.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&!e.buttons)wake()},{signal})
+ document.addEventListener('keydown',wake,{signal})
+ // Closing a menu, a change of orientation, or a camera handoff can start
+ // an idle interval without a pointer event.
+ const observer=new MutationObserver(wake)
+ observer.observe(root,{attributes:true,attributeFilter:['data-phase','data-camera']})
+ for(const id of ['panel','avatarControls','framingOptions','measures','fullscreen','zoomToggle']){
+  observer.observe(root.querySelector('#'+id),{attributes:true,attributeFilter:['hidden','aria-pressed','aria-expanded']})
+ }
+ signal.addEventListener('abort',()=>{cancel();observer.disconnect()},{once:true})
+}
+
+// A tooltip can extend beyond the scrolling inspector, including when the
+// inspector is a bottom sheet. Limit it to the stage and dismiss on scroll.
+function bindHelp(root,$,signal){
+ let current,hover=false
+ function close(){
+  if(!current)return false
+  current.hidden=true
+  current=null
+  hover=false
+  return true
+ }
+ const buttons=Array.from(root.querySelectorAll('.help'))
+ for(const button of buttons){
+  const tip=$(button.getAttribute('aria-describedby'))
+  function show(){
+   close()
+   current=tip
+   tip.hidden=false
+   const box=button.getBoundingClientRect(),panel=$('panel').getBoundingClientRect()
+   const center=box.left+box.width/2
+   const x=Math.max(panel.left+12,Math.min(center-tip.offsetWidth/2,panel.right-12-tip.offsetWidth))
+   tip.style.setProperty('--arrow',center-x-4+'px')
+   // Leave adjacent help buttons reachable without an extra tap.
+   const above=box.top-tip.offsetHeight-6,below=box.bottom+6
+   const blocksHelp=buttons.some(other=>{
+    const r=other.getBoundingClientRect()
+    return r.width&&r.bottom>above&&r.bottom<box.top
+   })
+   const down=above<10||(blocksHelp&&below+tip.offsetHeight<panel.bottom)
+   tip.toggleAttribute('data-below',down)
+   tip.style.left=x+'px'
+   tip.style.top=(down?below:above)+'px'
+  }
+  button.onpointerenter=e=>{
+   if(e.pointerType==='mouse'){show();hover=true}
+  }
+  button.onpointerleave=e=>{
+   if(e.pointerType==='mouse'&&current===tip&&!button.matches(':focus-visible'))close()
+  }
+  button.onfocus=()=>{if(button.matches(':focus-visible')&&current!==tip)show()}
+  button.onblur=()=>{if(current===tip)close()}
+  button.onclick=()=>{
+   if(current!==tip)show()
+   else if(!hover)close()
+  }
+ }
+ root.querySelector('.pages').addEventListener('scroll',close,{signal})
+ return {close}
 }

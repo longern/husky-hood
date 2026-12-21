@@ -6,6 +6,10 @@ import {handCapture} from './hand-capture.mjs'
 // A new permission request gets its own lifetime, including late replies.
 export function createCameraSession(root,$,ui,readTracking,signal){
  const button=$('cam'),caption=button.querySelector('span'),video=$('input')
+ function label(text){
+  button.title=caption.textContent=text
+ }
+ label(caption.textContent)
  const message=$('msg'),light=$('mode').querySelector('i')
  let current,driver,lastMessage=0
  function msg(text,delay=0){
@@ -43,7 +47,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   ui.cameraSetup(false)
   light.classList.remove('active')
   button.classList.remove('on')
-  caption.textContent='开启摄像头'
+  label('开启摄像头')
   if(text)root.dataset.camera='error'
   msg(text||(root.hasAttribute('data-paused')?'演示已暂停':'动作演示中'),2600)
  }
@@ -75,7 +79,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   current=session
   const {signal}=session.controller
   root.dataset.camera='requesting'
-  caption.textContent='取消开启'
+  label('取消开启')
   msg('等待摄像头授权 · 仅在本机处理',2500)
   try{
    const input=await navigator.mediaDevices.getUserMedia({
@@ -87,14 +91,14 @@ export function createCameraSession(root,$,ui,readTracking,signal){
    if(!track||track.readyState==='ended')return stop('摄像头已断开')
    track.addEventListener('ended',()=>stop('摄像头已断开'),{signal})
    button.classList.add('on')
-   caption.textContent='关闭摄像头'
+   label('关闭摄像头')
    video.srcObject=input
    await video.play()
    if(signal.aborted)return
    root.dataset.camera='setup'
    light.classList.add('active')
-   ui.cameraSetup(true)
    $('readout').hidden=false
+   ui.cameraSetup(true)
    msg('正在准备人脸和姿态模型…',3000)
 
    // No tracker assets are requested until the user has a working camera.

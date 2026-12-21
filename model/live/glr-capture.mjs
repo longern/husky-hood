@@ -10,7 +10,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  // Bootstrap only the two open-lid references, independently of the
  // explicit pose/gaze calibration. One bad frame must not define rest.
- let lastSample,faceHz=0,eyeRest,precision='FP32'
+ let lastSample,faceHz=0,eyeRest
  const openings=[]
  function learnEyes({l,r,yaw,pitch,xr},interval){
   if(eyeRest||neutral)return
@@ -51,7 +51,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   inspector?.reset(usesGlr())
   delete root.dataset.faceModel
   $('glrInfo').hidden=$('tongueLine').hidden=!usesGlr()
-  show(usesGlr()?'开启摄像头后加载':'478 个关键点')
+  show('')
  }
  function failed(error){
   if(usesGlr()&&half?.checked){
@@ -84,7 +84,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     }
     root.dataset.faceModel='mediapipe'
     ready=true
-    show('478 个关键点')
+    show('跟踪中')
     return
    }
    show('正在加载 GLR-Small')
@@ -101,8 +101,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     if(data.status){wait(190000);show(data.status);return}
     clearTimeout(timeout)
     if(data.ready){
-     precision=data.precision==='fp16'?'FP16':'FP32'
-     if(half)half.checked=precision==='FP16'
+     if(half)half.checked=data.precision==='fp16'
      if(halfRow)halfRow.hidden=!data.supportsHalf
      inspector?.ready(data.surface)
      ready=true
@@ -129,7 +128,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     const hz=Math.round(faceHz)
     if(!previous)msg('GLR-Small 已启用 · 请睁眼、闭嘴后校准',3200)
     previous=now
-    show('729 点 · '+precision+(hz?' · '+hz+' fps':'')+(neutral?'':' · 请校准'))
+    show((hz?hz+' fps':'跟踪中')+(neutral?'':' · 请校准'))
     learnEyes(recent,interval)
     const f=solveGLR(recent,neutral,eyeRest)
     // Reject isolated wink and protrusion spikes before the animation

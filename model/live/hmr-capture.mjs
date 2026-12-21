@@ -3,7 +3,6 @@
 export function createHmrCapture(root,$,readTracking,apply,reset,msg){
  const mode=$('bodyModel'),status=$('bodyStatus')
  let started=false,session,worker,ready,pending,active,timeout,lastFit=0,misses=0,submitted=0
- const hint=()=>mode.value==='hmr'?'开启摄像头后加载':'33 个关键点'
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  function source(name){
   if(root.dataset.bodyModel!==name){
@@ -21,7 +20,7 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
   lastFit=misses=0
   source(started?'lite':null)
   $('hmrInfo').hidden=mode.value!=='hmr'
-  show(hint())
+  show('')
  }
  function failed(error){
   console.warn('InstantHMR unavailable',error)
@@ -77,7 +76,7 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
     }
     const hz=lastFit?Math.round(1000/(now-lastFit)):0
     lastFit=now
-    show('70 点 · WebGPU '+ready+(hz?' · 身体 '+hz+' fps':''))
+    show(hz?hz+' fps':'跟踪中')
     apply(data.b,data.time,now)
    }
    worker.postMessage({init:true})
@@ -99,7 +98,7 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
   return sync()
  }
  $('hmrInfo').hidden=mode.value!=='hmr'
- show(hint())
+ show('')
  return {
   start(){started=true;sync()},
   stop(){started=false;release()},

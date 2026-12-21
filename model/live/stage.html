@@ -10,21 +10,7 @@
       <strong>Husky Live</strong><b>S18 动捕</b>
     </div>
     <span id="engine"><i></i><span id="engineName">连接中</span></span>
-    <div id="dock">
-      <button id="motion" disabled aria-label="暂停演示" class="secondary" data-state="pause">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14m8-14v14"/><path class="play" d="m7 4 12 8-12 8Z"/><path class="calibrate" d="M21 12h-4m-10 0H3m9-9v4m0 10v4m8-9a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>
-        <span>暂停演示</span>
-      </button>
-      <button id="cam" disabled>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3z"/><path class="slash" d="M3 3l18 18"/></svg>
-        <span>开启摄像头</span>
-      </button>
-      <button id="prefs" aria-controls="panel" aria-expanded="false" title="动捕设置">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg><span>设置</span>
-      </button>
-    </div>
   </header>
-
   <main id="viewport" aria-label="角色预览">
     <div id="loading">
       <span id="loadLabel" role="status">正在加载角色…</span>
@@ -32,10 +18,13 @@
       <button id="liveRetry" class="secondary" hidden>重试预览</button>
     </div>
     <div class="feedback ui">
-      <div id="mode" class="glass" role="status"><i></i><span id="msg">动作演示中</span></div>
+      <button id="mode" class="glass" disabled>
+        <i></i><span id="msg" role="status">动作演示中</span>
+        <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
       <section id="readout" aria-label="跟踪状态" hidden>
         <button id="signals" class="glass" aria-controls="measures" aria-expanded="true">
-          <span><i id="fd" class="dot"></i>面部</span><span><i id="bd" class="dot"></i>躯干</span><small id="fps"></small>
+          <span id="stats"><span><i id="fd" class="dot"></i>面部</span><span><i id="bd" class="dot"></i>躯干</span><small id="fps"></small></span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div id="measures" class="glass">
@@ -54,44 +43,83 @@
         </div>
       </section>
     </div>
-    <button id="clean" disabled class="ui glass" title="纯净画面 · 双击画面或按 Esc 恢复">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H6a2 2 0 0 0-2 2v3m16 0V6a2 2 0 0 0-2-2h-3M4 15v3a2 2 0 0 0 2 2h3m6 0h3a2 2 0 0 0 2-2v-3"/></svg>
-      <span>纯净画面</span>
-    </button>
-    <div class="ui glass zoom" role="group" aria-label="缩放">
-      <button id="zoomIn" aria-label="放大" title="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
-      <button id="scale" title="还原缩放" aria-label="还原缩放">100%</button>
-      <button id="zoomOut" aria-label="缩小" title="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-    </div>
-    <nav class="ui glass shots" aria-label="取景">
-      <button data-shot="0" aria-pressed="true" class="selected"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20v-1c0-3 2-4.5 5-4.5h6c3 0 5 1.5 5 4.5v1"/></svg>半身</button>
-      <button data-shot="1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M5 9.5 12 8l7 1.5M12 8v5m-4 8 4-8 4 8"/></svg>全身</button>
-      <button data-shot="2" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M8 9v2m8-2v2m-7 4q3 3 6 0"/></svg>面部</button>
-      <button id="zero" title="回正视角" aria-label="回正视角"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .25 7"/></svg></button>
-    </nav>
-    <button id="back" title="恢复工具栏" aria-label="恢复工具栏"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/></svg></button>
+    <button id="back" title="恢复控件" aria-label="恢复控件"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/></svg>恢复控件</button>
   </main>
-
+  <div class="ui viewTools" role="group" aria-label="角色与视图">
+    <div class="character">
+      <button id="avatarToggle" aria-expanded="false" aria-controls="avatarControls" aria-label="角色" title="角色 · 打开或下载 VRM">
+        <svg class="profile" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5.6 18.2c2.2-5.1 10.6-5.1 12.8 0"/></svg>
+        <svg class="more" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></svg>
+        <span>角色</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <section id="avatarControls" aria-label="角色文件" hidden>
+        <div class="identity">
+          <canvas id="portrait" width="132" height="132" aria-hidden="true"></canvas>
+          <div class="name"><strong id="modelName" dir="auto">S18 Husky • Live</strong><small id="modelVersion">VRM 1.0</small></div>
+        </div>
+        <input hidden type="file" id="vrmFile" accept=".vrm">
+        <button id="importVRM" disabled aria-label="打开 VRM" title="打开本机 VRM">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>打开本机 VRM
+        </button>
+        <button id="downloadVRM" aria-label="下载 S18" title="下载 S18 · VRM 1.0">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>下载 S18 · VRM 1.0
+        </button>
+        <button id="restore" aria-label="恢复 S18" title="恢复 S18" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .25 7"/></svg>恢复 S18
+        </button>
+        <small id="downloadStatus" role="status"></small>
+        <small id="modelStatus" role="status"></small>
+      </section>
+    </div>
+    <div id="zoomSteps" role="group" aria-label="缩放比例">
+      <div class="zoom">
+        <button id="zoomOut" aria-label="缩小" title="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button id="scale" title="还原缩放" aria-label="还原缩放">100%</button>
+        <button id="zoomIn" aria-label="放大" title="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+      </div>
+      <button id="zero" title="回正视角" aria-label="回正视角"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .25 7"/></svg><span>回正</span></button>
+    </div>
+    <button id="clean" disabled title="隐藏控件 · 双击画面或按 Esc 恢复" aria-label="隐藏控件，双击画面或按 Esc 恢复">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M9 5.6a10 10 0 0 1 3-.5c6 0 10 6.9 10 6.9a19 19 0 0 1-3.1 3.9M6 7C3.6 9 2 12 2 12s4 7 10 7a10 10 0 0 0 5-1.4M10 10a3 3 0 0 0 4.1 4.1"/></svg>
+      <span>隐藏控件</span>
+    </button>
+    <button id="fullscreen" title="全屏" aria-label="全屏" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand" d="M9 4H5a1 1 0 0 0-1 1v4m16 0V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4m6 0h4a1 1 0 0 0 1-1v-4"/><path class="shrink" d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/></svg>
+      <span>全屏</span>
+    </button>
+  </div>
+  <div class="ui actions" role="group" aria-label="预览与动捕">
+    <nav class="shots" aria-label="取景">
+      <button id="zoomToggle" aria-controls="framingOptions" aria-expanded="false" title="景别与缩放">
+        <svg class="finder" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4"/><circle cx="12" cy="9" r="3"/><path d="M6.5 18a5.5 4 0 0 1 11 0"/></svg>
+        <span><span id="shotLabel">半身</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+      </button>
+      <div id="framingOptions">
+        <div class="presets">
+          <button title="半身" data-shot="0" aria-pressed="true" class="selected"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20v-1c0-3 2-4.5 5-4.5h6c3 0 5 1.5 5 4.5v1"/></svg><span>半身</span></button>
+          <button title="全身" data-shot="1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="M5 9.5 12 8l7 1.5M12 8v5m-4 8 4-8 4 8"/></svg><span>全身</span></button>
+          <button title="面部" data-shot="2" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3m8 0h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m8 0h3a2 2 0 0 0 2-2v-3M8 9v2m8-2v2m-7 4q3 3 6 0"/></svg><span>面部</span></button>
+        </div>
+      </div>
+    </nav>
+    <div id="dock">
+      <button id="cam" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3z"/><path class="slash" d="M3 3l18 18"/></svg>
+        <span>开启摄像头</span>
+      </button>
+      <button id="motion" disabled aria-label="暂停演示" class="secondary" data-state="pause">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14m8-14v14"/><path class="play" d="m7 4 12 8-12 8Z"/><path class="calibrate" d="M21 12h-4m-10 0H3m9-9v4m0 10v4m8-9a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>
+        <span>暂停演示</span>
+      </button>
+      <button id="prefs" aria-controls="panel" aria-expanded="false" title="动捕设置">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg><span>设置</span>
+      </button>
+    </div>
+  </div>
   <aside id="panel" class="ui" aria-label="动捕设置" hidden>
     <div id="grip"></div>
-    <div id="avatarControls">
-      <div class="identity">
-        <canvas id="portrait" width="132" height="132" aria-hidden="true"></canvas>
-        <div class="name"><strong id="modelName" dir="auto">S18 Husky • Live</strong><small id="modelVersion">VRM 1.0</small></div>
-        <input hidden type="file" id="vrmFile" accept=".vrm">
-        <button id="importVRM" disabled class="icon" aria-label="打开 VRM" title="打开本机 VRM">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
-        </button>
-        <button id="downloadVRM" class="icon" aria-label="下载 S18" title="下载 S18 · VRM 1.0">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
-        </button>
-        <button id="restore" class="icon" aria-label="恢复 S18" title="恢复 S18" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .25 7"/></svg>
-        </button>
-        <button id="panelClose" class="icon" aria-label="关闭设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
-      </div>
-      <small id="downloadStatus" role="status"></small>
-      <small id="modelStatus" role="status"></small>
+    <div class="panelTitle"><span>动捕设置</span>
+      <button id="panelClose" class="icon" aria-label="关闭设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </div>
     <div role="tablist" aria-label="动捕选项">
       <button id="trackingTab" role="tab" data-tab="tracking" aria-selected="true" aria-controls="tracking">
@@ -106,38 +134,41 @@
     </div>
     <div class="pages">
       <section id="tracking" role="tabpanel" aria-labelledby="trackingTab">
-        <h2>追踪模型</h2>
+        <h2>追踪方式</h2>
         <div class="pick">
-          <div class="line"><label for="faceModel">面部追踪</label><small id="faceStatus" role="status"></small></div>
+          <div class="line"><label for="faceModel">面部追踪</label><button class="help" aria-label="面部追踪说明" aria-describedby="faceTip" type="button"></button>
+            <span role="tooltip" id="faceTip" hidden>MediaPipe 适合日常表情。GLR-Small 支持伸舌，搭配精简版 GNM 可细化眼睑、眉毛和嘴形。切换后请睁眼闭嘴，正对镜头校准。</span><small id="faceStatus" role="status"></small></div>
           <div class="select">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V6a3 3 0 0 1 3-3h3m6 0h3a3 3 0 0 1 3 3v3M3 15v3a3 3 0 0 0 3 3h3m6 0h3a3 3 0 0 0 3-3v-3M8 9v2m8-2v2m-7 4q3 3 6 0"/></svg>
             <select id="faceModel" aria-describedby="faceStatus glrInfo"><option value="mediapipe">MediaPipe</option><option value="glr">GLR-Small · 含舌部</option><option value="gnm">GLR-Small + GNM</option></select>
           </div>
-          <p id="glrInfo" hidden>两种 GLR 方案共用模型，都支持舌部。精简版 GNM 额外拟合眼睑、眉毛、嘴形和舌部动作。切换后请正视镜头，睁眼闭嘴再校准。展开面部读数可查看 3D 解算，切换眼部与口腔细节。虚线表示唇面。正面深度不明确时自动辅助估计伸舌幅度，百分比表示角色的目标动作幅度。首次从 <a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">Hugging Face</a> 下载约 33 MB 模型，另需约 11 MB 运行库。</p>
-          <label class="switch" id="halfRow" hidden><span>FP16 半精度<small>实验选项，切换后需重新校准</small></span><input id="half" type="checkbox"></label>
+          <p id="glrInfo" hidden><span class="gnm">精简版 GNM · </span><span class="downloadSize">首次约 44 MB · </span><a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">模型来源</a></p>
+          <label class="switch" id="halfRow" hidden><span>半精度加速<small>实验功能，切换后请重新校准</small></span><input id="half" type="checkbox"></label>
         </div>
         <div class="pick">
-          <div class="line"><label for="bodyModel">身体追踪</label><small id="bodyStatus" role="status"></small></div>
+          <div class="line"><label for="bodyModel">身体追踪</label><button class="help" aria-label="身体追踪说明" aria-describedby="bodyTip" type="button"></button>
+            <span role="tooltip" id="bodyTip" hidden>Pose Lite 更省算力。InstantHMR 追踪 70 个关键点，首次加载时会继续使用 Pose Lite。请让双肩和髋部入镜。</span><small id="bodyStatus" role="status"></small></div>
           <div class="select">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="m4 10 4-2h8l4 2M9 8l1 6-3 7m8-13-1 6 3 7m-7-7h4"/></svg>
-            <select id="bodyModel" aria-describedby="bodyStatus hmrInfo"><option value="lite">Pose Lite · 原版</option><option value="hmr">InstantHMR · 70 点</option></select>
+            <select id="bodyModel" aria-describedby="bodyStatus hmrInfo"><option value="lite">Pose Lite</option><option value="hmr">InstantHMR</option></select>
           </div>
-          <p id="hmrInfo" hidden>Medium-commercial · Fit 1，首次从 Hugging Face 和 jsDelivr 下载约 125 MB。<a href="InstantHMR-SAM.txt" id="hmrLicense" target="_blank" rel="noopener noreferrer">SAM 许可协议</a></p>
+          <p id="hmrInfo" hidden><span class="downloadSize">首次约 125 MB · </span><a href="InstantHMR-SAM.txt" id="hmrLicense" target="_blank" rel="noopener noreferrer">许可协议</a></p>
         </div>
-        <h2>肢体追踪</h2>
+        <h2>追踪部位</h2>
         <label class="switch"><span>手臂</span><input id="arms" type="checkbox" checked></label>
-        <label class="switch"><span>双手与手指<small id="handStatus" role="status">开启后按需加载手部模型</small></span><input id="hands" type="checkbox" aria-describedby="handStatus"></label>
-        <label class="switch"><span>双腿<small>需双脚完整入镜</small></span><input id="legs" type="checkbox" checked></label>
+        <label class="switch"><span>双手与手指<small id="handStatus" role="status">开启时加载</small></span><input id="hands" type="checkbox" aria-describedby="handStatus"></label>
+        <label class="switch"><span>双腿<small>双脚需入镜</small></span><input id="legs" type="checkbox" checked></label>
       </section>
       <section id="tuning" role="tabpanel" aria-labelledby="motionTab" hidden>
         <h2>动作响应</h2>
         <label class="adjust">口型幅度<output for="gain" id="gainValue"></output><input id="gain" aria-label="口型幅度" type="range" min=".45" max="2.3" step=".05" value="1.2"></label>
-        <label class="adjust">动作平滑<output for="ease" id="easeValue"></output><input id="ease" aria-label="动作平滑" type="range" min="0" max="1" step=".01" value=".38"></label>
-        <p>提高平滑度可减少抖动，快速动作会稍有延迟。</p>
+        <div class="adjust"><div class="line"><label for="ease">动作平滑</label><button class="help" aria-label="动作平滑说明" aria-describedby="smoothTip" type="button"></button>
+            <span role="tooltip" id="smoothTip" hidden>调高可减少抖动，调低可让快速动作跟得更紧。</span></div><output for="ease" id="easeValue"></output><input id="ease" aria-label="动作平滑" type="range" min="0" max="1" step=".01" value=".38"></div>
         <button class="secondary" id="defaults"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .25 7"/></svg>恢复默认值</button>
         <div id="enhanceRow">
           <h2>角色变形</h2>
-          <label class="switch"><span>关节与吻部修正</span><input type="checkbox" id="enhanced" checked aria-describedby="driveInfo"></label>
+          <div class="switch"><div class="line"><label for="enhanced">关节与吻部修正</label><button class="help" aria-label="关节修正说明" aria-describedby="driveTip" type="button"></button>
+            <span role="tooltip" id="driveTip" hidden>根据姿势调整关节和吻部形状。关闭后可预览 VRM 基础绑定，其他播放器的效果可能略有不同。</span></div><input type="checkbox" id="enhanced" checked aria-describedby="driveInfo"></div>
           <small id="driveInfo"></small>
         </div>
       </section>
@@ -148,14 +179,13 @@
           <button data-bg="dark" aria-pressed="false"><i></i>深色</button>
           <button data-bg="green" aria-pressed="false"><i></i>绿幕</button>
         </div>
-        <p>绿幕用于 OBS 色度键抠像，背景色为 #00EF42。</p>
+        <p class="keyHint">OBS 色度键 · #00EF42</p>
         <h2>镜头</h2>
-        <label class="switch"><span>匹配摄像头视角</span><input id="match" type="checkbox" aria-describedby="matchHint"></label>
+        <div class="switch"><div class="line"><label for="match">匹配摄像头视角</label><button class="help" aria-label="摄像头视角说明" aria-describedby="matchTip" type="button"></button>
+            <span role="tooltip" id="matchTip" hidden>开启摄像头，站直并露出双肩后点「校准」。可按镜头规格调整视角，切换景别会退出匹配。</span></div><input id="match" type="checkbox" aria-describedby="matchHint"></div>
         <div hidden id="lensPanel"><label class="adjust">长边视角<output for="lens" id="lensValue">68°</output><input id="lens" type="range" min="42" max="105" value="68" aria-label="摄像头长边视角"></label>
-          <p id="matchHint">开启摄像头，站直并露出双肩后点「校准」。视角为估计值，可按镜头规格调整。选择固定景别会退出匹配。</p>
+          <p id="matchHint">露出双肩后点「校准」</p>
         </div>
-        <h2>纯净画面</h2>
-        <p>点预览右上角隐藏界面，双击画面或按 Esc 恢复。</p>
       </section>
     </div>
     <div class="privacy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 8 3v6c0 5-3 8-8 11-5-3-8-6-8-11V5zM8.5 12l2.5 2.5 5-5"/></svg>摄像头画面仅在本机处理</div>
