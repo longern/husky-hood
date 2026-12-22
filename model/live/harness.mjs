@@ -2,6 +2,7 @@ import {BufferAttribute,BufferGeometry,CatmullRomCurve3,DynamicDrawUsage,Group,
  InstancedMesh,MathUtils,Matrix4,Mesh,MeshStandardMaterial,TorusGeometry,Vector3} from 'three'
 import {MeshPhysicalNodeMaterial} from 'three/webgpu'
 import {pmremTexture} from 'three/tsl'
+import {spanSolver,stretchWrap,sectionScale} from './harness-tension.mjs'
 import {suitSurface} from './harness-fit.mjs'
 
 const {PI,sin,cos,sqrt}=Math
@@ -111,6 +112,9 @@ function makeBand(sample,skeleton,name,width,start,end,guide){
  const pressure=name==='Shoulder'?shoulderFold(skeleton,guide[0][0]>0?'left':'right'):null
  const pivot=vec(0,1313,-11)
  const clearance={Arm:6.7,Belt:7.6,Back:5.9}[name]??4.6
+ // Free links can bridge the skin. The other paths wrap
+ // around a limb, shoulder or torso and need to retain their winding.
+ const free=name==='Chest'||name==='Flank'||name==='Hip'
  const loop=!start,points=guide.map(p=>vec(...p))
  if(!loop){points.unshift(start.centre);points.push(end.centre)}
  const curve=new CatmullRomCurve3(points,loop)
@@ -130,11 +134,13 @@ function makeBand(sample,skeleton,name,width,start,end,guide){
   // between the lifted upper arm and the base of the hood.
   const z=middle.base.z+12
   const ridge=pressure?vec(Math.sign(middle.base.x)*(110-.003*z*z),1536-.0075*z*z,middle.base.z):null
-  rows.push({cap,ridge,pad:clearance+cap*4.3,p:middle.pos,l:left.pos,r:right.pos,a:vec(),b:vec(),c:vec(),guide:vec(),dir:vec(),cross:vec(),s})
+  const wings=name==='Chest'?[-width,width].map(w=>sample(middle.base.clone().addScaledVector(side,w)).pos):null
+  rows.push({wings,cap,ridge,pad:clearance+cap*4.3,p:middle.pos,l:left.pos,r:right.pos,a:vec(),b:vec(),c:vec(),guide:vec(),dir:vec(),cross:vec(),s})
  }
+ const stretch=free?spanSolver(rows,start,end,width):null
  const count=rows.length+(loop?0:2*(folds+1))
  const tangent=vec(),across=vec(),normal=vec(),origin=vec(),delta=vec(),surface=vec()
- const bend=vec(),side=vec(),out=vec(),next=vec()
+ const bend=vec(),side=vec(),out=vec()
  const wrap=[start,end].map(ring=>ring&&({ring,axis:vec(),width:vec()}))
  function neighbour(i){
   return rows[loop?(i+steps)%steps:MathUtils.clamp(i,0,steps)]
@@ -147,6 +153,14 @@ function makeBand(sample,skeleton,name,width,start,end,guide){
  function joint(frame,i,sign){
   const {ring,axis,width}=frame
   axis.subVectors(rows[i].b,ring.origin).projectOnPlane(ring.normal).normalize()
+  if(name==='Hip'||name==='Flank'){
+   // Let the loop turn towards the load, up to the space left by
+   // neighbouring straps on the same ring.
+   delta.subVectors(sign>0?end.origin:start.origin,ring.origin).projectOnPlane(ring.normal).normalize()
+   const angle=axis.angleTo(delta)
+   if(angle<=.54)axis.copy(delta)
+   else axis.applyAxisAngle(ring.normal,Math.sign(ring.normal.dot(side.crossVectors(axis,delta)))*.54)
+  }
   width.crossVectors(ring.normal,axis).multiplyScalar(sign)
  }
  function fold(frame,i,t,emit){
@@ -210,36 +224,32 @@ function makeBand(sample,skeleton,name,width,start,end,guide){
     const {ring,axis}=wrap[j]
     rows[j?steps:0].guide.copy(ring.origin).addScaledVector(axis,ring.r+6).addScaledVector(ring.normal,ring.tab)
    }
-   for(let pass=0;pass<15;pass++)for(let i=1;i<steps;i++){
-    const k=pass%2?steps-i:i
-    const {guide,dir,b,pad}=rows[k]
-    next.lerpVectors(rows[k-1].guide,rows[k+1].guide,.5)
-    next.addScaledVector(dir,Math.max(0,pad+b.dot(dir)-next.dot(dir)))
-    guide.copy(next)
-   }
   }
+  if(stretch)stretch()
+  else stretchWrap(rows,loop)
+  const scale=sectionScale(rows,to-from,loop)
   for(let i=0;i<rows.length;i++){
    const {a,b,c,s,guide,cross,dir}=rows[i]
    tangent.subVectors(neighbour(i+1).guide,neighbour(i-1).guide).normalize()
    across.copy(cross).multiplyScalar(2).add(neighbour(i-1).cross).add(neighbour(i+1).cross)
    across.projectOnPlane(tangent).normalize()
    normal.crossVectors(tangent,across).normalize()
-   const sag=MathUtils.clamp(dotMidpoint(a,c,b,dir),-3,4)
-   const half=MathUtils.clamp(.5*a.distanceTo(c),width*.45,width*.53)*(1-.24*rows[i].cap*tension)
-   const lift=Math.max(0,Math.max(a.dot(normal),c.dot(normal))-guide.dot(normal)-sag+3.7)
+   const sag=free?0:MathUtils.clamp(dotMidpoint(a,c,b,dir),-3,0)
+   const half=width*.5*scale*(1-.24*rows[i].cap*tension)
+   const lift=free?0:Math.max(0,Math.max(a.dot(normal),c.dot(normal))-guide.dot(normal)-sag+3.7)
    origin.copy(guide).addScaledVector(normal,lift)
    let endFrame,mix=0
    if(!loop){
     const front=s-from<to-s
     endFrame=wrap[front?0:1]
-    const distance=front?s-from:to-s
-    mix=1-smoothstep(distance,-4,28)
+    const distance=(front?s-from:to-s)/(scale*scale)
+    mix=1-smoothstep(distance,-4,free?38:28)
    }
    const span=mix?lerp(half,endFrame.ring.width,mix):half
    let k=(loop?i:i+folds+1)*cols
    for(const [u,h,edge,nx,ny] of profile){
     const x=u*(span+edge),f=x/half
-    surface.copy(origin).addScaledVector(across,x).addScaledVector(normal,h+sag*f*f)
+    surface.copy(origin).addScaledVector(across,x).addScaledVector(normal,h*scale+sag*f*f)
     out.copy(normal).multiplyScalar(ny).addScaledVector(across,nx-ny*2*sag*f/half)
     if(mix){
      const {ring,axis,width:w}=endFrame

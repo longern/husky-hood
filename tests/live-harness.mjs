@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {Matrix4,Vector3} from 'three'
 import {loadRig} from '../model/live/avatar-runtime.mjs'
 import {createHarness,harnessClearance} from '../model/live/harness.mjs'
+import {stretchLink,stretchWrap,sectionScale} from '../model/live/harness-tension.mjs'
 import {packSuit} from '../model/live/suit-morph.mjs'
 
 test('S18 harness follows the same poses on sparse and glTF suits and keeps the rings rigid',async()=>{
@@ -42,4 +43,35 @@ test('S18 harness follows the same poses on sparse and glTF suits and keeps the 
  }
  assert.ok(heights[1]>heights[0]+150,'outer thigh ring should lift with the leg')
  assert.ok(Math.abs(heights[0]-heights[2])<1,'the ring should return to the same height')
+})
+
+test('a tensioned span touches raised supports but bridges a valley, even after the pose changes',()=>{
+ const rows=Array.from({length:41},(_,i)=>({
+  guide:new Vector3(5*i,0,0),dir:new Vector3(0,1,0),floor:-60
+ }))
+ rows[10].floor=15
+ rows[30].floor=15
+ stretchLink(rows)
+ for(const [i,r] of rows.entries()){
+  const y=1.5*Math.min(i,40-i,10)
+  assert.ok(r.guide.distanceTo(new Vector3(5*i,y,0))<.01,'unexpected deflection at '+i)
+ }
+ rows[10].floor=rows[30].floor=-60
+ rows[40].guide.set(220,0,0)
+ stretchLink(rows)
+ for(const r of rows)assert.equal(r.guide.y,0)
+ const scale=sectionScale(rows,200,false)
+ assert.ok(scale<1 && Math.abs(scale*scale*220-200)<.01)
+})
+
+test('a closed cuff bridges a depression across its seam without losing its winding',()=>{
+ const rows=Array.from({length:32},(_,i)=>{
+  const a=2*Math.PI*i/32,dir=new Vector3(Math.cos(a),Math.sin(a),0)
+  const b=dir.clone().multiplyScalar(i===0?43:60)
+  return {b,dir,pad:3,guide:b.clone().addScaledVector(dir,3)}
+ })
+ stretchWrap(rows,true)
+ const expected=63*Math.cos(Math.PI/16)
+ assert.ok(Math.abs(rows[0].guide.x-expected)<.02)
+ for(const r of rows)assert.ok(r.guide.dot(r.dir)>=r.b.length()+3-1e-6)
 })
