@@ -101,5 +101,6 @@ export function fitExpressions(fit,xy,variance,history,visible){
  return {rest,l:a[0],r:b[0],squintL:a[1],squintR:b[1],
   brow:(a[3]+a[4]+b[3]+b[4])/4,angry:(a[5]+b[5])/2,
   jaw:m[0],smile:m[1],pucker:m[2],stretch:m[3],funnel:m[4],close:m[5],
+  upperLip:m[7], // OpenXR 61 + 62, already solved by the bilateral lip fit.
   tongue:t?.[0]??0,side:t?t[1]-t[2]:0,height:t?t[3]-t[4]:0}
 }

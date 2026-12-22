@@ -26,7 +26,7 @@ export function solveGLR(sample,neutral,eyeRest){
    const squint=key==='l'?xr.squintL:xr.squintR
    // A smooth noise floor avoids a persistent squint on open eyes.
    const amount=clamp((xr[key]-start+.15*squint)/Math.max(.4,.85-start))
-   const semantic=amount*clamp(amount/.1)
+   const semantic=amount*clamp(amount/.14)
    const reliable=clamp((eye.quality-.15)/.50)
    const contact=clamp(1-eye.open/.04)
    blink=contact*closure+(1-contact)*(.85*semantic*reliable+.15*closure)
@@ -64,23 +64,32 @@ export function solveGLR(sample,neutral,eyeRest){
  out.tongueHeight=out.tongueOut?tongue.height:0
  out.tongueCurl=out.tongueOut?tongue.curl:0
  if(xr){
-  // Keep the lip opening as the physical constraint on the VRM jaw.
-  // The XR jaw also moves while lips are sealed, e.g. during a pucker.
   const mix=(a,b,t)=>a+(b-a)*t
-  const opening=clamp(gap/29)
+  // At GNM v4 landmarks 226/233 the upper-lip raiser alone opens
+  // a 9.8 mm gap vs 28.45 mm for jaw drop. The VRM has no separate
+  // upper-lip control. Remove its contribution before mixing the two
+  // estimates so showing teeth does not open the entire muzzle.
+  const raised=9.8*xr.upperLip
+  const opening=clamp((gap-raised)/29)
   const jaw=clamp((xr.jaw-xr.close)/.9)
-  out.jaw=.018+mouth*mix(opening,Math.min(jaw,opening*1.25),.65)
+  const drop=clamp((xr.jaw-xr.close+.12*xr.smile-raised/29)/.9)
+  // The jaw and lip closure columns can cancel during a pucker.
+  // Prefer the measured gap when that cancellation dominates.
+  const cancellation=clamp(xr.close/Math.max(.01,xr.jaw))
+  out.jaw=.018+mouth*mix(opening,Math.min(drop,opening*1.25),.65*(1-cancellation))
   const trust=neutral ? .8 : .45
-  // Smile and stretching share a corner displacement. Cross-check
-  // it against the opposing lip span, allowing for jaw narrowing.
+  // Relative corner span at 232/602 changes by -13% for jaw drop,
+  // +18% for stretch and +36% for a smile. Account for the other
+  // two motions before using width as evidence of a smile or pucker.
   const spread=width+.13*jaw
-  const smile=Math.min(xr.smile,clamp(3*spread))
-  out.wide=mix(out.wide,front*mouth*smile,trust*.7)
+  const smile=Math.min(xr.smile,clamp((spread-.18*xr.stretch)/.36))*(1-.4*xr.upperLip)
+  out.wide=mix(out.wide,front*mouth*smile,trust)
   out.stretch=mix(out.stretch,front*mouth*xr.stretch,trust)
-  // A falling jaw narrows the lips by itself. Require agreement
-  // with the projected pucker to avoid turning every vowel into "oh".
+  // Apply the jaw correction to both paths. The tongue can hide
+  // the inner lip, reducing confidence in the fitted funnel.
   const purse=Math.min(Math.max(xr.pucker,xr.funnel),clamp(-3.5*spread))
-  out.round=mix(out.round,front*mouth*purse,trust)
+  const round=purse*(1-.5*xr.close)*(1-out.tongueOut)
+  out.round=front*mouth*mix(clamp(-3.2*spread),round,trust)
   out.brow=mix(out.brow,xr.brow,trust)
   out.angry=mix(out.angry,.15+.85*xr.angry,trust)
   if(out.tongueOut){

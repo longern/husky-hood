@@ -440,6 +440,25 @@ test('bad cached content gets replaced and a second visit uses verified bytes of
  assert.equal(item,null)
 })
 
+test('GNM separates a raised upper lip, jaw drop and horizontal lip motion',()=>{
+ const {xy,v}=fixture()
+ const home=createGlrTracker(true).measure(xy,v,null,false,0)
+ assert.ok(Number.isFinite(home.xr.upperLip))
+ const pose=(gap,width,xr)=>solveGLR({...home,width:home.width*width,
+  plane:{...home.plane,valid:gap>0,gap:(home.plane.valid?home.plane.gap:0)+gap},
+  xr:{...home.xr,jaw:0,close:0,pucker:0,smile:0,stretch:0,upperLip:0,...xr}},home)
+ // 4.9 mm of exposed teeth, once with the upper lip and once with the jaw.
+ const lifted=pose(4.9,1,{upperLip:.5,jaw:.15})
+ const dropped=pose(4.9,.98,{jaw:.15})
+ assert.ok(lifted.jaw<.03&&dropped.jaw>.15)
+ const narrow=pose(14.5,.935,{jaw:.45,pucker:.3})
+ assert.ok(narrow.jaw>.47&&narrow.round<.01)
+ assert.ok(pose(2,.8,{pucker:.7}).round>.5)
+ assert.ok(pose(0,1.18,{stretch:1,smile:.5}).wide<.05)
+ assert.ok(pose(0,1.18,{smile:.5}).wide>.35)
+ assert.ok(pose(0,1,{jaw:.7,close:.7}).jaw<.03)
+})
+
 test('GNM mode adds separate XR controls without perturbing tracking or the 3D inspector',()=>{
  const original=createGlrTracker(),enhanced=createGlrTracker(true)
  let time=0
