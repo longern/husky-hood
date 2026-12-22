@@ -25,9 +25,14 @@ self.onmessage=async e=>{
  try{
   if(init){
    const {createTrackers}=await import(init.vision)
-   nets=await createTrackers({locator:init.locator,pose:init.pose},error=>self.postMessage({error}))
+   nets=await createTrackers(init,error=>self.postMessage({error}))
    self.postMessage({ready:true})
   }else{
+   const {replacement}=e.data
+   if(replacement){
+    nets.pose.replace(replacement.graph)
+    history={}
+   }
    nets.upload(frame)
    const {mode,epoch,graphs}=e.data
    if(graphs)nets.installFace(graphs)
@@ -49,8 +54,8 @@ self.onmessage=async e=>{
    if(run)lastPose=time
    // Send the original frame with its own landmarks, never the next
    // video frame. The independent HMR worker can skip frames freely.
-   const result={f,b,time,epoch,mode},transfer=[]
-   if(b&&e.data.refine){
+   const result={f,b,time,epoch,mode,poseModel:replacement?.name},transfer=[]
+   if(b&&!b.held&&e.data.refine){
     result.frame=frame
     result.points=pose.landmarks[0]
     transfer.push(frame)

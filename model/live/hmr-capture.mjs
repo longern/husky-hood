@@ -1,8 +1,10 @@
-// Camera and model changes are independent. Lite continues feeding the rig
+// Camera and model changes are independent. The current Pose model continues feeding the rig
 // until the first valid fit. Keep a single HMR inference in flight.
 export function createHmrCapture(root,$,readTracking,apply,reset,msg){
  const mode=$('bodyModel'),status=$('bodyStatus')
  let started=false,session,worker,ready,pending,active,timeout,lastFit=0,misses=0,submitted=0
+ let pose='lite',loading,replacement,switching=false
+ const label=()=>pose==='full'?'Pose Full':'Pose Lite'
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  function source(name){
   if(root.dataset.bodyModel!==name){
@@ -18,17 +20,19 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
   worker=session=null
   ready=pending=active=false
   lastFit=misses=0
-  source(started?'lite':null)
+  loading?.abort()
+  loading=replacement=null
+  source(started?pose:null)
   $('hmrInfo').hidden=mode.value!=='hmr'
   show('')
  }
  function failed(error){
   console.warn('InstantHMR unavailable',error)
-  mode.value='lite'
+  mode.value=pose
   release()
-  const text='InstantHMR 加载或推理失败，已恢复原版'
+  const text='InstantHMR 加载或推理失败，已恢复 '+label()
   msg(text,3800)
-  show('已用原版 · 检查网络与 WebGPU 后可重试')
+  show('已用 '+label()+' · 检查网络与 WebGPU 后可重试')
  }
  function waitForModel(){
   clearTimeout(timeout)
@@ -36,10 +40,28 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
  }
  async function sync(){
   release()
-  if(!started||mode.value!=='hmr')return
+  if(!started)return
+  if(mode.value!=='hmr'){
+   // At most one swap in flight. If the selection changes mid-frame,
+   // reconcile it with the worker acknowledgement before loading again.
+   const name=mode.value
+   if(name===pose||switching)return
+   loading=new AbortController()
+   const {signal}=loading
+   show('正在切换 · '+label()+' 跟踪中')
+   try{
+    const files=await readTracking(signal,name)
+    if(!signal.aborted)replacement={name,graph:files[name]}
+   }catch{
+    if(signal.aborted)return
+    mode.value=pose
+    show('切换失败 · 继续使用 '+label())
+   }
+   return
+  }
   session=new AbortController()
   const {signal}=session
-  show('正在加载 InstantHMR · 原版继续跟踪')
+  show('正在加载 InstantHMR · '+label()+' 继续跟踪')
   waitForModel()
   try{
    const {hmr}=await readTracking(signal,'hmr')
@@ -51,7 +73,7 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
    worker.onmessage=({data})=>{
     if(signal.aborted)return
     if(data.error){failed(data.error);return}
-    if(data.status){waitForModel();show(data.status+' · 原版跟踪中');return}
+    if(data.status){waitForModel();show(data.status+' · '+label()+' 跟踪中');return}
     clearTimeout(timeout)
     if(data.ready){
      ready=data.ready
@@ -63,8 +85,8 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
     if(!data.b){
      if(++misses>=3){
       active=false
-      source('lite')
-      show('暂用原版 · 请正对镜头并露出双肩')
+      source(pose)
+      show('暂用 '+label()+' · 请正对镜头并露出双肩')
      }
      return
     }
@@ -87,21 +109,26 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
   if(!ready||pending){frame.close();return}
   pending=true
   submitted=performance.now()
-  if(!active)show('正在拟合身体 · 原版跟踪中')
+  if(!active)show('正在拟合身体 · '+label()+' 跟踪中')
   waitForModel()
   try{
    worker.postMessage({frame,points,time,lens:+$('lens').value},[frame])
   }catch(e){frame.close();failed(e)}
  }
- mode.onchange=()=>{
-  if(started)msg(mode.value==='lite'?'已切回 Pose Lite · 原版跟踪':'正在准备 InstantHMR · 原版继续跟踪',2000)
-  return sync()
- }
+ mode.onchange=sync
  $('hmrInfo').hidden=mode.value!=='hmr'
  show('')
  return {
-  start(){started=true;sync()},
-  stop(){started=false;release()},
+  start(initial){pose=initial??(mode.value==='full'?'full':'lite');started=true;sync()},
+  takePose(transfer){
+   if(!replacement)return
+   const next=replacement
+   switching=true
+   replacement=null
+   transfer.push(next.graph)
+   return next
+  },
+  stop(){started=switching=false;release()},
   get needsFrame(){return !!ready&&!pending},
   get active(){return active},
   // Only ease GPU pressure if an actual fit runs long. On a saturated
@@ -110,11 +137,20 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
    if(!pending)return 0
    const wait=now-submitted
    if(wait<150)return 0
-   if(wait>2000)show('设备较慢 · 可切回 Pose Lite')
+   if(wait>2000)show('设备较慢 · 可切回 '+label())
    return Math.min(1800,wait*.15)
   },
   get pending(){return pending},
   sample(data,now){
+   if(data.poseModel){
+    switching=false
+    pose=data.poseModel
+    if(!active)source(pose)
+    if(mode.value!=='hmr'){
+     if(mode.value!==pose)sync()
+     else {show('');msg(label()+' 已启用 · 请重新校准',2400)}
+    }
+   }
    submit(data)
    if(!active||data.b===null)apply(data.b,data.time,now)
   }

@@ -69,7 +69,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.waitForSelector('#liveRetry')
     assert.equal(await page.isEnabled('#cam'),false)
     await page.click('#prefs')
-    await page.selectOption('#faceModel','gnm')
+    assert.equal(await page.inputValue('#faceModel'),'gnm')
     assert.equal(await page.isVisible('#glrInfo'),true)
     assert.match(await page.innerText('#glrInfo'),/精简版 GNM/)
     await page.selectOption('#faceModel','glr')
@@ -301,7 +301,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.isVisible('#glrInfo'),true)
     assert.equal(glrLoads(),0)
     const hmrLoads = () => requests.filter(path => path.endsWith('Live-HMR.bin')).length
-    assert.equal(await page.inputValue('#bodyModel'), 'lite')
+    assert.equal(await page.inputValue('#bodyModel'), 'full')
     await page.selectOption('#bodyModel','hmr')
     await page.check('#hands')
     assert.equal(hmrLoads(), 0)
@@ -354,7 +354,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
       await releaseGLR.promise
       await route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}})
     })
-    await page.selectOption('#faceModel','glr')
+    await page.selectOption('#faceModel','gnm')
     await page.click('#cam')
     await Promise.all([base.promise,weights.promise])
     releaseBase.resolve()
@@ -399,6 +399,13 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.getAttribute('.studio','data-face-model'),'mediapipe')
     assert.equal(await page.getAttribute('.studio','data-body-model'),'lite')
     assert.equal(await page.evaluate(()=>window.testStream.active),true)
+    assert.equal(requests.some(p=>p.endsWith('Live-Full.bin')), false)
+    await page.selectOption('#bodyModel','full')
+    await page.locator('.studio[data-body-model="full"]').waitFor()
+    assert.equal(await page.getAttribute('.studio','data-face-model'),'mediapipe')
+    await page.selectOption('#bodyModel','lite')
+    await page.locator('.studio[data-body-model="lite"]').waitFor()
+    assert.equal(requests.filter(p=>p.endsWith('Live-Lite.bin')).length,1)
     // A cancelled model download cannot change the live camera or revive
     // its worker. A failed download must leave the base path usable.
     let queued
@@ -414,7 +421,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
       return r.fulfill({status:404, body:'Not Found'})
     }, {times:2})
     await page.selectOption('#bodyModel','hmr')
-    await page.getByText(/已用原版/).waitFor()
+    await page.getByText(/已用 Pose Lite/).waitFor()
     assert.equal(missing.length, 2)
     assert.equal(missing[1].searchParams.get('retry'), '1')
     assert.equal(missing[1].searchParams.get('v'), missing[0].searchParams.get('v'))
@@ -470,7 +477,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
       await cache.delete(urls.find(s => s.includes('/Live-Tracking.bin?')))
       return urls.map(url => new URL(url).pathname.split('/').pop()).sort()
     })
-    assert.deepEqual(stored,['Live-Face.bin','Live-GLR.bin','Live-Hands.bin','Live-Tracking.bin','S18-Live-1.0.vrm'])
+    assert.deepEqual(stored,['Live-Face.bin','Live-Full.bin','Live-GLR.bin','Live-Hands.bin','Live-Lite.bin','Live-Tracking.bin','S18-Live-1.0.vrm'])
     // Hold the tracking download in flight while the user leaves the player.
     let requested
     const pending = new Promise(resolve => {requested = resolve})
@@ -558,6 +565,11 @@ test('camera and selected trackers start before the renderer and hand off one st
     })
     await page.goto(new URL('live/',process.env.SITE_URL || 'http://127.0.0.1:3000/').href,{waitUntil:'domcontentloaded'})
     await Promise.all([renderer.promise,avatar.promise])
+    assert.equal(await page.inputValue('#faceModel'),'gnm')
+    // Exercise the optional MediaPipe path without fetching external weights.
+    await page.click('#prefs')
+    await page.selectOption('#faceModel','mediapipe')
+    await page.click('#panelClose')
     assert.deepEqual(await page.evaluate(() => window.calls), [])
     await page.click('#cam')
     await page.locator('#msg').filter({hasText:'摄像头权限'}).waitFor()
@@ -585,7 +597,8 @@ test('camera and selected trackers start before the renderer and hand off one st
     assert.equal(await page.isVisible('#input'),true)
     assert.equal(await page.isVisible('#loadLabel'),true)
     assert.equal(await page.isEnabled('#motion'),false)
-    assert.deepEqual(packages.sort(),['Live-Face.bin','Live-Tracking.bin'])
+    const expected=['Live-Face.bin','Live-Full.bin','Live-Tracking.bin']
+    assert.deepEqual(packages.sort(),expected)
     await (await avatar.promise).continue()
     await (await renderer.promise).continue()
     await page.locator('.studio[data-phase="ready"][data-camera="tracking"]').waitFor()
@@ -593,7 +606,7 @@ test('camera and selected trackers start before the renderer and hand off one st
     assert.equal(await page.innerText('#motion'),'校准')
     assert.equal(await page.evaluate(() => document.querySelector('#input').srcObject === window.camera),true)
     assert.deepEqual(await page.evaluate(() => window.calls),[false,false,false])
-    assert.equal(packages.length,2)
+    assert.deepEqual(packages.sort(),expected)
     await page.click('#cam')
     assert.equal(await page.evaluate(() => window.camera.active),false)
     assert.deepEqual(errors,[])

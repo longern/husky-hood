@@ -15,6 +15,8 @@
   "avatar": "../live/S18-Live-1.0.vrm",
   "face": "Live-Face.bin",
   "tracking": "Live-Tracking.bin",
+  "poseFull": "Live-Full.bin",
+  "poseLite": "Live-Lite.bin",
   "hands": "Live-Hands.bin",
   "hmr": "Live-HMR.bin",
   "glr": "Live-GLR.bin"

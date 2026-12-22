@@ -4,11 +4,12 @@ const {clamp,smoothstep}=MathUtils
 
 // Run on *new camera samples* only. A short outlier must not be accepted
 // repeatedly just because rendering is faster than inference.
-function channel(noise,travel){
+function channel(noise,travel,angle=false){
  let value,last,attack=0
  return (target,dt,confidence)=>{
   if(!Number.isFinite(target))return value??0
   if(value===undefined||dt>1.2){value=last=target;attack=0}
+  if(angle)target=value+wrap(target-value)
   const innovation=target-value
   // Only accept a large depth change at full speed after confirmation.
   const confirmed=Math.sign(last-value)===Math.sign(innovation)&&Math.abs(last-value)>.5*travel
@@ -26,28 +27,76 @@ function channel(noise,travel){
  }
 }
 
+export const wrap=v=>Math.atan2(Math.sin(v),Math.cos(v))
+
+// A small, bounded set of channels shared by the render worker and
+// calibration. Missing hips must not drive a synthetic pelvis tilt.
+const segments=[
+ {name:'tilt',count:2,limit:.32},
+ {name:'spine',count:3,limit:.26},
+ {name:'chest',count:3,limit:.26},
+ {name:'shoulders',count:4,limit:.42}
+]
 export function createBodyDriver(){
- const yaw=channel(.013,.10),lean=channel(.008,.065),pitch=channel(.015,.085)
+ const yaw=channel(.013,.10,true),lean=channel(.008,.065),pitch=channel(.015,.085)
+ const twist=channel(.018,.115)
+ const filters=segments.map(({name,count})=>
+  [name,Array.from({length:count},()=>channel(.009,.08))])
  const limbs=[0,1].map(()=>({hip:channel(.018,.17),knee:channel(.02,.18),
   open:channel(.012,.12),foot:channel(.018,.14)}))
  let at=-Infinity,hipAt=-Infinity,legsAt=-Infinity,legs=null
- return (b,time,basePitch=0)=>{
+ return (b,time,basePitch=0,base)=>{
   const dt=Math.max(.001,(time-at)/1000)
   at=time
   const confidence=smoothstep(b.confidence,.48,.93)
   if(b.hip)hipAt=time
   // Don't subtract a calibrated forward bend from an invented zero
   // when the pelvis falls below the frame. Coast, then relax to baseline.
-  const target=b.hip?b.pitch:time-hipAt<550?undefined:basePitch
+  const coast=time-hipAt<550
+  const target=b.hip?b.pitch:coast?undefined:basePitch
+  const hipConfidence=b.hip?smoothstep(b.pelvis,.48,.90):.13
+  const offset=Number.isFinite(b.pelvisYaw)?wrap(b.pelvisYaw-b.yaw)
+   :coast?undefined:base?.waist??0
+  const waist=twist(offset,dt,Math.min(hipConfidence,confidence))
+  const joints={}
+  for(const [key,axes] of filters){
+   const shoulder=key==='shoulders'
+   joints[key]=axes.map((filter,i)=>{
+    const value=shoulder||b.hip?b[key]?.[i]??0
+     :coast?undefined:base?.[key]?.[i]??0
+    return filter(value,dt,shoulder?confidence:hipConfidence)
+   })
+  }
   if(b.legs.every(Boolean)){
    const interval=(time-legsAt)/1000
    legs=b.legs.map((leg,i)=>Object.fromEntries(Object.entries(limbs[i]).map(
     ([k,filter])=>[k,filter(leg[k],interval,confidence)])))
    legsAt=time
   }else if(time-legsAt>330)legs=null
-  return {...b,legs,yaw:yaw(b.yaw,dt,confidence),lean:lean(b.lean,dt,confidence),
-   pitch:pitch(target,dt,b.hip?smoothstep(b.pelvis,.48,.90):.13)}
+  return {...b,...joints,waist,legs,yaw:yaw(b.yaw,dt,confidence),lean:lean(b.lean,dt,confidence),
+   pitch:pitch(target,dt,hipConfidence)}
  }
+}
+
+export function torsoBaseline(b){
+ if(!b)return
+ const {waist,tilt,spine,chest,shoulders}=b
+ return {waist,tilt,spine,chest,shoulders}
+}
+
+// Apply the same neutral pose, response time and dropout ease to the
+// rotation of the trunk and the small deviations along its chain.
+export function torsoPose(b,base,mix,ease){
+ const target=(v,ref,limit)=>b?clamp(v-(ref??0),-limit,limit):0
+ const waist=mix('waist',target(b?.waist,base?.waist,1.05),ease)
+ const pose={waist}
+ for(const {name,count,limit} of segments){
+  const values=pose[name]=[]
+  for(let i=0;i<count;i++){
+   values.push(mix(name+i,target(b?.[name][i],base?.[name][i],limit),ease))
+  }
+ }
+ return pose
 }
 
 // Fit a pinhole camera translation to the paired 2D and metric landmarks.

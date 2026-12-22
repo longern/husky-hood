@@ -81,16 +81,16 @@ export async function createStage(canvas,width,signal,report,lost){
   rig.update(0)
  }
 
- function animate({head,lean,sy,sp,follow,legs,arms,hands,now,dt,ease}){
+ function animate({head,lean,sy,sp,follow,joints,legs,arms,hands,now,dt,ease}){
   const {bone,fitArm}=rig
   rig.reset()
-  poseHead(bone,head,lean,sy,sp,follow)
-  rig.setLegs(legs)
+  poseHead(bone,head,lean,sy,sp,follow,joints)
+  rig.setLegs(legs,joints?sy+joints.waist:0)
   if(hands.sample)hand.sample(...hands.sample)
   for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked} of arms){
    relaxDigits(bone,side,s,.19-.155*up)
    const wrist=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
-   fitArm(side,s,down,forward,bend,plane,up,wave,rest,turn,wrist)
+   fitArm(side,s,down,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders)
   }
   fitArm.separate?.()
   rig.driveFace(head.expressions)

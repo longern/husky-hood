@@ -119,9 +119,9 @@ export function flexDriver(suit,bone){
 export function legDriver(bone, fitted=true){
  const root=bone('hips')
  const feet=sides.map(([side])=>bone(side+'Foot'))
- const restZ=root.position.z
+ const restX=root.position.x,restZ=root.position.z
  const ankles=feet.map(foot=>foot.getWorldPosition(new Vector3()))
- const centreZ=(ankles[0].z+ankles[1].z)*.5
+ const centreZ=(ankles[0].z+ankles[1].z)*.5-restZ
  const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
  function height(foot,i){
   foot.getWorldPosition(p)
@@ -135,7 +135,11 @@ export function legDriver(bone, fitted=true){
   return p.y+.001*h
  }
  const floor=Math.min(...feet.map(height))
- return (legs)=>{
+ const counter=new Quaternion(),vertical=new Vector3(0,1,0)
+ return (legs,yaw=0)=>{
+  // Thigh angles were resolved around the pelvis heading. Remove its
+  // pitch and roll so an independent pelvic tilt cannot bend both legs.
+  counter.copy(root.quaternion).invert().multiply(q.setFromAxisAngle(vertical,yaw))
   // Only close the thighs together as a pair. A wider stance still permits
   // independent outward movement. Avoid driving a thigh through its neighbour.
   const raised=Math.max(Math.abs(legs[0].hip),Math.abs(legs[1].hip))
@@ -149,18 +153,25 @@ export function legDriver(bone, fitted=true){
    // toes. Abduction alone would leave the knees pointing inwards.
    const turnout=Math.min(.54,1.45*Math.max(0,angle))*smoothstep(knee,.13,1.45)*smoothstep(hip,.15,.9)
    bone(side+'UpperLeg').rotation.set(-hip,s*turnout,s*angle,'YZX')
+   bone(side+'UpperLeg').quaternion.premultiply(counter)
    bone(side+'LowerLeg').rotation.x=knee
    bone(side+'Foot').rotation.set(ankle,0,-s*angle,'XZY')
   }
   // During a two-foot squat the pelvis travels back as it lowers. Cancel
   // common ankle travel from FK, not the individual motion of a step.
   // Recompute from the bind pose, including after a camera dropout.
+  root.position.x=restX
   root.position.z=restZ
   const [left,right]=feet.map((foot,i)=>foot.getWorldPosition(ankles[i]))
   const planted=1-smoothstep(Math.abs(left.y-right.y),.018,.075)
-  const paired=1-smoothstep(Math.abs(left.z-right.z),.055,.17)
+  const sin=Math.sin(yaw),cos=Math.cos(yaw)
+  const depth=v=>(v.x-restX)*sin+(v.z-restZ)*cos
+  const a=depth(left),b=depth(right)
+  const paired=1-smoothstep(Math.abs(a-b),.055,.17)
   const bend=smoothstep(Math.min(legs[0].knee,legs[1].knee),0,.016)
-  root.position.z+=(centreZ-(left.z+right.z)*.5)*planted*paired*bend
+  const shift=(centreZ-(a+b)*.5)*planted*paired*bend
+  root.position.x+=shift*sin
+  root.position.z+=shift*cos
   root.position.y+=floor-Math.min(...feet.map(height))
  }
 }

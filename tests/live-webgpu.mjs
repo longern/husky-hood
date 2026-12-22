@@ -20,7 +20,7 @@ function bundle(name){
 
 test('camera packages contain only WebGPU inference, with hands separate',()=>{
  const main=bundle('Tracking'),hands=bundle('Hands')
- assert.deepEqual(Object.keys(main).sort(),['locator','pose','track','vision'])
+ assert.deepEqual(Object.keys(main).sort(),['locator','person','track','vision'])
  assert.deepEqual(Object.keys(bundle('Face')).sort(),['blend','facemesh'])
  assert.deepEqual(Object.keys(hands).sort(),['detector','hand'])
  for(const script of [main.track,main.vision,hands.detector]){
@@ -29,14 +29,15 @@ test('camera packages contain only WebGPU inference, with hands separate',()=>{
  assert.match(new TextDecoder().decode(main.vision),/createComputePipelineAsync/)
 })
 
-test('all seven model graphs lower to WGSL within portable limits',()=>{
+for(const mode of ['Full','Lite'])test('WebGPU graphs with Pose '+mode+' fit portable limits',()=>{
  const models={...bundle('Tracking'),...bundle('Hands'),...bundle('Face')}
  const expected={
   face_detector:[896*16,896],face_landmarks_detector:[478*3,1],face_blendshapes:[52],
   pose_detector:[2254*12,2254],pose_landmarks_detector:[39*5,1,39*3],
   hand_detector:[2016*18,2016],hand_landmarks_detector:[63,1,1,63]
  }
- for(const files of [unpackTask(models.pose),unpackTask(models.hand),{
+ for(const files of [{pose_detector:new DataView(models.person),
+  pose_landmarks_detector:new DataView(bundle(mode)[mode.toLowerCase()])},unpackTask(models.hand),{
   face_detector:new DataView(models.locator),face_landmarks_detector:new DataView(models.facemesh),
   face_blendshapes:new DataView(models.blend)
  }]){

@@ -11,7 +11,7 @@ export function liveBudget(){
   reset,
   rendered(){completed++},
   tracked(){faces++},
-  // Reserve time for the renderer on a saturated adapter. Keep Pose Lite
+  // Reserve time for the renderer on a saturated adapter. Keep pose tracking
   // running independently when GLR is still reading the previous frame.
   request(now,available){
    const faceDue=available&&now>=nextFace-2,poseDue=now>=nextPose-2

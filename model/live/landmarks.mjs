@@ -33,41 +33,73 @@ function unit(x,y,z){
  return n>1e-5?{x:x/n,y:y/n,z:z/n}:null
 }
 const cross=(a,b)=>unit(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
+// Match the YXZ orientation applied to the VRM, including for arms.
+// Camera axes have all three signs reversed in the mirrored preview.
+function axes({yaw,pitch,lean}){
+ const sy=Math.sin(yaw),cy=Math.cos(yaw),sp=Math.sin(pitch),cp=Math.cos(pitch)
+ const sr=Math.sin(lean),cr=Math.cos(lean)
+ const z={x:sy*cp,y:-sp,z:cy*cp}
+ const x={x:cy*cr+sy*sp*sr,y:cp*sr,z:-sy*cr+cy*sp*sr}
+ return {x,y:cross(z,x),z}
+}
 function chestFrame(w,hip,history,stamp){
  const l=w[11],r=w[12]
- const x=unit(l.x-r.x,l.y-r.y,l.z-r.z)??{x:1,y:0,z:0}
+ const line=unit(l.x-r.x,l.y-r.y,l.z-r.z)??{x:1,y:0,z:0}
  const axis=k=>w[23][k]+w[24][k]-l[k]-r[k]
  let up=hip&&unit(axis('x'),axis('y'),axis('z'))
- // Hips often disappear just at the bottom of the camera crop. Keep the
- // last reliable up axis briefly so both arms retain their chest frame.
  if(history){
-  if(up){history.up=up;history.at=stamp}
+  if(up)history.up=up
   else if(stamp-history.at<500)up=history.up
  }
- // Waist outside a half-body shot: keep yaw and roll from the shoulder
- // line, and avoid inferring a forward bend from an invisible pelvis.
- const z=(up&&cross(x,up))||unit(-x.z,0,x.x)||{x:0,y:0,z:1}
- const y=cross(z,x)
- return {x,y,z,lean:clamp(rad(x.y,y.y),-.5,.5),
-  yaw:clamp(rad(z.x,Math.abs(z.z)),-.8,.8),pitch:clamp(-Math.asin(clamp(z.y)),-.45,.5)}
+ // Keep the signed depth of the forward vector past a side profile.
+ const z=(up&&cross(line,up))||unit(-line.z,0,line.x)||{x:0,y:0,z:1}
+ const yaw=rad(z.x,z.z),pitch=clamp(-Math.asin(clamp(z.y)),-.45,.5)
+ // The centreline determines trunk roll. A shoulder moving up relative
+ // to this axis is clavicle motion, not a bend of the whole body.
+ const y=up||cross(z,line)
+ const horizontal={x:Math.cos(yaw),y:0,z:-Math.sin(yaw)}
+ const lean=clamp(rad(-dot(y,horizontal),dot(y,cross(z,horizontal))),-.5,.5)
+ const shrug=up?Math.asin(clamp(dot(line,up))):0
+ return {lean,yaw,pitch,shoulders:[shrug,0,-shrug,0]}
 }
+
 // Visibility alone can be high for a joint extrapolated outside the frame.
+function inFrame(point){
+ return point?.x>=0&&point.x<=1&&point.y>=0&&point.y<=1
+}
 function reliability(point){
- if(!point||!Number.isFinite(point.x+point.y+point.visibility))return 0
- if(point.x<0||point.x>1||point.y<0||point.y>1)return 0
+ if(!point||!Number.isFinite(point.x+point.y+point.visibility+(point.presence??1)))return 0
+ if(!inFrame(point))return 0
  return Math.min(point.visibility,point.presence??1)
 }
 
-export function measureBody(res,history,time){
+export function measureBody(res,history,time,joints){
  if(!res.landmarks.length||!res.worldLandmarks?.length)return null
  const p=res.landmarks[0],w=res.worldLandmarks[0]
  const score=i=>Number.isFinite(w[i]?.x+w[i]?.y+w[i]?.z)?reliability(p[i]):0
  const confidence=Math.min(score(11),score(12))
- if(!(confidence>=.49))return null
+ // Hold only the last trusted chest axes during a brief occlusion. The
+ // visible arm may keep moving. Never extrapolate the hidden arm or
+ // use the held frame for camera fitting or to extend this deadline.
+ const held=confidence<.49
+ if(held&&!(history?.frame&&time-history.seen<300&&inFrame(p[11])&&inFrame(p[12])&&
+    Math.max(score(11),score(12))>=.68))return null
  const pelvis=Math.min(score(23),score(24))
  const hip=pelvis>(history?.hip && time-history.at<500 ? .50 : .66)
- if(history)history.hip=hip
- const {x,y,z,lean,yaw,pitch}=chestFrame(w,hip,history,time)
+ if(history){
+  history.hip=hip
+  if(hip&&!held)history.at=time
+ }
+ const frame=held?history.frame:joints??chestFrame(w,hip,history,time)
+ if(history&&!held){history.frame=frame;history.seen=time}
+ const {x,y,z}=axes(frame)
+ const across=k=>w[23][k]-w[24][k]
+ let pelvisYaw
+ if(hip){
+  pelvisYaw=frame.pelvisYaw
+  if(pelvisYaw===undefined&&Math.hypot(across('x'),across('z'))>.06)pelvisYaw=rad(-across('z'),across('x'))
+ }
+ const turn=pelvisYaw??frame.yaw,cos=Math.cos(turn),sin=Math.sin(turn)
  // Only a few paired image/world positions are needed for camera fitting.
  const anchors=[]
  for(const i of [11,12,23,24,0,7,8,13,14,25,26]){
@@ -100,8 +132,12 @@ export function measureBody(res,history,time){
  function leg(a,b,c,toe,side){
   const visible=i=>score(i)>.68
   if(!hip||![a,b,c].every(visible))return null
-  const u=w[b].x-w[a].x,v=w[b].y-w[a].y,f=w[a].z-w[b].z
-  const du=w[c].x-w[b].x,dv=w[c].y-w[b].y,df=w[b].z-w[c].z
+  // Thigh angles are local to the turning pelvis.
+  const segment=(i,j)=>{
+   const x=w[j].x-w[i].x,z=w[j].z-w[i].z
+   return [cos*x-sin*z,w[j].y-w[i].y,-sin*x-cos*z]
+  }
+  const [u,v,f]=segment(a,b),[du,dv,df]=segment(b,c)
   const len=Math.hypot(u,v,f)*Math.hypot(du,dv,df)
   if(len<.035)return null
   const knee=Math.acos(clamp((u*du+v*dv+f*df)/len))
@@ -112,7 +148,7 @@ export function measureBody(res,history,time){
  }
  // Keep image-space wrists for assigning crossed hands to the pose.
  const wrist=i=>score(i)>.58?{x:p[i].x,y:p[i].y}:null
- return {lean,yaw,pitch,hip,confidence,pelvis,anchors,wrists:{left:wrist(16),right:wrist(15)},
+ return {...frame,pelvisYaw,hip,held,confidence,pelvis,anchors,wrists:{left:wrist(16),right:wrist(15)},
  left:arm(12,14,16,-1),right:arm(11,13,15,1),
  legs:[leg(24,26,28,32,-1),leg(23,25,27,31,1)]}
 }

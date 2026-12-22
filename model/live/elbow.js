@@ -43,7 +43,7 @@ export function trackedArm({swing,lift,turn,flex,up},s18=true){
 // The HM08 flexor surface faces +Z. Rotate the humerus into the measured
 // plane, flex around its local Y hinge, then unwind that roll at the palm.
 // Blend out axial rotation when near straight, where the plane is noisy.
-export function poseArm(bone,side,sign,down,forward,angle,plane,up,wave,rest=0,measuredTurn=0){
+export function poseArm(bone,side,sign,down,forward,angle,plane,up,wave,rest=0,measuredTurn=0,clavicles){
  const upper=bone(side+'UpperArm'),fore=bone(side+'LowerArm'),hand=bone(side+'Hand')
  // The calibration samples describe visible flexion. Allow the bind
  // offset before easing into the last contact pose.
@@ -64,7 +64,12 @@ export function poseArm(bone,side,sign,down,forward,angle,plane,up,wave,rest=0,m
  // Let the clavicle settle when hanging. Release this depression
  // progressively as the arm lifts or rolls to clear the ribcage.
  const settle=.185*(1-smoothstep(elevation,.28,1.12))*(1-smoothstep(Math.abs(turn),.035,.44))
- shoulder?.rotation.set(0,-sign*reach,sign*(lift-settle-.075),'ZYX')
+ // Blend measured shoulder motion before cancelling it on the humerus.
+ // The existing arm-rise model already supplies scapular lift overhead.
+ const i=sign===1?0:2
+ const shrug=(clavicles?.[i]??0)*(1-smoothstep(elevation,.8,2.6))
+ const protract=(clavicles?.[i+1]??0)*(1-smoothstep(Math.abs(forward),.25,1.2))
+ shoulder?.rotation.set(0,-sign*(reach+protract),sign*(lift-settle-.075+shrug),'ZYX')
  upper.rotation.set(-turn,-sign*forward,-sign*tilt,'ZYX')
  if(shoulder)upper.quaternion.premultiply(roll.copy(shoulder.quaternion).invert())
  // A small carrying angle keeps the relaxed forearm clear of the hip.
@@ -103,7 +108,7 @@ export function createArmDriver(bone,setArm){
   return gap
  }
  const pair=[{},{}]
- function fit(side,s,down,forward,bend,plane,up,wave,rest,turn=0,wristPose){
+ function fit(side,s,down,forward,bend,plane,up,wave,rest,turn=0,wristPose,clavicles){
   const record=pair[s===1?0:1]
   record.aim=wristPose
   record.high=smoothstep(-down,-.12,.26)
@@ -111,7 +116,7 @@ export function createArmDriver(bone,setArm){
   // roll when the proximal sleeve is pressed against the flank.
   turn-=.205*smoothstep(turn,1.12,1.45)*smoothstep(down,.69,1.13)
   const apply=()=>{
-   setArm(side,s,down,forward,bend,plane,up,wave,rest,turn)
+   setArm(side,s,down,forward,bend,plane,up,wave,rest,turn,clavicles)
    wristPose?.()
   }
   // Leave room for the rotating inside seam when the elbow tucks in.

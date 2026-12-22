@@ -1,3 +1,4 @@
+import {mhrTorso} from './mhr-torso.mjs'
 import {measureBody} from './landmarks.mjs'
 
 // MHR70 -> the subset of MediaPipe indices consumed by our rig. Hand and
@@ -40,7 +41,7 @@ export function fitInputs({x,y,size},w,h,lens){
   crop_box:[left,top,Math.ceil(x+half)-left,Math.ceil(y+half)-top],cam:[f,w/2,h/2]}
 }
 
-export function decodeHMR({xy,xyz,translation},points,width,height,history,time){
+export function decodeHMR({xy,xyz,translation,parameters},points,width,height,history,time){
  if(xy.length!==140||xyz.length!==210||translation.length!==3||
     !xy.every(Number.isFinite)||!xyz.every(Number.isFinite)||!translation.every(Number.isFinite)){
   throw Error('Invalid InstantHMR output')
@@ -64,7 +65,8 @@ export function decodeHMR({xy,xyz,translation},points,width,height,history,time)
   const d=Math.hypot((mapped[i].x-points[i].x)*width,(mapped[i].y-points[i].y)*height)
   if(d>ref*.75)return null
  }
- const body=measureBody({landmarks:[mapped],worldLandmarks:[world]},history,time)
+ const joints=parameters&&mhrTorso(parameters)
+ const body=measureBody({landmarks:[mapped],worldLandmarks:[world]},history,time,joints)
  if(body)body.aspect=width/height
  return body
 }

@@ -78,7 +78,8 @@ async function estimate({frame,points,time,lens}){
  }
  const {mhr_params,shape_params,cam_trans,joints_2d}=await net.run(feeds)
  const {joints_3d}=await body.run({mhr_params,shape_params},['joints_3d'])
- return decodeHMR({xy:joints_2d.data,xyz:joints_3d.data,translation:cam_trans.data},points,width,height,history,time)
+ return decodeHMR({xy:joints_2d.data,xyz:joints_3d.data,translation:cam_trans.data,
+  parameters:mhr_params.data},points,width,height,history,time)
 }
 
 self.onmessage=async({data})=>{

@@ -103,14 +103,15 @@ export function createCameraSession(root,$,ui,readTracking,signal){
 
    // No tracker assets are requested until the user has a working camera.
    glr.start()
-   const files=await readTracking(signal)
+   const pose=$('bodyModel').value==='full'?'full':'lite'
+   const [files,weights]=await Promise.all([readTracking(signal),readTracking(signal,pose)])
    if(signal.aborted)return
    function objectURL(key){
     const url=URL.createObjectURL(new Blob([files[key]],{type:'text/javascript'}))
     signal.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true})
     return url
    }
-   const init={locator:files.locator,pose:files.pose,vision:objectURL('vision')}
+   const init={locator:files.locator,person:files.person,landmarks:weights[pose],vision:objectURL('vision')}
    const worker=session.worker=new Worker(objectURL('track'))
    worker.onerror=e=>{if(!signal.aborted)fail(e)}
    worker.onmessage=({data})=>{
@@ -120,7 +121,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
      session.ready=true
      root.dataset.inference='WebGPU'
      hands.start(init)
-     hmr.start()
+     hmr.start(pose)
      if(!driver)msg('摄像头已就绪 · 角色显示后自动跟踪',3000)
      connect()
      return
@@ -131,7 +132,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
     glr.sample(data)
     hmr.sample(data,now)
    }
-   worker.postMessage({init},[init.locator,init.pose])
+   worker.postMessage({init},[init.locator,init.person,init.landmarks])
   }catch(error){if(!signal.aborted)fail(error)}
  }
  button.onclick=start

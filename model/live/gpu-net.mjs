@@ -59,7 +59,7 @@ export async function createEngine(onError){
   const readBytes=heads.flat().reduce((n,t)=>n+t.size*16,0)
   const read=buffer(device,name+' results',readBytes,U.COPY_DST|U.MAP_READ)
   let source,cropBind
-  return async function run(roi){
+  async function run(roi){
    const encoder=device.createCommandEncoder({label:name})
    const pass=encoder.beginComputePass({label:name})
    if(roi instanceof Float32Array){
@@ -121,6 +121,8 @@ export async function createEngine(onError){
     })
    }finally{read.unmap()}
   }
+  run.dispose=()=>{for(const buf of [arena,constants,uniforms,cropData,read])buf.destroy()}
+  return run
  }
  return {network,upload,dispose:()=>device.destroy()}
 }

@@ -113,10 +113,10 @@ function project(kind,roi,coords,world,width,height){
 function tracker(engine,kind,files,detector){
  const make=suffix=>engine.network(kind+suffix,files[kind+suffix])
  const detect=detector??make('_detector')
- const marks=make('_landmarks_detector')
+ let marks=make('_landmarks_detector')
  const blend=kind==='face'?make('_blendshapes'):null
  let regions=[],lastSearch=-Infinity,lastFrame=-Infinity,frameSize=0
- return async(frame,time)=>{
+ async function track(frame,time){
   const {width,height}=frame,extent=Math.max(width,height)
   const found=[]
   const elapsed=time-lastFrame
@@ -146,6 +146,13 @@ function tracker(engine,kind,files,detector){
   }
   return kind==='hand'?found:null
  }
+ // Swap between frames, preserving the subject crop and the other trackers.
+ track.replace=graph=>{
+  const next=engine.network(kind+'_landmarks_detector',new DataView(graph))
+  marks.dispose()
+  marks=next
+ }
+ return track
 }
 
 export async function createTrackers(models,onError){
@@ -153,6 +160,11 @@ export async function createTrackers(models,onError){
  const trackers={upload:engine.upload,dispose:engine.dispose}
  for(const kind of ['pose','hand']){
   if(models[kind])trackers[kind]=tracker(engine,kind,unpackTask(models[kind]))
+ }
+ if(models.person){
+  trackers.pose=tracker(engine,'pose',{
+   pose_detector:new DataView(models.person),pose_landmarks_detector:new DataView(models.landmarks)
+  })
  }
  if(models.locator){
   const detect=engine.network('face_detector',new DataView(models.locator))

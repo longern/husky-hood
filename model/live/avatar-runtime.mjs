@@ -130,8 +130,8 @@ function makeRig(vrm,version) {
  // The collision volumes, rest-axis offsets and sleeve samples are measured
  // on S18. Other humanoids must be usable without fingers or a chest chain.
  const fitArm=isS18 ? createArmDriver(bone,setArm) :
-  (side,s,down,forward,bend,plane,up,wave,rest,turn,wrist)=>{
-   setArm(side,s,down,forward,bend,plane,up,wave,rest,turn)
+  (side,s,down,forward,bend,plane,up,wave,rest,turn,wrist,clavicles)=>{
+   setArm(side,s,down,forward,bend,plane,up,wave,rest,turn,clavicles)
    wrist?.()
   }
  const rig={

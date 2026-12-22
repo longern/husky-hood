@@ -2,7 +2,7 @@ import * as T from 'three'
 import {liveBudget} from './live-budget.mjs'
 import {yieldPreview} from './preview-setup.mjs'
 
-import {createBodyDriver,createCameraMatch} from './body-motion.mjs'
+import {createBodyDriver,createCameraMatch,torsoBaseline,torsoPose,wrap} from './body-motion.mjs'
 import {createFaceDriver, rehearsal} from './face-motion.mjs'
 import {relaxedArm,trackedArm} from './elbow.js'
 
@@ -166,7 +166,7 @@ function bodyFresh(now,time){
 function calibrate(){
  if(!face||!faceFresh(performance.now())){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
  if(Math.max(face.l,face.r)>.55){msg('请睁开双眼后再校准',1900);return}
- const b=bodyFresh(performance.now(),bt)?body:null
+ const b=bodyFresh(performance.now(),bt)&&!body?.held?body:null
  if($('match').checked&&(!b||!updateMatch(true))){
   msg('请露出双肩，保持身体直立后再校准',2250);return
  }
@@ -176,7 +176,7 @@ function calibrate(){
   if(!calibrated){msg('请正对镜头，保持双眼清晰后重试',2000);return}
   face=calibrated
  }
- base={...face,sy:b?.yaw??0,sl:b?.lean??0,sp:b?.hip?b.pitch:0,levelGaze:!b?.hip}
+ base={...face,joints:torsoBaseline(b),sy:b?.yaw??0,sl:b?.lean??0,sp:b?.hip?b.pitch:0,levelGaze:!b?.hip}
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)
 }
 $('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
@@ -189,7 +189,7 @@ function resetBody(){
  stabilize=createBodyDriver()
  body=null;arms={};bt=lastPose=0
  // Leave face calibration intact across changes of the body coordinate frame.
- base={...base,sy:0,sl:0,sp:0,levelGaze:false}
+ base={...base,joints:undefined,sy:0,sl:0,sp:0,levelGaze:false}
  if(!controls.enabled){
   match.clear()
   root.querySelector('.zoom').hidden=false
@@ -200,7 +200,7 @@ function applyBody(sample,captured,now){
  if(sample===undefined)return
  lastPose=now
  if(!sample)return
- body=stabilize(sample,captured,base.sp??0)
+ body=stabilize(sample,captured,base.sp??0,base.joints)
  bt=now
  updateMatch()
  for(const side of ['left','right']){
@@ -249,8 +249,8 @@ const driver={
  },
  resetFace(){
   face=null;ft=0
-  const {sy,sl,sp,levelGaze}=base
-  base={sy,sl,sp,levelGaze}
+  const {sy,sl,sp,levelGaze,joints}=base
+  base={sy,sl,sp,levelGaze,joints}
  }
 }
 let frameId,pendingDraw=false
@@ -284,7 +284,7 @@ async function consume(now){
  if(source!==worker||!cam){frame.close();return}
  const transfer=[frame]
  const request=faceDue?glr.request(transfer):{}
- worker.postMessage({frame,time:Math.round(now),poseDue,refine:hmr.needsFrame,...request},transfer)
+ worker.postMessage({frame,time:Math.round(now),poseDue,replacement:hmr.takePose(transfer),refine:hmr.needsFrame,...request},transfer)
  }catch(e){if(source===worker)capture.fail(e)}
 }
 const drive=createFaceDriver()
@@ -332,9 +332,13 @@ function draw(){
  // If tracking is lost, release to neutral instead of changing drivers.
  const torsoEase=cam&&!b?1-Math.exp(-dt/.38):sm
  const lean=mix('lean',b?sat(b.lean-(base.sl??0),-.5,.5):demo?.03*Math.sin(t*Math.PI/3):0,torsoEase)
- const sy=mix('sy',b?sat(b.yaw-(base.sy??0),-.8,.8):demo?.32*head.yaw:0,torsoEase)
+ const yaw=b?b.yaw-(base.sy??0):demo?.32*head.yaw:0
+ // Take the short path through the rear profile, including on reacquisition.
+ const from=state.sy??0
+ const sy=state.sy=wrap(from+wrap(yaw-from)*torsoEase)
+ const joints=torsoPose(b,base.joints,mix,torsoEase)
  const sp=mix('sp',b?sat(b.pitch-(base.sp??0),-.45,.5):0,torsoEase)
- const follow=mix('follow',(!f&&b) ? .9 : 0,sm)
+ const follow=mix('follow',(!f&&b) ? 1 : 0,sm)
  // Both ankles must be in view. Half-body tracking and dropouts ease
  // back to neutral instead of extrapolating occluded legs.
  const tracked=$('legs').checked&&b?.legs
@@ -374,7 +378,7 @@ function draw(){
   if(interval>0&&interval<2.5)average=average*.89+interval*.11
   const step=Math.min(.09,interval)
   lastDraw=now
-  present({head,lean,sy,sp,follow,legs,arms:armPose,hands:hands.take(),now,dt:step,ease})
+  present({head,lean,sy,sp,follow,joints,legs,arms:armPose,hands:hands.take(),now,dt:step,ease})
  }
  frameId=requestAnimationFrame(draw)
 }

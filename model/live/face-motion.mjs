@@ -152,15 +152,31 @@ export function createFaceDriver() {
 // Compose in torso space so turning the shoulders doesn't add another
 // rotation on top of the tracked head. Limit only near the end of travel.
 const torso=new Quaternion(), relative=new Quaternion(), neutral=new Quaternion(), euler=new Euler()
-export function poseHead(bone, face, lean, sy, sp, follow=0) {
+const pelvis=new Quaternion(),parent=new Quaternion(),step=new Quaternion(),curve=new Quaternion()
+export function poseHead(bone, face, lean, sy, sp, follow=0, joints) {
  // Split one rotation along the spine. Three independently scaled
  // Euler rotations change the aiming direction in a combined turn.
  torso.setFromEuler(euler.set(sp,sy,lean,'YXZ'))
  const chest=bone('chest'),upper=bone('upperChest')
  const total=.32+(chest ? .38 : 0)+(upper ? .30 : 0)
- bone('spine').quaternion.slerpQuaternions(neutral,torso,.32/total)
- chest?.quaternion.slerpQuaternions(neutral,torso,.38/total)
- upper?.quaternion.slerpQuaternions(neutral,torso,.30/total)
+ const hips=bone('hips')
+ pelvis.identity()
+ if(hips&&joints){
+  pelvis.setFromEuler(euler.set(joints.tilt[0],sy+joints.waist,joints.tilt[1],'YXZ'))
+ }
+ hips?.quaternion.copy(pelvis)
+ parent.copy(pelvis)
+ function segment(joint,t,offset){
+  step.slerpQuaternions(pelvis,torso,t)
+  if(offset&&t<1)step.multiply(curve.setFromEuler(euler.set(...offset,'YXZ')))
+  joint.quaternion.copy(parent).invert().multiply(step)
+  parent.copy(step)
+ }
+ // Last available bone always reaches the measured chest frame, even
+ // if an imported VRM omits one or both optional chest segments.
+ segment(bone('spine'),.32/total,joints?.spine)
+ if(chest)segment(chest,.70/total,joints?.chest)
+ if(upper)segment(upper,1)
  relative.setFromEuler(euler.set(face.pitch,face.yaw,face.roll,'YXZ'))
  relative.premultiply(torso.invert()).slerp(neutral,follow)
  const angle=relative.angleTo(neutral)

@@ -1,4 +1,4 @@
-// Reader for the seven fixed, SHA-verified MediaPipe float16 v1 graphs
+// Reader for the fixed, SHA-verified MediaPipe float16 v1 graphs
 // shipped by pack.py. Not a general-purpose TFLite or archive loader.
 const groups=n=>Math.ceil(n/4)
 const product=a=>a.reduce((x,y)=>x*y,1)

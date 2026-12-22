@@ -27,7 +27,7 @@ let retries = 0
 export function mount(host: ShadowRoot | HTMLElement, assets: Assets, signal: AbortSignal, onReady?: (view: unknown) => void) {
   host.innerHTML = '<style>' + style + '</style>' + stage
   const root = host.querySelector('.studio')!
-  const sources = {base: assets.tracking, face: assets.face, hands: assets.hands, hmr: assets.hmr, glr: assets.glr}
+  const sources = {base: assets.tracking, full: assets.poseFull, lite: assets.poseLite, face: assets.face, hands: assets.hands, hmr: assets.hmr, glr: assets.glr}
   startStudio(root, {
     signal, onReady,
     loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void) =>

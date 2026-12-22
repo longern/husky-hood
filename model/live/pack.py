@@ -16,6 +16,8 @@ HERE = Path(__file__).resolve().parent
 LIVE = HERE.parents[1] / "live"
 PAGE = LIVE / "offline.html"
 TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
+FULL = TRACKING.with_name("Live-Full.bin")
+LITE = TRACKING.with_name("Live-Lite.bin")
 FACE = TRACKING.with_name("Live-Face.bin")
 HANDS = TRACKING.with_name("Live-Hands.bin")
 HMR = TRACKING.with_name("Live-HMR.bin")
@@ -26,7 +28,9 @@ ASSETS = {
              "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"),
     "hand": (MODELS + "hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
              "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1"),
-    "pose": (MODELS + "pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+    "full": (MODELS + "pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task",
+             "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1"),
+    "lite": (MODELS + "pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
              "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a"),
 }
 
@@ -37,6 +41,15 @@ FACE_GRAPHS = {
     'locator': ('face_detector', 'b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f'),
     'facemesh': ('face_landmarks_detector', 'c7d54204ce0448474c7f3fa9af494787c0965cbdd6f20fc72867e43046bd43d5'),
     'blend': ('face_blendshapes', '4f36dded049db18d76048567439b2a7f58f1daabc00d78bfe8f3ad396a2d2082')
+}
+
+
+# Full and Lite compile to identical detector weights and WGSL commands.
+# Keep the Full detector once, and fetch just one landmark network per mode.
+POSE_GRAPHS = {
+    'person': ('pose_detector', '04f5a96483f8ce5913f8730ad2aa0c4c999c80a4b75653bc0e4712de18e104b2'),
+    'full': ('pose_landmarks_detector', '82be6d591b9dad7d29fe21dc9fd892bf8b9602c458fb05209283de8282a0c488'),
+    'lite': ('pose_landmarks_detector', 'ad6cfd3c903eb31a4ee788b809e45ecf9fa69923b69b9f3f2d9ae616ff433e58'),
 }
 
 
@@ -89,10 +102,13 @@ def build(check):
               "glr": bundle("glr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}
     for name, (url, digest) in ASSETS.items():
-        if name == "face" and FACE_GRAPHS.keys() <= cached.keys():
-            assets.update({k: gzip.decompress(cached[k]) for k in FACE_GRAPHS})
+        graphs = FACE_GRAPHS if name == "face" else {
+            k: v for k, v in POSE_GRAPHS.items() if k == name or (name == "full" and k == "person")
+        }
+        if graphs and graphs.keys() <= cached.keys():
+            assets.update({k: gzip.decompress(cached[k]) for k in graphs})
             continue
-        if name in cached:
+        if not graphs and name in cached:
             data = gzip.decompress(cached[name])
         elif check:
             raise ValueError(f"Missing {name}")
@@ -101,16 +117,16 @@ def build(check):
                 data = response.read()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"Unexpected content for {name}")
-        if name == "face":
+        if graphs:
             with ZipFile(BytesIO(data)) as task:
-                assets.update({k: task.read(file + '.tflite') for k, (file, _) in FACE_GRAPHS.items()})
+                assets.update({k: task.read(file + '.tflite') for k, (file, _) in graphs.items()})
         else:
             assets[name] = data
-    for key, (_, digest) in FACE_GRAPHS.items():
+    for key, (_, digest) in (FACE_GRAPHS | POSE_GRAPHS).items():
         if hashlib.sha256(assets[key]).hexdigest() != digest:
             raise ValueError(f"Invalid {key} graph")
     tags = []
-    bundles = {TRACKING: {}, FACE: {}, HANDS: {}, HMR: {}, GLR: {}}
+    bundles = {TRACKING: {}, FULL: {}, LITE: {}, FACE: {}, HANDS: {}, HMR: {}, GLR: {}}
     for key, data in assets.items():
         packed = cached.get(key)
         if not packed or gzip.decompress(packed) != data:
@@ -125,7 +141,9 @@ def build(check):
             bundles[HANDS][key] = packed
         elif key in ("facemesh", "blend"):
             bundles[FACE][key] = packed
-        elif key in ("track", "vision", "locator") or key in ASSETS:
+        elif key in ("lite", "full"):
+            bundles[FULL if key == "full" else LITE][key] = packed
+        elif key in ("track", "vision", "locator", "person"):
             bundles[TRACKING][key] = packed
         encoded = base64.b64encode(packed).decode("ascii")
         tags.append(f'<script type="application/octet-stream" id="pkg-{key}">{encoded}</script>')

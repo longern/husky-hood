@@ -370,3 +370,21 @@ test('wide squat tracks the boot and toe-down contact uses the outsole, not the 
  }
  assert.ok(Math.abs(y-.002)<.00025)
 })
+
+test('the S18 squat stays planted through profile and rear turns',()=>{
+ const {bone,legs}=fixture()
+ const hips=bone('hips')
+ const neutral={hip:0,knee:0,open:0,ankle:0}
+ const squat={hip:.95,knee:1.36,open:0,ankle:-.41}
+ const feet=['leftFoot','rightFoot'].map(bone)
+ for(const yaw of [Math.PI/2,Math.PI,-1.18,0]){
+  hips.rotation.set(0,yaw,0,'YXZ')
+  legs([neutral,neutral],yaw)
+  const start=feet.map(f=>f.getWorldPosition(new Vector3()))
+  legs([squat,squat],yaw)
+  for(const [i,foot] of feet.entries()){
+   const delta=foot.getWorldPosition(new Vector3()).sub(start[i])
+   assert.ok(Math.hypot(delta.x,delta.z)<.001)
+  }
+ }
+})
