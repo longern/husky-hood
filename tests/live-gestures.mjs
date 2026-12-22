@@ -115,14 +115,30 @@ test('both S18 rigs plant both knees and palms and allow head motion without sli
    apply(t)
    lowest('Outsole',()=>true)
   }
+  const suit=rig.vrm.scene.getObjectByName('Suit')
+  const pads=rig.vrm.scene.getObjectByName('Paw_pads')
+  const load=(mesh,side)=>mesh.morphTargetInfluences[mesh.morphTargetDictionary[side+'PalmPress']]
+  // Both surfaces start to spread together, only as the palm reaches
+  // the floor. Raising the same pose must release the extra correction.
+  for(const t of [.95,.98,1]){
+   apply(t)
+   for(const side of ['left','right']){
+    const w=load(suit,side)
+    assert.equal(load(pads,side),w)
+    assert.ok(t===.95?w===0:t===1?w>.99:w>0&&w<1)
+   }
+  }
+  rig.bone('hips').position.y+=.1
+  rig.update(1/30)
+  for(const mesh of [suit,pads])for(const side of ['left','right'])assert.equal(load(mesh,side),0)
   // The wrist should carry load above the heel even when the host only
   // evaluates VRM constraints. The pads must still protrude below it.
   for(const enhanced of [false,true]){
    rig.enhanced=enhanced
    apply(1)
-   const suit=rig.vrm.scene.getObjectByName('Suit')
    const p=suit.geometry.attributes.position
    for(const side of ['left','right']){
+    assert.equal(load(suit,side),Number(enhanced))
     const wrist=rig.bone(side+'Hand').getWorldPosition(new Vector3())
     const elbow=rig.bone(side+'LowerArm').getWorldPosition(new Vector3())
     assert.ok(Math.hypot(wrist.x-elbow.x,wrist.z-elbow.z)<.028)
@@ -132,7 +148,7 @@ test('both S18 rigs plant both knees and palms and allow head motion without sli
      suit.getVertexPosition(i,v).applyMatrix4(suit.matrixWorld)
      if(Math.abs(v.z-wrist.z)<.004&&Math.abs(v.x-wrist.x)<.03)heel=Math.min(heel,v.y)
     }
-    assert.ok(heel>.001&&heel<.008,breed+' '+side+' heel '+heel)
+    assert.ok(heel>.001&&heel<(enhanced ? .0025 : .005),breed+' '+side+' heel '+heel)
    }
    lowest('Paw_pads',x=>x>.64&&x<.755)
    lowest('Paw_pads',x=>x>=.755)

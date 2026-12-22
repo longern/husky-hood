@@ -362,7 +362,7 @@ def residuals(m, w, d, amount=70):
     return out
 
 
-def export(m, delta, weights, shapes, output):
+def export(m, delta, weights, shapes, output, *, normal_fields=None):
     """Write the default skin and the residual expressions on one VRM mesh."""
     doc = m.doc
     extra = m.mesh["extras"]
@@ -432,7 +432,10 @@ def export(m, delta, weights, shapes, output):
                 + m.keys["ArmContours"]
                 + compression(1.36) * (shapes[side + "Axilla"] + shapes[side + "ArmContact"])
             )
-        dn = normals(ref + change, m.tri) - normals(ref, m.tri)
+        if normal_fields is not None and name in normal_fields:
+            dn = normal_fields[name]
+        else:
+            dn = normals(ref + change, m.tri) - normals(ref, m.tri)
         if "Sleeve" in name:
             # Keep artist/PSD normal adjustments on the rest of the sleeve.
             sp = doc["accessors"][target["NORMAL"]]["sparse"]

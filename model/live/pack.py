@@ -62,7 +62,7 @@ def validate_vrm(path, version, name="S18 Husky • Live"):
     vrm = doc["extensions"]["VRM" if version == 0 else "VRMC_vrm"]
     if vrm["meta"]["title" if version == 0 else "name"] != name:
         raise ValueError(f"Unexpected avatar in {path}")
-    if len(vrm["humanoid"]["humanBones"]) != 52 or len(doc["skins"][0]["joints"]) != (83 if version else 59):
+    if len(vrm["humanoid"]["humanBones"]) != 52 or len(doc["skins"][0]["joints"]) != (89 if version else 59):
         raise ValueError(f"Unexpected humanoid rig in {path}")
     faces = (vrm["blendShapeMaster"]["blendShapeGroups"] if version == 0
              else vrm["expressions"]["preset"])

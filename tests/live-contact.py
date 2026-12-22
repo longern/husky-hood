@@ -278,6 +278,19 @@ for side,s in [('left',1),('right',-1)]:
     measure = wrist_dimensions(forearm_ring(s,645.5))
     width,depth = measure(rig.rest)
     assert 71<width<73 and 52<depth<54,(side,width,depth)
+    # Pure flexion must not bend the shaft like a rubber hose. Track the
+    # thickness axis in each ring, independent of its changing centre.
+    for offset,limit in [(610,2),(630,8),(645,20)]:
+        section = forearm_ring(s,offset)
+        rest = section(rig.rest)[:,1:]
+        fit = np.linalg.pinv(rest-rest.mean(0))
+        for direction,label in [(-1,'Flex'),(1,'Extend')]:
+            pose = {side+'Hand':[0,0,s*direction*np.radians(80)]}
+            for mix in [0,smooth(0,82,80)]:
+                ring = section(rig.pose(pose,{side+'Wrist'+label:mix})[0])
+                axis = (fit@(ring-ring.mean(0)))[0]
+                angle = np.degrees(np.arctan2(-axis[0],axis[1]))
+                assert abs(angle)<limit, (side,offset,label,mix,angle)
     for direction in [-1,1]:
         label = 'Flex' if direction<0 else 'Extend'
         # Mixed axial roll and swing share a pivot. Test the default VRM
@@ -286,11 +299,14 @@ for side,s in [('left',1),('right',-1)]:
             for roll in (-87,0,81):
                 q = Rotation.from_euler('x',roll,degrees=True)*Rotation.from_rotvec(
                     np.radians([0,s*yaw,s*direction*bend]))
-                for mix in [0,smooth(0,82,bend)]:
+                samples = [{},{side+'Wrist'+label:smooth(0,82,bend)}]
+                if direction>0 and bend>=65:
+                    samples.append({**samples[-1],side+'PalmPress':smooth(.75,1.32,np.radians(bend))})
+                for active in samples:
                     xyz = check(side+' wrist',(x*s>545)&(x*s<746),{side+'Hand':q.as_rotvec()},
-                                {side+'Wrist'+label:mix})
+                                active)
                     w,d = measure(xyz)
-                    assert abs(w-width)<2 and .94<d/depth<1.03, (side,label,bend,yaw,roll,mix,w,d)
+                    assert abs(w-width)<2 and .94<d/depth<1.03, (side,label,bend,yaw,roll,active,w,d)
         check(side+' ankle',(y<230)&(x*s>45),{side+'Foot':[-.419 if direction<0 else .559,0,0]},
               {side+'Ankle'+label:1})
 

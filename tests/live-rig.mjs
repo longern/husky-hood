@@ -65,25 +65,28 @@ function load(file){
 test('S18 exports share pivots and VRM 1.0 distributes bend and twist via standard constraints',()=>{
  const current=load('S18-Live-1.0.vrm'),compat=load('S18-Live.vrm')
  assert.equal(compat.joints.length,59)
- assert.equal(current.joints.length,83)
+ assert.equal(current.joints.length,89)
  for(const [i,n] of compat.joints.entries()){
   const p=current.world(current.joints[i])
   const q=compat.world(n).multiply(new T.Vector3(-1,1,-1))
   assert.ok(p.distanceTo(q)<1e-6,n.name)
  }
  for(const side of ['left','right']){
-  let parent=side+'LowerArm'
-  for(const [key,kind,portion] of [['RollIn','roll',.25],['Bend','rotation',.5],['Support','roll',.25]]){
-   const id=current.joints.findIndex(n=>n.name===side+'Wrist'+key)
-   const bone=current.joints[id]
-   const rule=bone.extensions.VRMC_node_constraint.constraint[kind]
-   assert.equal(current.parent.get(bone).name,parent)
-   assert.equal(current.doc.nodes[rule.source].name,side+'Hand')
-   assert.equal(rule.weight,portion)
-   if(kind==='roll')assert.equal(rule.rollAxis,'X')
-   if(key==='Support')assert.ok(current.influence[id]>1)
-   assert.ok(current.world(bone).distanceTo(current.world(current.doc.nodes[rule.source]))<1e-6)
-   parent=bone.name
+  for(const [segment,bend] of [['Proximal',1/3],['Distal',2/3]]){
+   let parent=side+'LowerArm'
+   const roll=(1-bend)/2
+   for(const [key,kind,portion] of [['RollIn','roll',roll],['Bend','rotation',bend],['Support','roll',roll]]){
+    const id=current.joints.findIndex(n=>n.name===side+'Wrist'+segment+key)
+    const bone=current.joints[id]
+    const rule=bone.extensions.VRMC_node_constraint.constraint[kind]
+    assert.equal(current.parent.get(bone).name,parent)
+    assert.equal(current.doc.nodes[rule.source].name,side+'Hand')
+    assert.equal(rule.weight,portion)
+    if(kind==='roll')assert.equal(rule.rollAxis,'X')
+    if(key==='Support')assert.ok(current.influence[id]>1)
+    assert.ok(current.world(bone).distanceTo(current.world(current.doc.nodes[rule.source]))<1e-6)
+    parent=bone.name
+   }
   }
   for(let k=1;k<=3;k++){
    const id=current.joints.findIndex(n=>n.name===side+'ForearmTwist'+k)

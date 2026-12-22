@@ -23,7 +23,10 @@ test('standalone VRM carries individual standard expression bindings for every d
  const overlay=doc.accessors[mesh.primitives[0].attributes.WEIGHTS_0]
  assert.ok(overlay.bufferView!==undefined && overlay.sparse.count>0)
  assert.equal(overlay.type,'VEC4')
- assert.equal(targets.length,82)
+ assert.equal(targets.length,84)
+ const padNode=doc.nodes.findIndex(n=>n.name==='Paw pads')
+ const padNames=doc.meshes[doc.nodes[padNode].mesh].extras.targetNames
+ assert.deepEqual(padNames,['leftPalmPress','rightPalmPress'])
  for(const side of ['left','right'])assert.ok(targets.includes(side+'AxillaPress'))
  for(const [i,name] of targets.entries()){
   const binding=custom['s18_'+name]
@@ -32,7 +35,9 @@ test('standalone VRM carries individual standard expression bindings for every d
    assert.equal(binding,undefined)
   }else{
    assert.equal(mesh.weights[i],0)
-   assert.deepEqual(binding.morphTargetBinds,[{node,index:i,weight:1}])
+   const binds=[{node,index:i,weight:1}]
+   if(padNames.includes(name))binds.push({node:padNode,index:padNames.indexOf(name),weight:1})
+   assert.deepEqual(binding.morphTargetBinds,binds)
   }
  }
  assert.ok(custom.pucker)

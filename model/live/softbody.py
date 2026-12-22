@@ -159,7 +159,9 @@ def pad_region(rig, mask, pose, depth, compliance, *, midplane=0):
     # Use an approximately uniform support density around each node.
     weights = area/np.median(area)
     stiffness = 1 / (.03+mask[idx,None])**2
-    stiff = np.minimum(60, stiffness) / compliance
+    # A per-vertex compliance field lets firm landmarks follow the
+    # skeleton while nearby soft pads are free to displace.
+    stiff = np.minimum(60, stiffness) / (compliance if np.isscalar(compliance) else compliance[idx,None])
     # Keep the garment's centre line continuous. Let the facing sides slide
     # in depth under compression, with a taper into the shared crotch panel.
     x,y,z = base.T
@@ -436,6 +438,34 @@ def refine_folds(rig, updates):
         updates[side+'AxillaFold'] = fold
 
 
+def store_view(doc, data, array):
+    doc['bufferViews'].append(dict(buffer=0,byteOffset=len(data),byteLength=array.nbytes))
+    data.extend(array.tobytes())
+    data.extend(bytes(-len(data)%4))
+    return len(doc['bufferViews'])-1
+
+
+def append_shape(doc, data, mesh, name, delta, dn):
+    """Append matched sparse position and normal deltas in glTF vertex order."""
+    def sparse(values, position):
+        arr = values.astype('<f4')
+        ids = np.flatnonzero(np.any(arr!=0,1))
+        if not len(ids) or not np.isfinite(arr).all() or ids[-1]>=65536:
+            raise ValueError('Invalid corrective data')
+        sp = dict(count=len(ids),indices=dict(bufferView=store_view(doc,data,ids.astype('<u2')),componentType=5123),
+                  values=dict(bufferView=store_view(doc,data,arr[ids])))
+        acc = dict(componentType=5126,count=len(arr),type='VEC3',sparse=sp)
+        if position:
+            acc.update(min=arr.min(0).tolist(),max=arr.max(0).tolist())
+        doc['accessors'].append(acc)
+        return len(doc['accessors'])-1
+
+    primitive = mesh['primitives'][0]
+    primitive.setdefault('targets',[]).append(dict(POSITION=sparse(delta/1000,True),NORMAL=sparse(dn,False)))
+    mesh.setdefault('weights',[]).append(float(name=='ArmContours'))
+    mesh.setdefault('extras',{}).setdefault('targetNames',[]).append(name)
+
+
 def write_shapes(rig, updates, path, *, pressure_only=False):
     """Replace our own trailing block only. Keep all existing skin and face data."""
     doc,mesh,part = rig.doc,rig.mesh,rig.part
@@ -456,23 +486,6 @@ def write_shapes(rig, updates, path, *, pressure_only=False):
     data = bytearray(rig.body[:old['bytes']] if old else rig.body)
     block = dict(start=len(part['targets']),accessors=len(doc['accessors']),
                  views=len(doc['bufferViews']),bytes=len(data))
-    def store(array):
-        doc['bufferViews'].append(dict(buffer=0,byteOffset=len(data),byteLength=array.nbytes))
-        data.extend(array.tobytes())
-        data.extend(bytes(-len(data)%4))
-        return len(doc['bufferViews'])-1
-    def sparse(values, position):
-        arr = values[rig.back].astype('<f4')
-        ids = np.flatnonzero(np.any(arr!=0,1))
-        if not len(ids) or not np.isfinite(arr).all() or ids[-1]>=65536:
-            raise ValueError('Invalid corrective data')
-        sp = dict(count=len(ids),indices=dict(bufferView=store(ids.astype('<u2')),componentType=5123),
-                  values=dict(bufferView=store(arr[ids])))
-        acc = dict(componentType=5126,count=len(arr),type='VEC3',sparse=sp)
-        if position:
-            acc.update(min=arr.min(0).tolist(),max=arr.max(0).tolist())
-        doc['accessors'].append(acc)
-        return len(doc['accessors'])-1
     normal_fields = {}
     rest_normals = normals(rig.rest,rig.tri)
     for name,change in updates.items():
@@ -500,13 +513,11 @@ def write_shapes(rig, updates, path, *, pressure_only=False):
         assert changed.size and changed[-1]<65536
         acc = doc['accessors'][part['attributes']['WEIGHTS_0']]
         acc['sparse'] = dict(count=len(changed),
-                             indices=dict(bufferView=store(changed.astype('<u2')),componentType=5123),
-                             values=dict(bufferView=store(fitted[changed])))
+                             indices=dict(bufferView=store_view(doc,data,changed.astype('<u2')),componentType=5123),
+                             values=dict(bufferView=store_view(doc,data,fitted[changed])))
 
     for name,change in updates.items():
-        part['targets'].append(dict(POSITION=sparse(change/1000,True),NORMAL=sparse(normal_fields[name],False)))
-        mesh['weights'].append(float(name=='ArmContours'))
-        extra['targetNames'].append(name)
+        append_shape(doc,data,mesh,name,change[rig.back],normal_fields[name][rig.back])
     block.update(end=len(part['targets']),endAccessor=len(doc['accessors']))
     extra[layer] = block
     if pressure_only:

@@ -17,6 +17,13 @@ def prepare(doc, data):
         if name != 'ArmContours':
             expressions['s18_' + name] = dict(isBinary=False,
                 morphTargetBinds=[dict(node=node, index=i, weight=1)])
+    # One pressure channel moves both the glove and the attached pad.
+    for j, mesh in enumerate(doc['meshes']):
+        if mesh['name'] == 'Paw pads':
+            pad_node = next(k for k,n in enumerate(doc['nodes']) if n.get('mesh') == j)
+            for i, name in enumerate(mesh.get('extras',{}).get('targetNames',[])):
+                if name.endswith('PalmPress'):
+                    expressions['s18_'+name]['morphTargetBinds'].append(dict(node=pad_node,index=i,weight=1))
 
     materials = {m['name']: m for m in doc['materials']}
     suit = materials['Bicolor']

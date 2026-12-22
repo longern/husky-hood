@@ -21,6 +21,16 @@ export function wristBend({x,y,z,w}){
  return 2*Math.atan2(swing,twist)*(w*z-x*y)/(twist*swing)
 }
 
+// Estimate support from the palm heel's clearance and orientation. Sideways
+// hands, a hand raised off the floor, and free extension carry no load.
+function palmPressure(hand,extension,point){
+ if(extension<=0)return 0
+ hand.updateWorldMatrix(true,false)
+ const normalY=point.setFromMatrixColumn(hand.matrixWorld,1).normalize().y
+ const height=point.set(0,-.042,0).applyMatrix4(hand.matrixWorld).y
+ return (1-smoothstep(height,.001,.010))*smoothstep(normalY,.89,.995)*smoothstep(extension,.75,1.32)
+}
+
 // One Gaussian per sampled pose. The centres are also used for the
 // offline volume solve. Compute the weights in the chest frame, keeping
 // signed axial turn separate from the elevation shared with the clavicle.
@@ -87,6 +97,8 @@ export function flexDriver(suit,bone){
    }else put(side+'ElbowFlex',smoothstep(bend,.08,2.042))
    const wrist=-s*wristBend(q('Hand'))
    pair(side+'WristFlex',side+'WristExtend',Math.sign(wrist)*smoothstep(Math.abs(wrist),0,MathUtils.degToRad(82)))
+   if(index[side+'PalmPress']!==undefined)
+    put(side+'PalmPress',palmPressure(bone(side+'Hand'),-wrist,axis))
    if(index[side+'IndexCurl']!==undefined){
     for(const digit of ['Index','Middle','Ring','Little']){
      const hinge=q(digit+'Intermediate')
