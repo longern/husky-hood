@@ -96,6 +96,21 @@ export function createCamera(surface, frameElement, backend, store, invalidate, 
   return {
     camera,
     preset,
+    snapshot() {
+      return {
+        target: ctl.target.clone(),
+        offset: camera.position.clone().sub(ctl.target).divideScalar(D),
+        spin: store.spin.peek(), view: store.activeView.peek()
+      }
+    },
+    restore(pose) {
+      ctl.target.copy(pose.target)
+      camera.position.copy(pose.offset).multiplyScalar(D).add(ctl.target)
+      ctl.update()
+      store.activeView.value = pose.view
+      store.rotate(pose.spin)
+      invalidate()
+    },
     rotate(on) {
       ctl.autoRotate = on
     },

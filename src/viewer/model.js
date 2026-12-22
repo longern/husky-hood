@@ -6,18 +6,13 @@ import {createEyePaint} from './eye-paint.js'
 import {lightStudio, contactShadow, shadeHead} from './studio.js'
 import {shadeLatex} from './latex.js'
 
-async function loadModel(loader, url, signal) {
-  const response = await fetch(url, {signal})
-  if (!response.ok) throw new Error('Model HTTP ' + response.status)
-  return loader.parseAsync(await response.arrayBuffer(), '')
-}
-
-export async function createModel(renderer, assets, invalidate, signal) {
+export async function createModel(renderer, assets, invalidate, signal, bytes) {
   const scene = new T.Scene()
   const loader = new GLTFLoader()
+  const loadModel = async url => loader.parseAsync(await bytes(url), '')
   const [modelFile, hoodFile, grainMap, occlusion] = await Promise.all([
-    loadModel(loader, assets.head.url, signal),
-    loadModel(loader, assets.hood.url, signal),
+    loadModel(assets.head.url),
+    loadModel(assets.hood.url),
     renderer.backend.isCPU
       ? null
       : new T.TextureLoader().loadAsync(assets.grain.url).catch((error) => {
@@ -26,13 +21,10 @@ export async function createModel(renderer, assets, invalidate, signal) {
         }),
     renderer.backend.isCPU
       ? null
-      : new T.FileLoader()
-          .setResponseType('arraybuffer')
-          .loadAsync(assets.shadow.url)
-          .catch((error) => {
-            console.warn('Hood occlusion unavailable', error)
-            return null
-          })
+      : bytes(assets.shadow.url).catch((error) => {
+          if (!signal.aborted) console.warn('Hood occlusion unavailable', error)
+          return null
+        })
   ])
   signal.throwIfAborted()
   const model = modelFile.scene,
@@ -73,7 +65,7 @@ export async function createModel(renderer, assets, invalidate, signal) {
     part.material.userData.base = part.material.roughness
   }
   hood.userData.layers = parts.map(depthLayer)
-  const setShell = createShellPreview(hood, depthLayer, assets, signal)
+  const setShell = createShellPreview(hood, depthLayer, assets, bytes)
   mask.add(hood, inserts)
 
   scene.add(mask)
@@ -101,7 +93,7 @@ export async function createModel(renderer, assets, invalidate, signal) {
   let eyes, last
   async function ensureEyes() {
     if (!eyes) {
-      eyes = await loadEyes(loader, assets, signal)
+      eyes = await loadEyes(loader, assets, signal, bytes)
       for (const piece of eyes.part.getObjectsByProperty('isMesh', true)) {
         piece.receiveShadow = true
         piece.material.wireframe = last.mesh

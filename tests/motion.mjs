@@ -27,6 +27,18 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
       }
     })
     await page.addInitScript(() => {
+      // Only the hood renderer owns a device in the page. The live avatar
+      // and trackers use their own workers.
+      window.hoodGPU = {destroyed:0,submits:0}
+      const destroy = GPUDevice.prototype.destroy, submit = GPUQueue.prototype.submit
+      GPUDevice.prototype.destroy = function() {
+        window.hoodGPU.destroyed++
+        return destroy.call(this)
+      }
+      GPUQueue.prototype.submit = function(buffers) {
+        window.hoodGPU.submits++
+        return submit.call(this,buffers)
+      }
       window.cameraRequests = 0
       navigator.mediaDevices.getUserMedia = async options => {
         window.cameraRequests++
@@ -40,6 +52,8 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(requests.some(p=>/\.glb$|chunks\//.test(p)),false)
     await page.click('#loadModel')
     await page.locator('#wait').waitFor({state:'hidden',timeout:90000})
+    assert.ok(await page.evaluate(()=>window.hoodGPU.submits>0))
+    const loadedHood = requests.filter(p=>p.endsWith('.glb'))
     assert.equal(requests.some(path => /studio\.js|mocap|Live-(Tracking|Hands|HMR|GLR)|\.vrm|\/live\//.test(path)), false)
 
     // The settings are live while the VRM is still in flight, and a failed
@@ -64,6 +78,9 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.route('**/S18-Live-1.0.vrm*', route => held.resolve(route), {times:1})
     await page.route('**/mocap.js*', route => route.abort(), {times:1})
     await page.click('#liveOpen')
+    assert.equal(await page.locator('#surface canvas').count(),0)
+    const released = await page.evaluate(()=>window.hoodGPU)
+    assert.equal(released.destroyed,1)
     const loader = await loaderReady
     const loaderClosed = loader.waitForEvent('close')
     await page.waitForSelector('#liveRetry')
@@ -78,8 +95,11 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.uncheck('#enhanced')
     await page.locator('#gain').press('ArrowRight')
     await page.click('#sceneTab')
+    assert.deepEqual(await page.locator('[data-bg]').allTextContents(),['白棚','深色','绿幕'])
+    assert.equal(await page.getAttribute('[data-bg=""]','aria-pressed'),'true')
     await page.click('[data-bg="dark"]')
     await page.check('#match')
+    await page.click('#panelClose')
     const early = page.waitForEvent('download')
     await page.click('#avatarToggle')
     await page.click('#downloadVRM')
@@ -104,6 +124,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
       }
     })
     await page.waitForSelector('.studio[data-phase="ready"]')
+    await page.click('#prefs')
     assert.equal(await page.isVisible('#scene'),true)
     assert.equal(await page.isVisible('#lensPanel'),true)
     assert.equal(await page.isVisible('.studio.dark'),true)
@@ -118,6 +139,10 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.inputValue('#faceModel'),'glr')
     await page.selectOption('#faceModel','mediapipe')
     await page.click('#panelClose')
+    // The panel stops accepting input immediately, but its closing
+    // transition keeps the old layout painted until display flips.
+    assert.equal(await page.getAttribute('#panel','hidden'),'')
+    await page.waitForSelector('#panel',{state:'hidden'})
     assert.equal(await page.getAttribute('.studio','data-renderer'), 'WebGPU')
     assert.equal(await page.getAttribute('.studio','data-render-thread'), 'worker')
     assert.deepEqual(await page.evaluate(() => window.avatarWork), [])
@@ -156,7 +181,35 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await shutterRadius(),'50%')
     assert.equal(shutter.width,shutter.height)
     assert.ok(Math.abs(shutter.x+shutter.width/2-compact.width/2)<1)
-    assert.equal(await page.getAttribute('#avatarToggle','aria-label'),'更多')
+    assert.equal(await page.getAttribute('#avatarToggle','aria-label'),'角色与更多操作')
+    assert.equal(await page.isVisible('.mobileTitle'),true)
+    const checkMobileComposition = async () => {
+      const filters=await page.locator('.studio').evaluate(stage=>Array.from(
+        stage.querySelectorAll('.ui, .ui *'), el=>getComputedStyle(el).backdropFilter
+      ).filter(value=>value&&value!=='none'))
+      assert.deepEqual(filters,[])
+    }
+    await checkMobileComposition()
+    assert.equal(await page.isVisible('#mode'),false)
+    assert.ok(shutter.height > dock.height && shutter.height < dock.height*1.35)
+    const midY = box => box.y + box.height/2
+    let previousX = -1
+    for (const id of ['fullscreen','zoomToggle','cam','motion','zero']) {
+      const button = await bounds('#'+id)
+      assert.ok(button.x >= previousX && button.width >= 44 && button.height >= 44)
+      assert.ok(Math.abs(midY(button)-midY(dock))<1)
+      previousX=button.x+button.width
+      assert.equal(await page.locator('#'+id+' > svg:visible').count(),1)
+    }
+    await page.tap('#motion')
+    await page.locator('#msg').filter({hasText:'请先开启摄像头'}).waitFor()
+    assert.equal(await page.evaluate(() => window.cameraRequests),0)
+    await page.tap('#avatarToggle')
+    await page.tap('#demo')
+    assert.equal(await page.innerText('#demo'),'继续演示')
+    await page.tap('#demo')
+    assert.equal(await page.innerText('#demo'),'暂停演示')
+    await page.tap('#avatarToggle')
     assert.equal(await page.isVisible('[data-shot="0"]'),false)
     await page.tap('#zoomToggle')
     await page.tap('[data-shot="1"]')
@@ -199,6 +252,8 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.waitForSelector('#panel',{state:'hidden'})
     assert.equal(await page.getAttribute('[data-shot="2"]', 'aria-pressed'), 'true')
     await page.click('#prefs')
+    const settled = selector => page.locator(selector).evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)))
+    await settled('#panel')
     const sheet = await bounds('#panel')
     await page.tap('[aria-describedby="faceTip"]')
     await page.locator('#faceTip').evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)))
@@ -212,9 +267,12 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.tap('#trackingTab')
     await hidden('#bodyTip')
     assert.ok(sheet.y >= compact.y + 200)
-    assert.ok(sheet.y + sheet.height <= (await bounds('#cam')).y)
-    assert.ok((await checkSurface()).height < compact.height)
+    assert.equal(sheet.y + sheet.height,compact.height)
+    assert.deepEqual(await checkSurface(),compact)
+    assert.ok(await page.locator('#settingsDrawer').evaluate(el=>el.matches(':modal')))
     assert.ok((await bounds('#legs')).y + 23 <= sheet.y + sheet.height)
+    await page.touchscreen.tap(180,100)
+    await hidden('#panel')
     await page.click('#avatarToggle')
     assert.equal(await page.innerText('#modelVersion'), 'VRM 1.0')
     assert.equal(await page.isChecked('#enhanced'), true)
@@ -223,6 +281,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const downloadVRM = await saved
     assert.equal(downloadVRM.suggestedFilename(),'S18-Live-1.0.vrm')
     assert.ok(readFileSync(await downloadVRM.path()).equals(readFileSync(new URL('../live/S18-Live-1.0.vrm',import.meta.url))))
+    await page.click('#prefs')
     await page.locator('#trackingTab').press('ArrowRight')
     assert.equal(await page.getAttribute('#motionTab','aria-selected'),'true')
     await page.locator('#gain').press('ArrowRight')
@@ -232,6 +291,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.uncheck('#enhanced')
     assert.match(await page.innerText('#driveInfo'), /基础绑定/)
     await page.check('#enhanced')
+    await page.click('#panelClose')
     await page.click('#avatarToggle')
     assert.ok(await page.isVisible('#importVRM'))
     await page.setInputFiles('#vrmFile',{name:'invalid.vrm',mimeType:'application/octet-stream',buffer:Buffer.from('not VRM')})
@@ -239,13 +299,16 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.innerText('#modelName'), 'S18 Husky • Live')
     await page.keyboard.press('Escape')
     await hidden('#avatarControls')
-    assert.equal(await page.isVisible('#panel'),true)
+    await page.click('#prefs')
+    assert.equal(await page.isVisible('#tuning'),true)
     await page.click('#sceneTab')
     await page.check('#match')
     assert.equal(await page.isVisible('#lensPanel'),true)
     await page.uncheck('#match')
     await page.click('[data-bg="green"]')
     assert.equal(await page.getAttribute('[data-bg="green"]','aria-pressed'),'true')
+    await page.keyboard.press('Escape')
+    await hidden('#panel')
     await page.click('#avatarToggle')
     await page.click('#clean')
     await page.waitForSelector('#liveHost[data-clean]', {state:'attached'})
@@ -254,19 +317,22 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.tap('#viewport > canvas')
     await page.waitForSelector('#back.visible')
     await page.tap('#back')
-    assert.equal(await page.isVisible('#scene'),true)
+    assert.equal(await page.isVisible('#panel'),false)
     await page.click('#avatarToggle')
     await page.click('#clean')
     await page.keyboard.press('Escape')
     await page.waitForSelector('#liveHost:not([data-clean])', {state:'attached'})
     assert.equal(await page.isVisible('#liveDialog'), true)
+    await page.click('#prefs')
     assert.equal(await page.isVisible('#scene'),true)
     await page.click('[data-bg=""]')
     await page.click('#trackingTab')
     const grip = await bounds('#grip')
     await page.mouse.move(160,grip.y+10)
     await page.mouse.down()
-    await page.mouse.move(160,grip.y+65)
+    await page.mouse.move(160,grip.y+66)
+    assert.ok((await bounds('#grip')).y>grip.y+50)
+    await page.mouse.move(160,grip.y+280)
     await page.mouse.up()
     await hidden('#panel')
     assert.deepEqual(await checkSurface(),compact)
@@ -283,14 +349,19 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.waitForSelector('#fullscreen[aria-pressed="false"]')
     await page.setViewportSize({width:844, height:390})
     await page.click('#prefs')
+    await settled('#panel')
     const landscape = await checkSurface()
-    assert.ok(landscape.x + landscape.width <= (await bounds('#panel')).x)
+    assert.equal(landscape.width,844)
+    const horizontalSheet = await bounds('#panel')
+    assert.equal(horizontalSheet.y+horizontalSheet.height,390)
+    await checkMobileComposition()
     const horizontal = await bounds('#cam')
     assert.equal(await shutterRadius(),'50%')
     assert.equal(horizontal.width,horizontal.height)
     assert.ok(Math.abs(horizontal.x+horizontal.width/2-landscape.width/2)<1)
     assert.ok(horizontal.y > landscape.y+landscape.height*.65)
-    await page.click('#prefs')
+    await page.click('#panelClose')
+    await hidden('#panel')
     await page.setViewportSize({width:390,height:844})
     const handLoads = () => requests.filter(path => path.endsWith('Live-Hands.bin')).length
     assert.equal(await page.isChecked('#hands'), false)
@@ -306,6 +377,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.check('#hands')
     assert.equal(hmrLoads(), 0)
     assert.equal(handLoads(), 0)
+    await page.click('#panelClose')
     await page.click('#cam')
     await page.locator('#msg').filter({hasText:'摄像头权限'}).waitFor()
     assert.match(await page.innerText('#msg'), /摄像头权限/)
@@ -314,6 +386,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(handLoads(), 0)
     assert.equal(hmrLoads(), 0)
     assert.equal(glrLoads(),0)
+    await page.click('#prefs')
     await page.selectOption('#faceModel','mediapipe')
     await page.selectOption('#bodyModel','lite')
     await page.uncheck('#hands')
@@ -355,6 +428,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
       await route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':'*'}})
     })
     await page.selectOption('#faceModel','gnm')
+    await page.click('#panelClose')
     await page.click('#cam')
     await Promise.all([base.promise,weights.promise])
     releaseBase.resolve()
@@ -365,7 +439,6 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(handLoads(), 0)
     assert.equal(hmrLoads(), 0)
     assert.equal(glrLoads(),1)
-    await page.click('#panelClose')
     assert.equal(await page.isVisible('#fps'),false)
     assert.equal(await page.getAttribute('#mode','aria-expanded'),'false')
     await page.click('#mode')
@@ -440,6 +513,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     if (photo) await page.getByText('1 只手',{exact:true}).waitFor({timeout:60000})
     await page.click('#prefs')
     await page.uncheck('#hands')
+    await page.click('#panelClose')
     assert.equal(await page.getAttribute('#handLine','hidden'), '')
     // Swap through both shipped formats with an active inference worker.
     const vrmPath = process.env.VRM_FIXTURE || 'live/S18-Live.vrm'
@@ -463,7 +537,9 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
 
     // Restart with the network cache disabled by Playwright routing. Both
     // the base and hand packages should be read from Cache Storage.
+    await page.click('#prefs')
     await page.check('#hands')
+    await page.click('#panelClose')
     await page.click('#cam')
     await waitForFrames()
     await page.waitForFunction(()=>!document.querySelector('#liveHost').shadowRoot.querySelector('#handLine').hidden)
@@ -495,11 +571,15 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const route = await pending
     assert.equal(await page.evaluate(() => window.audio), false)
     const closed = preview.waitForEvent('close')
+    assert.deepEqual(await page.evaluate(()=>window.hoodGPU),released)
     await page.click('#liveHome')
     await closed
     await route.abort()
     assert.equal(await page.evaluate(() => window.testStream.getTracks()[0].readyState), 'ended')
     assert.equal(await page.locator('#liveDialog').isVisible(), false)
+    await page.waitForSelector('#dock:not([inert])')
+    assert.ok(await page.evaluate(n=>window.hoodGPU.submits>n,released.submits))
+    assert.deepEqual(requests.filter(p=>p.endsWith('.glb')),loadedHood)
     assert.equal(await page.getAttribute('[data-view="45"]', 'aria-pressed'), 'true')
     assert.equal(await page.getAttribute('[data-gaze="keen"]', 'aria-pressed'), 'true')
     // The standalone online entry shares the same cached avatar, including
@@ -525,6 +605,54 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(requests.filter(path => path.endsWith('.vrm')).length,1)
     assert.equal(requests.slice(beforeLive).some(p=>p.endsWith('.glb')),false)
     assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+})
+
+test('mobile settings follow touch, settle on release and respect reduced motion', async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+    const input = await page.context().newCDPSession(page)
+    const touch = (type,y) => input.send('Input.dispatchTouchEvent',{
+      type, touchPoints:y ? [{x:190,y}] : []
+    })
+    // Exercise the UI independently of the renderer or an avatar transfer.
+    await page.route('**/mocap.js*',route=>route.abort())
+    await page.route('**/*.vrm*',route=>route.abort())
+    await page.goto(new URL('live/',process.env.SITE_URL || 'http://127.0.0.1:3000/').href)
+    const drawer = page.locator('#settingsDrawer')
+    const panel = page.locator('#panel')
+    await page.waitForSelector('#liveRetry')
+    await touch('touchStart',836)
+    await touch('touchMove',730)
+    await page.waitForSelector('#settingsDrawer[data-dragging]')
+    const halfway = await panel.boundingBox()
+    assert.ok(halfway.y > 700 && halfway.y < 800)
+    await touch('touchMove',510)
+    await touch('touchEnd')
+    await page.waitForSelector('#settingsDrawer:not([data-dragging])[open]')
+    await panel.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)))
+    const start = await panel.boundingBox()
+    assert.equal(start.y+start.height,844)
+    await touch('touchStart',start.y+10)
+    await touch('touchMove',start.y+100)
+    await page.waitForSelector('#settingsDrawer[data-dragging]')
+    await touch('touchCancel')
+    await page.waitForSelector('#settingsDrawer:not([data-dragging])[open]')
+    await panel.evaluate(el=>Promise.allSettled(el.getAnimations().map(a=>a.finished)))
+    assert.deepEqual(await panel.boundingBox(),start)
+    await touch('touchStart',start.y+35)
+    await touch('touchMove',start.y+295)
+    await touch('touchEnd')
+    await drawer.waitFor({state:'hidden'})
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'prefs')
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await page.tap('#prefs')
+    assert.equal(await panel.evaluate(el=>el.getAnimations().length),0)
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({state:'hidden'})
   } finally {
     await browser.close()
   }

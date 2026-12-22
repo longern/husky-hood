@@ -11,10 +11,22 @@ export function createCameraSession(root,$,ui,readTracking,signal){
  }
  label(caption.textContent)
  const message=$('msg'),light=$('mode').querySelector('i')
- let current,driver,lastMessage=0
- function msg(text,delay=0){
+ let current,driver,lastMessage=0,noticeTimer
+ function clearNotice(){
+  clearTimeout(noticeTimer)
+  delete root.dataset.notice
+ }
+ signal.addEventListener('abort',clearNotice,{once:true})
+ function msg(text,delay=0,notice=true){
   if(!delay&&performance.now()<=lastMessage)return
   if(message.textContent!==text)message.textContent=text
+  // The mobile preview has no permanent rehearsal badge. Preserve
+  // prompts (e.g. calibration without a camera) and WebGL warnings.
+  if(notice&&!root.dataset.camera&&delay>100&&!signal.aborted){
+   clearNotice()
+   root.dataset.notice=''
+   if(Number.isFinite(delay))noticeTimer=setTimeout(clearNotice,delay)
+  }
   lastMessage=performance.now()+delay
  }
  const glr=createGlrCapture(root,$,readTracking,msg,
@@ -49,7 +61,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   button.classList.remove('on')
   label('开启摄像头')
   if(text)root.dataset.camera='error'
-  msg(text||(root.hasAttribute('data-paused')?'演示已暂停':'动作演示中'),2600)
+  msg(text||(root.hasAttribute('data-paused')?'演示已暂停':'动作演示中'),2600,false)
  }
  function disable(text){
   stop(text)
@@ -78,6 +90,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   const session={controller:new AbortController(),ready:false,running:false}
   current=session
   const {signal}=session.controller
+  clearNotice()
   root.dataset.camera='requesting'
   label('取消开启')
   msg('等待摄像头授权 · 仅在本机处理',2500)

@@ -1,3 +1,5 @@
+import {bindSettingsDrawer} from './settings-drawer.mjs'
+
 // Mounted in both a ShadowRoot and the standalone document. Use the same
 // controls in each layout so changing orientation never resets a tracker.
 export function bindStage(root,$,signal){
@@ -24,14 +26,18 @@ export function bindStage(root,$,signal){
   ui.frame?.(ui.shot)
   if(ui.compact)closeFraming()
  })
- root.querySelectorAll('[data-bg]').forEach(el=>el.onclick=()=>{
-  root.classList.remove('green','dark')
-  if(el.dataset.bg)root.classList.add(el.dataset.bg)
-  root.querySelectorAll('[data-bg]').forEach(e=>{
-   e.classList.toggle('selected',el===e)
-   e.setAttribute('aria-pressed',String(el===e))
-  })
-  ui.background?.(el.dataset.bg)
+ const backgrounds=root.querySelectorAll('[data-bg]')
+ function setBackground(name){
+  for(const button of backgrounds){
+   const selected=button.dataset.bg===name
+   if(button.dataset.bg)root.classList.toggle(button.dataset.bg,selected)
+   button.classList.toggle('selected',selected)
+   button.setAttribute('aria-pressed',String(selected))
+  }
+  ui.background?.(name)
+ }
+ backgrounds.forEach(button=>button.onclick=()=>{
+  setBackground(button.dataset.bg)
  })
  // These settings can change before the renderer exists.
  $('match').onchange=()=>{$('lensPanel').hidden=!$('match').checked}
@@ -46,8 +52,11 @@ export function bindStage(root,$,signal){
  const zoom=$('zoomToggle'),options=$('framingOptions'),steps=$('zoomSteps')
  const tools=root.querySelector('.viewTools'),fullscreen=$('fullscreen'),hide=$('clean')
  const avatar=$('avatarToggle'),files=$('avatarControls')
+ const actions=root.querySelector('.actions'),dock=$('dock'),zero=$('zero')
+ const motion=$('motion'),demo=$('demo')
  const tree=root.getRootNode(),host=tree.host
  const tips=bindHelp(root,$,signal)
+ const drawer=bindSettingsDrawer(root,$,settings,tips,signal)
  let expanded=false,restorePanel,setup=false
  function character(open){
   files.hidden=!open
@@ -72,7 +81,6 @@ export function bindStage(root,$,signal){
   zoom.focus({preventScroll:true})
  }
  zoom.onclick=()=>showZoom(options.hidden)
- $('zero').addEventListener('click',()=>{if(ui.compact)closeFraming()},{signal})
  function dismiss(){
   tips.close()
   showZoom(false)
@@ -87,8 +95,13 @@ export function bindStage(root,$,signal){
  window.addEventListener('resize',dismiss,{signal})
  function settings(open){
   tips.close()
-  if(open&&ui.compact)details(false)
-  panel.hidden=!open
+  if(open&&ui.compact){
+   character(false)
+   showZoom(false)
+   details(false)
+  }
+  if(ui.compact)drawer.show(open)
+  else panel.hidden=!open
   prefs.setAttribute('aria-expanded',String(open))
  }
  function details(open){
@@ -109,23 +122,43 @@ export function bindStage(root,$,signal){
   if(ui.compact)details(!$('readout').hidden&&!measures.hidden)
   else details(signals.getAttribute('aria-expanded')==='true'||!$('input').classList.contains('off'))
  }
+ // On phones the reticle is always calibration. Keep the rehearsal
+ // toggle in the character menu until a live tracker takes over.
+ function motionLabel(state){
+  const tracking=state==='calibrate'
+  const rehearsal=state==='pause'?'暂停演示':'继续演示'
+  const label=ui.compact||tracking?'校准':rehearsal
+  motion.dataset.state=state
+  motion.title=motion.querySelector('span').textContent=label
+  motion.setAttribute('aria-label',label)
+  demo.hidden=tracking
+  demo.querySelector('span').textContent=rehearsal
+  root.toggleAttribute('data-paused',state==='play')
+ }
+ ui.motionLabel=motionLabel
  function layout(){
   ui.compact=!wide.matches
+  drawer.layout(ui.compact)
+  motionLabel(motion.dataset.state)
   character(false)
   showZoom(false)
   // Share one set of buttons and one tracker. Only move lightweight controls
   // on a breakpoint change, never the live video or the renderer canvas.
   if(ui.compact){
-   tools.prepend(fullscreen)
+   tools.append(prefs)
+   actions.prepend(fullscreen)
+   actions.append(zero)
    files.append(hide)
    options.append(steps)
    measures.prepend(stats)
   }else{
+   steps.append(zero)
+   dock.append(prefs)
    tools.append(steps,hide,fullscreen)
    signals.prepend(stats)
   }
-  avatar.setAttribute('aria-label',ui.compact?'更多':'角色')
-  avatar.title=ui.compact?'更多操作':'角色 · 打开或下载 VRM'
+  avatar.setAttribute('aria-label',ui.compact?'角色与更多操作':'角色')
+  avatar.title=ui.compact?'角色与更多操作':'角色 · 打开或下载 VRM'
   files.setAttribute('aria-label',ui.compact?'更多操作':'角色文件')
   if(!expanded)settings(wide.matches)
   details(wide.matches)
@@ -139,13 +172,6 @@ export function bindStage(root,$,signal){
  }
  prefs.onclick=()=>settings(panel.hidden)
  $('panelClose').onclick=()=>{settings(false);prefs.focus({preventScroll:true})}
- const grip=$('grip')
- let drag
- grip.onpointerdown=e=>{
-  grip.setPointerCapture(e.pointerId)
-  drag=e.clientY
- }
- grip.onpointerup=e=>{if(e.clientY-drag>38)settings(false)}
  const tabs=Array.from(root.querySelectorAll('[role="tab"]'))
  function select(current){
   for(const tab of tabs){
@@ -273,8 +299,8 @@ export function bindStage(root,$,signal){
   else if(root.classList.contains('hide')){e.preventDefault();clean(false)}
   else if(ui.compact&&!options.hidden){e.preventDefault();closeFraming()}
   else if(ui.compact&&!measures.hidden){e.preventDefault();details(false);mode.focus({preventScroll:true})}
-  else if(expanded){e.preventDefault();exit()}
   else if(!panel.hidden&&!wide.matches){e.preventDefault();$('panelClose').click()}
+  else if(expanded){e.preventDefault();exit()}
  },{signal})
  let tap=-Infinity,origin
  canvas.addEventListener('pointerdown',e=>{
@@ -295,7 +321,7 @@ export function bindStage(root,$,signal){
     back.classList.add('visible')
     scheduleHide()
    }
-  }else if(!wide.matches&&!panel.hidden)settings(false)
+  }
  },{signal})
  bindAutoHide(root,signal,()=>ui.compact&&expanded&&!root.classList.contains('hide')
   &&root.dataset.phase==='ready'&&!['requesting','setup','error'].includes(root.dataset.camera)

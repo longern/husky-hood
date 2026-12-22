@@ -19,18 +19,23 @@ export async function createBackend(surface, forceWebGL, signal, invalidate, onR
   function dispose() {
     renderer.onDeviceLost = () => {}
     renderer.setAnimationLoop(null)
-    renderer.dispose?.()
-    if (renderer.backend.isWebGPUBackend) {
-      renderer.backend.context.unconfigure()
-      renderer.backend.device.destroy()
+    try {
+      renderer.dispose?.()
+    } finally {
+      if (renderer.backend.isWebGPUBackend) {
+        renderer.backend.context.unconfigure()
+        renderer.backend.device.destroy()
+      }
+      canvas.remove()
     }
-    canvas.remove()
   }
   if (signal.aborted) {
     dispose()
     signal.throwIfAborted()
   }
-  signal.addEventListener('abort', dispose, {once: true})
+  // Materials notify Three's node cache when disposed. Let the model's
+  // synchronous abort listeners run before tearing that cache down.
+  signal.addEventListener('abort', () => queueMicrotask(dispose), {once: true})
   renderer.onDeviceLost = onLost
   // Software adapters can lack browser compositor interop. Present their
   // WebGPU output via a CPU-readable buffer while keeping the GPU shaders.

@@ -4,7 +4,7 @@
 
 ### 播放器与跨软件交付
 
-在首页的「动捕」或独立页选择「设置 → 打开 VRM」。使用内嵌纹理、骨骼完整的 VRM 0.x 或 1.0 文件。选错文件会保留原角色。开启摄像头后仍可切换、恢复角色，退出时停止采集。只支持 WebGL 的浏览器可以预览和播放演示，实时识别需要 WebGPU。
+进入动捕页后，在角色菜单里选择「打开本机 VRM」。使用内嵌纹理、骨骼完整的 VRM 0.x 或 1.0 文件。选错文件会保留原角色。开启摄像头后仍可切换、恢复角色，退出时停止采集。只支持 WebGL 的浏览器可以预览和播放演示，实时识别需要 WebGPU。
 
 - `avatar-runtime.mjs` 处理本地读取、模型版本、MToon 材质和人形骨骼适配。没有独立眨眼时使用合并眨眼，没有完整元音时将缺少的开口量合并到 aa。缺少可选骨骼时跳过相应动作，摄像头会按肩宽重新匹配。其他角色保留自己的材质，不套用 S18 的碰撞体和衣服修正。
 - `portable.py` 将 S18 服装的色带和环境遮蔽分开存储为标准 PBR 贴图。网页和离线播放器用同一套棚灯与材质。其他 VRM 引擎使用各自的灯光和着色器。
@@ -118,7 +118,7 @@ node --test tests/live-*.mjs
 | --- | --- |
 | 打开首页 | 只获取基础界面，头套和动捕模型均未加载 |
 | 点「加载模型」 | 加载头模和头套，无动捕资源 |
-| 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和下载按钮，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
+| 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和角色菜单，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 2.56 MB，含 WebGPU 推理代码、人脸框定位和共享人体检测器 |
 | 同时加载所选姿态模型 | 默认 `docs/Live-Full.bin` 约 6.00 MB，选 Pose Lite 时改用 `docs/Live-Lite.bin` 约 2.60 MB |
 | 摄像头就绪且选中 MediaPipe | `docs/Live-Face.bin` 约 3.12 MB，含 478 点人脸和表情模型 |
@@ -126,7 +126,9 @@ node --test tests/live-*.mjs
 | 摄像头就绪且选中 InstantHMR | `docs/Live-HMR.bin` 约 14 KB，首次通过 CDN 获取约 95.85 MB 权重和约 28.87 MB 运行库 |
 | 摄像头就绪且开启「双手与手指」 | `docs/Live-Hands.bin`，约 5.9 MB，含手部模型及独立 Worker |
 
-`src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/studio.ts` 把 `stage.html` 和 `stage.css` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `stage-session.mjs`、`stage-ui.mjs`、`view.mjs` 和 `motion.js`。设置分为追踪、动作和画面三个标签页。桌面使用右侧栏，手机竖屏使用底部抽屉，横屏改用紧凑侧栏。切换布局时根据预览区的实际尺寸重新取景，保留当前景别和手动缩放。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
+`src/motion/MotionDialog.tsx` 和 `src/motion/session.ts` 负责切换模式和取消加载。`src/motion/studio.ts` 把 `stage.html` 和 `stage.css` 挂载到 Shadow DOM，隔离两套工具栏和样式。独立版与首页共用 `stage-session.mjs`、`stage-ui.mjs`、`view.mjs` 和 `motion.js`。设置分为追踪、动作和画面三个标签页。桌面使用右侧栏，手机横竖屏共用 `settings-drawer.mjs` 的底部抽屉，展开时保持预览尺寸和取景。切换布局时根据预览区的实际尺寸重新取景，保留当前景别和手动缩放。关闭摄像头时终止 Worker、停止视频流并释放临时地址。退出动捕还会取消动画、解除事件监听、释放渲染资源和动捕页面的 GPU 设备。
+
+首页进入动捕时，`src/viewer/index.ts` 会中止头套页的渲染会话，包括尚未完成的模型请求。已读取的模型文件以 Blob 形式保留到页面关闭。返回时重新创建渲染器，并按当前屏幕尺寸恢复视角、缩放、自动旋转和配件。
 
 在仓库根目录执行 `npm ci` 安装依赖。修改共用界面、渲染、跟踪逻辑或 VRM 后按以下顺序重建独立版和首页。
 

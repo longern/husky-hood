@@ -41,12 +41,7 @@ function inkLayer(file, gltf, inks) {
   }
 }
 
-export async function loadEyes(loader, assets, signal) {
-  async function bytes(url) {
-    const response = await fetch(url, {signal})
-    if (!response.ok) throw new Error('HTTP ' + response.status)
-    return response.arrayBuffer()
-  }
+export async function loadEyes(loader, assets, signal, bytes) {
   const [file, inks] = await Promise.all([
     bytes(assets.eyes.url),
     bytes(assets.prints.url).catch(error => {

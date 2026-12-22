@@ -543,6 +543,8 @@ h2 {
   color:#212c40;
 }
 #liveOpen { margin-right:-12px }
+#app:has(#liveDialog[open]) > :not(#liveDialog) {visibility:hidden}
+#app:has(#liveDialog[open]) #wait::before {animation:none}
 #liveOpen svg { width:19px;height:19px }
 #liveDialog {
   margin:0;padding:0;border:0;
@@ -563,10 +565,17 @@ h2 {
   #liveDialog #liveHome {left:max(16px,env(safe-area-inset-left));top:calc(13px + env(safe-area-inset-top))}
 }
 @media(max-width:760px),(max-height:530px){
-  #liveDialog #liveHome {left:calc(9px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top))}
+  /* The back button sits inside the mobile studio's left-hand capsule. */
+  #liveDialog #liveHost:not([hidden]) + #liveHome {
+    left:max(clamp(14px,4vw,22px),env(safe-area-inset-left));
+    top:max(calc(env(safe-area-inset-top) + 6px),clamp(12px,2.25dvh,24px));
+    width:44px;height:44px;border-radius:50%;background:none;color:white
+  }
 }
 @media(max-height:530px) and (orientation:landscape),(max-width:760px) and (orientation:landscape){
-  #liveDialog #liveHome {top:calc(7px + env(safe-area-inset-top))}
+  #liveDialog #liveHost:not([hidden]) + #liveHome {
+    left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));height:40px
+  }
 }
 #liveHost:is([data-clean],[data-expanded]) + #liveHome { display:none }
 #liveNotice {

@@ -34,7 +34,7 @@ let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
 const active=(el,yes)=>el.classList.toggle('ok',yes)
-const viewport=$('viewport'),shots=root.querySelector('.shots')
+const viewport=$('viewport'),shutter=$('cam')
 let width=innerWidth,height=innerHeight,homeDistance=1
 view.width=width;view.height=height
 const fullRatio=()=>Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(width*height)))
@@ -61,10 +61,11 @@ function framing(i=shot,preserve=false){
  const aspect=width/height,full=i===1,face=i===2
  const clean=root.classList.contains('hide')
  const small=width<=720, short=height<430
- // The bottom dock overlays the stage except above the mobile settings
- // sheet. Use its actual footprint including safe-area padding.
- const toolbar=full&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shots.getBoundingClientRect().top):0
- const top=clean?height*.035:short?height*.09:small?(cam?88:66):height*.068
+ // Keep the same framing under the mobile settings drawer.
+ const toolbar=full&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
+ const portrait=ui.compact&&height>width
+ const chrome=ui.compact?Math.max(0,$('prefs').getBoundingClientRect().bottom-viewport.getBoundingClientRect().top):0
+ const top=clean?height*.035:ui.compact?Math.max(chrome+(cam?44:4),height*.07):short?height*.09:small?(cam?88:66):height*.068
  const bottom=toolbar?toolbar+(short?9:20):height*.045
  const model=view.rig.frame
  let focus,span,across,cx=0,cz
@@ -80,6 +81,13 @@ function framing(i=shot,preserve=false){
   focus=full?.946:1.93-span*.5
   across=full?1.19:face?.38:.635
   cz=full?0:.044
+  // Keep the ears in frame when tightening the S18 portrait. Third-party
+  // rigs still use their own bounds, including any hair and accessories.
+  if(portrait&&!face&&!full){
+   span=.75
+   across=.435
+   focus=1.892-span*.5
+  }
  }
  const usable=Math.max(height*.5,height-top-(full?bottom:0))
  const h=Math.max(span*height/usable,across/aspect)
@@ -111,17 +119,11 @@ function refreshFraming(){
 }
 const observer=new ResizeObserver(resize)
 observer.observe(viewport)
-observer.observe(shots)
+observer.observe(shutter)
 signal.addEventListener('abort',()=>{
  observer.disconnect()
  controls.removeEventListener('change',zoomLabel)
 },{once:true})
-function motionLabel(state,text){
- $('motion').dataset.state=state
- $('motion').setAttribute('aria-label',text)
- $('motion').querySelector('span').textContent=text
- root.toggleAttribute('data-paused',state==='play')
-}
 function updateMatch(reset=false){
  if(!cam||!$('match').checked||!body||!bodyFresh(performance.now(),bt))return false
  const ok=match.sample(body,bt,+$('lens').value,reset)
@@ -180,10 +182,16 @@ function calibrate(){
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)
 }
 $('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
-$('motion').onclick=()=>{
- if(cam){calibrate();return}
- demo=!demo;motionLabel(demo?'pause':'play',demo?'暂停演示':'继续演示')
+function toggleDemo(){
+ demo=!demo
+ ui.motionLabel(demo?'pause':'play')
  msg(demo?'动作演示中':'演示已暂停',80)
+}
+$('demo').onclick=toggleDemo
+$('motion').onclick=()=>{
+ if(cam)calibrate()
+ else if(!ui.compact)toggleDemo()
+ else if(!root.dataset.camera||root.dataset.camera==='error')msg('请先开启摄像头，再正视镜头校准',2200)
 }
 function resetBody(){
  stabilize=createBodyDriver()
@@ -216,7 +224,7 @@ const driver={
   budget.reset(performance.now())
   lowered=true
   refreshFraming()
-  motionLabel('calibrate','校准')
+  ui.motionLabel('calibrate')
  },
  stop(){
   if(!signal.aborted){
@@ -234,7 +242,7 @@ const driver={
   }
   face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;prevResult=0;delay=150;demo=true
   $('fps').textContent=''
-  motionLabel('pause','暂停演示')
+  ui.motionLabel('pause')
  },
  result(time){
   busy=false
