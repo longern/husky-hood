@@ -9,6 +9,8 @@ import {fitStudioMaterials} from './studio.mjs'
 import {flexDriver, legDriver} from './flex.mjs'
 import {jawDriver} from './face-motion.mjs'
 
+const shibaName='S18 Shiba • Live'
+
 const required = Object.values(VRMRequiredHumanBoneName)
 export function inspectVRM(bytes) {
  const v = new DataView(bytes)
@@ -101,12 +103,13 @@ function makeRig(vrm,version) {
  const bone=name=>vrm.humanoid.getNormalizedBoneNode(name)
  if (!required.every(bone)) throw Error('Missing required bone')
  const mesh=vrm.scene.getObjectByName('Suit')
- const isS18=(vrm.meta.name??vrm.meta.title)==='S18 Husky • Live' &&
+ const name=vrm.meta.name??vrm.meta.title
+ const isS18=(name==='S18 Husky • Live'||name===shibaName) &&
   mesh?.morphTargetDictionary?.leftAxilla!==undefined &&
   ['chest','upperChest','neck',...['left','right'].flatMap(side=>
    ['Shoulder','ThumbMetacarpal','ThumbDistal',...['Index','Middle','Ring','Little'].flatMap(d=>[d+'Intermediate',d+'Distal'])].map(x=>side+x))].every(bone)
  const suit=isS18 ? poseChannels(vrm,mesh) : null
- const updateStudio=isS18?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone):null
+ const updateStudio=isS18?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone,name===shibaName):null
  vrm.scene.traverse(o=>{
   if(o.isSkinnedMesh){
    o.frustumCulled=false

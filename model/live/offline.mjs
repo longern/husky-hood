@@ -13,11 +13,11 @@ async function raw(key){
 let rendererURL
 startStudio(document.querySelector('.studio'),{
  signal:new AbortController().signal,
- async loadAvatar(signal){
+ async loadAvatar(signal,progress,key='avatar'){
   const url=URL.createObjectURL(new Blob([await raw('loader')],{type:'text/javascript'}))
   try{
    return await loadAvatar(()=>new Worker(url,{type:'module',name:'Husky avatar'}),
-    document.getElementById('pkg-avatar').textContent,signal)
+    document.getElementById('pkg-'+key).textContent,signal,progress)
   }finally{URL.revokeObjectURL(url)}
  },
  async loadRenderer(){

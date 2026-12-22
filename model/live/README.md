@@ -1,6 +1,6 @@
 # S18 直播角色
 
-仓库根目录的 `live/` 是静态发布目录。网页使用带异色瞳和连体服的 VRM 1.0 角色，另附 VRM 0.x、可编辑 Blender 工程和三视图。头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
+仓库根目录的 `live/` 是静态发布目录。网页提供哈士奇和柴犬两份独立 VRM 1.0 角色。哈士奇另附 VRM 0.x、可编辑 Blender 工程和三视图。头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
 
 ### 播放器与跨软件交付
 
@@ -119,6 +119,7 @@ node --test tests/live-*.mjs
 | 打开首页 | 只获取基础界面，头套和动捕模型均未加载 |
 | 点「加载模型」 | 加载头模和头套，无动捕资源 |
 | 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和角色菜单，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
+| 选择「角色 → 柴犬」 | 首次选择时下载 `live/S18-Shiba-1.0.vrm`，后续从 Cache Storage 校验读取。切回哈士奇复用本次会话的初始文件 |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 2.56 MB，含 WebGPU 推理代码、人脸框定位和共享人体检测器 |
 | 同时加载所选姿态模型 | 默认 `docs/Live-Full.bin` 约 6.00 MB，选 Pose Lite 时改用 `docs/Live-Lite.bin` 约 2.60 MB |
 | 摄像头就绪且选中 MediaPipe | `docs/Live-Face.bin` 约 3.12 MB，含 478 点人脸和表情模型 |
@@ -220,13 +221,23 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 
 ## 动作和表情
 
+手机底栏的「动作」提供挥手、点头、欢呼。播放器按 15 Hz 采样曲线插值，复用直播角色的手臂解算和手指绑定。动作只在播放期间混入当前姿势，不会重启摄像头或改动 VRM 文件。校准、暂停演示和继续演示也在这个菜单里。
+
+动作数据采用 CC0。挥手和欢呼取自 Kay Lousberg 的 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations)，点头取自 Tomás Laulhé（Quaternius）的 [RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive)，由 Don McCurdy 转换。要重新生成曲线，请取回 [Rig_Medium_Simulation.glb](https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/character-animations-1.1/Animations/gltf/Rig_Medium/Rig_Medium_Simulation.glb) 和 [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/RobotExpressive/RobotExpressive.glb)，安装 NumPy、SciPy，从仓库根目录运行以下命令。脚本会核对源文件的 SHA-256。
+
+```sh
+python3 model/live/gesture_tracks.py Rig_Medium_Simulation.glb RobotExpressive.glb
+```
+
+哈士奇和柴犬分别发布为 `live/S18-Live-1.0.vrm`、`live/S18-Shiba-1.0.vrm`。网页按需读取两份文件并分别校验和缓存。制作阶段可从仓库根目录运行 `node model/live/shiba.mjs`，根据哈士奇 VRM 重建柴犬的网格、表情位移、法线、切线和四张贴图。导出保留同一套骨架、权重、弹簧骨和表情通道。这个变体依赖当前 S18 的静止姿势和贴图布局，更新 S18 后需要重新核对。圣诞帽由 `santa-hat.mjs` 在首次佩戴时生成，依附原始头骨，属于播放器配件。
+
 「跟踪双手与手指」默认关闭。`hand-capture.mjs` 在摄像头就绪且用户启用时，单独加载和停止 `hand-worker.js`。WebGPU 运行手掌检测和手部关键点两个网络，最多识别两只手，每只手 21 个关键点。手部识别每次只处理一帧，发帧间隔至少 55 毫秒，避免堆积。关闭开关会取消手部下载、终止对应 Worker，同时保留面部和躯干跟踪。
 
 `hand-motion.mjs` 用姿态模型的腕点、左右手标签和上一次的位置分配双手。在手掌坐标系里结合世界坐标和画面坐标，估计指节弯曲和张开角度。屈指时拇指绕开食指，再根据中指位置向掌心靠拢。两组带深度的关键点都显示拇指与食指靠近时，按指尖间距相对掌宽的比例混入针对 S18 拟合的捏合角度，其余三指仍独立跟踪。启用手臂跟踪并有对应姿态时才驱动手腕。单手丢失约 290 毫秒后逐渐回到食指较直、小指较弯的休息姿态。单目摄像头看不到的指尖需要估计，手指交叠、手背朝向镜头或快速翻腕时可能有误差。
 
 `node tests/live-hands.mjs` 检查双手分配、手指屈伸、丢帧与取消下载。启动本地服务后，`node tests/motion.mjs` 用模拟摄像头检查加载和退出。设置环境变量 `HAND_FIXTURE` 为一张单手 JPEG 的本地路径还能验证实际识别结果。
 
-`landmarks.mjs` 按图像宽高比换算特征点，在眼角连线和它的垂线上测量视线。镜头位置改变后，应重新正视镜头，睁眼、轻闭嘴、放松双肩，再点「校准」。丢失面部时表情逐渐回到中性，头部随仍可见的肩膀转动。
+`landmarks.mjs` 按图像宽高比换算特征点，在眼角连线和它的垂线上测量视线。镜头位置改变后，应重新正视镜头，睁眼、轻闭嘴、放松双肩，再点「动作 → 校准」。丢失面部时表情逐渐回到中性，头部随仍可见的肩膀转动。
 
 `landmarks.mjs` 用双肩连线和髋部到肩部的方向求出胸廓坐标系，在这个坐标系中测量上臂方向和手肘弯曲平面。双髋可见时，肩髋中心连线用于估计侧倾，肩线相对中轴的高低差驱动锁骨，髋线单独控制骨盆转向。肩部短时低置信度时最多沿用 300 毫秒的胸廓朝向，只更新可见一侧手臂。髋部持续出画时，Pose 只能由肩线估计转身和侧倾，难以区分单侧耸肩。转身角按最短路径滤波。大腿在骨盆朝向下求解，深蹲的重心补偿沿角色朝向施加。`face-motion.mjs` 从骨盆到胸廓分段驱动脊柱，保留 InstantHMR 的局部曲率，最后一节补足到目标朝向，避免头部和手臂重复旋转。`elbow.js` 的 `trackedArm` 补偿 S18 的初始肘腕偏移，`createArmDriver` 根据胸、腰、髋和同侧大腿的位置为前臂和手部留出空间。避让可能使手臂略微外移，改变骨长或衣身厚度后须复测侧倾、转身挥手和手臂内收。此逻辑只在网页中运行。
 

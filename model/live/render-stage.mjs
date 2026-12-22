@@ -5,8 +5,9 @@ import {createStudio} from './studio.mjs'
 import {prepareSuit} from './suit-morph.mjs'
 import {yieldPreview,warmPreview,measureStudioQueue} from './preview-setup.mjs'
 import {loadRig} from './avatar-runtime.mjs'
-import {createHandDriver,relaxDigits} from './hand-motion.mjs'
+import {createHandDriver,relaxDigits,gestureHand} from './hand-motion.mjs'
 import {poseHead} from './face-motion.mjs'
+import {headwear} from './santa-hat.mjs'
 
 function surface(size){
  if(typeof OffscreenCanvas!=='undefined')return new OffscreenCanvas(size,size)
@@ -39,7 +40,7 @@ export async function createStage(canvas,width,signal,report,lost){
  const webgpu=!!backend.isWebGPUBackend
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(14,1,.01,100)
  const ground=createGround()
- let disposeStudio,rig,needPortrait=false
+ let disposeStudio,rig,portraitHat
  const hand=createHandDriver(name=>rig.bone(name))
  renderer.onDeviceLost=lost
  function dispose(){
@@ -87,9 +88,10 @@ export async function createStage(canvas,width,signal,report,lost){
   poseHead(bone,head,lean,sy,sp,follow,joints)
   rig.setLegs(legs,joints?sy+joints.waist:0)
   if(hands.sample)hand.sample(...hands.sample)
-  for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked} of arms){
+  for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked,glove} of arms){
    relaxDigits(bone,side,s,.19-.155*up)
-   const wrist=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
+   const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
+   const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
    fitArm(side,s,down,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders)
   }
   fitArm.separate?.()
@@ -126,12 +128,27 @@ export async function createStage(canvas,width,signal,report,lost){
   const next=await loadRig(data)
   const previous=rig
   try{
+   // Three r180 clones bindings from a shared material program. Disposing a
+   // matching old VRM can clear the sampler used by a newly visible mesh
+   // (notably the gums). Scope texture bindings to this avatar's lifetime.
+   if(webgpu&&previous){
+    const materials=new Set()
+    next.vrm.scene.traverse(o=>{
+     if(o.isMesh)for(const m of [o.material].flat())materials.add(m)
+    })
+    const id=next.vrm.scene.uuid
+    for(const m of materials){
+     const key=m.customProgramCacheKey.bind(m)
+     m.customProgramCacheKey=()=>key()+':'+id
+    }
+   }
    await yieldPreview(signal)
    await prepareSuit(renderer,next,signal)
    signal.throwIfAborted()
    report('正在准备预览材质…')
    previous?.vrm.scene.removeFromParent()
    rig=next
+   rig.wear=headwear(rig)
    scene.add(rig.vrm.scene)
    pose()
    camera.position.set(0,1.42,4.3)
@@ -142,7 +159,7 @@ export async function createStage(canvas,width,signal,report,lost){
    const {name,version,enhanced,canCorrect,frame}=rig
    const info={name,version,enhanced,canCorrect,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
-   needPortrait=true
+   portraitHat=undefined
    hand.reset()
    previous?.dispose()
    return info
@@ -154,7 +171,7 @@ export async function createStage(canvas,width,signal,report,lost){
   }
  }
 
- async function draw({width,height,ratio,position,rotation,fov,shadow,enhanced,motion,mode}){
+ async function draw({width,height,ratio,position,rotation,fov,shadow,enhanced,motion,mode,hat='none'}){
   if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio)){
    renderer.setDrawingBufferSize(width,height,ratio)
   }
@@ -168,11 +185,12 @@ export async function createStage(canvas,width,signal,report,lost){
   ground.position.set(frame?.centre.x??0,(frame?.bottom??0)+.002,frame?.centre.z??0)
   ground.scale.setScalar(frame?frame.height/1.87:1)
   rig.enhanced=enhanced
+  rig.wear(hat)
   if(motion)animate(motion)
   else if(mode!==undefined)pose(mode)
   renderer.render(scene,camera)
-  const thumbnail=needPortrait?portrait():null
-  needPortrait=false
+  const thumbnail=portraitHat!==hat?portrait():null
+  portraitHat=hat
   await backend.device?.queue.onSubmittedWorkDone()
   return {shoulders:shoulders(),image:thumbnail?.getImageData(0,0,132,132)}
  }

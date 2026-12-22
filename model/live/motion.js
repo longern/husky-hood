@@ -5,11 +5,19 @@ import {yieldPreview} from './preview-setup.mjs'
 import {createBodyDriver,createCameraMatch,torsoBaseline,torsoPose,wrap} from './body-motion.mjs'
 import {createFaceDriver, rehearsal} from './face-motion.mjs'
 import {relaxedArm,trackedArm} from './elbow.js'
+import {gesturePlayer} from './gestures.mjs'
 
 export async function bindMotion(root, view, capture, signal) {
 const {glr,hmr,hands,msg}=capture
 const {camera,controls,setview,ui}=view
 const {selectShot}=ui
+const gestures=gesturePlayer(id=>{
+ if(id)root.dataset.gesture=id
+ else delete root.dataset.gesture
+ $('gestureToggle').classList.toggle('playing',!!id)
+ for(const el of root.querySelectorAll('[data-gesture]'))el.classList.toggle('playing',el.dataset.gesture===id)
+})
+ui.gesture=gestures.play
 function shoulders(a,b){
  const points=view.rig.shoulders
  a.fromArray(points[0])
@@ -89,6 +97,11 @@ function framing(i=shot,preserve=false){
    focus=1.892-span*.5
   }
  }
+ if(ui.hat==='santa'){
+  const extra=model?(model.top-model.head.y)*.68:.102
+  span+=extra
+  focus+=extra*.5
+ }
  const usable=Math.max(height*.5,height-top-(full?bottom:0))
  const h=Math.max(span*height/usable,across/aspect)
  const cy=full?focus+(top-bottom)*.5*h/height:Math.min(focus+top*.5*h/height,focus+span*.5-h*(.5-top/height))
@@ -106,6 +119,7 @@ function framing(i=shot,preserve=false){
  zoomLabel()
 }
 let previousFrame
+ui.refit=refreshFraming
 function resize(){
  if(!viewport.clientWidth||!viewport.clientHeight)return
  width=viewport.clientWidth;height=viewport.clientHeight
@@ -184,6 +198,7 @@ function calibrate(){
 $('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
 $('motion').onclick=()=>{
  if(cam)return calibrate()
+ gestures.play(null)
  demo=!demo
  ui.motionLabel(demo?'pause':'play')
  msg(demo?'动作演示中':'演示已暂停',80)
@@ -268,6 +283,7 @@ async function present(motion){
  pendingDraw=true
  const owner=worker
  try{
+  gestures.apply(motion)
   await view.render(motion)
   if(owner&&owner===worker)budget.rendered()
  }catch(error){
@@ -356,7 +372,7 @@ function draw(){
   return {hip,knee,open,ankle:sat(hip-knee+foot,-.419,.559)}
  })
  const armPose=[]
- const wave=demo&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
+ const wave=demo&&!root.dataset.gesture&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
  for(const [side,s] of [['left',1],['right',-1]]){
   // Ignore one or two dropped arm detections before relaxing the hand.
   const last=arms[side]
@@ -402,6 +418,7 @@ if(!view.webgpu){
 }
 draw()
 function changed(){
+ gestures.reset()
  match.clear()
  match=createCameraMatch(camera,controls,shoulders)
  framing()

@@ -90,3 +90,33 @@ test('one blink and one mouth key remain usable without lookAt or a complete exp
  assert.equal(weights.aa,.86)
  createFaceOutput({})(values)
 })
+
+test('Shiba is an independent textured VRM with its own hood, matching rig and expressions',()=>{
+ const husky=asset('S18-Live-1.0.vrm'),shiba=asset('S18-Shiba-1.0.vrm')
+ const {doc,bytes}=shiba
+ assert.equal(inspectVRM(bytes),'1.0')
+ assert.equal(doc.extensions.VRMC_vrm.meta.name,'S18 Shiba • Live')
+ assert.deepEqual(doc.extensions.VRMC_vrm.humanoid,husky.doc.extensions.VRMC_vrm.humanoid)
+ assert.deepEqual(doc.extensions.VRMC_vrm.expressions,husky.doc.extensions.VRMC_vrm.expressions)
+ assert.deepEqual(doc.extensions.VRMC_springBone,husky.doc.extensions.VRMC_springBone)
+ const start=28+new DataView(bytes).getUint32(12,true)
+ assert.equal(doc.buffers.length,1)
+ assert.equal(start+doc.buffers[0].byteLength,bytes.byteLength)
+ for(const view of doc.bufferViews){
+  assert.equal(view.byteOffset%4,0)
+  assert.ok(view.byteOffset+view.byteLength<=doc.buffers[0].byteLength)
+ }
+ function image({doc,bytes},name){
+  const v=doc.bufferViews[doc.images.find(i=>i.name===name).bufferView]
+  const start=28+new DataView(bytes).getUint32(12,true)
+  return Buffer.from(bytes,start+v.byteOffset,v.byteLength)
+ }
+ for(const name of ['Hood','Lids','Bicolor','Eyes']){
+  assert.equal(image(shiba,name).readUInt32BE(),0x89504e47)
+  assert.ok(!image(shiba,name).equals(image(husky,name)))
+ }
+ const hood=doc=>doc.accessors[doc.meshes.find(m=>m.name==='Hood').primitives[0].attributes.POSITION]
+ const a=hood(husky.doc),b=hood(doc)
+ assert.equal(a.count,b.count)
+ assert.ok(b.max[0]>a.max[0]&&b.max[1]<a.max[1]&&b.max[2]<a.max[2])
+})

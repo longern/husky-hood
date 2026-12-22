@@ -30,10 +30,10 @@ export function mount(host: ShadowRoot | HTMLElement, assets: Assets, signal: Ab
   const sources = {base: assets.tracking, full: assets.poseFull, lite: assets.poseLite, face: assets.face, hands: assets.hands, hmr: assets.hmr, glr: assets.glr}
   startStudio(root, {
     signal, onReady,
-    loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void) =>
+    loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void, key: 'avatar' | 'shiba' = 'avatar') =>
       loadAvatar(() => new Worker(new URL('../../model/live/avatar-worker.mjs', import.meta.url),
         {type: 'module', name: 'Husky avatar'}),
-        {...assets.avatar, url: new URL(assets.avatar.url, document.baseURI).href}, transfer, progress),
+        {...assets[key], url: new URL(assets[key].url, document.baseURI).href}, transfer, progress),
     async loadRenderer() {
       const entry = new URL(assets.motion.url, document.baseURI)
       if (retries) entry.searchParams.set('retry', String(retries))

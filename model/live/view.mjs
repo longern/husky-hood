@@ -25,14 +25,14 @@ signal.addEventListener('abort',()=>{
  canvas.remove()
 },{once:true})
 
-let switching=false,activeDraw
+let replacing=false,switching=false,activeDraw
 function render(motion,mode){
  if(signal.aborted||switching)return
  const {width,height,ratio}=view
  const current=rig
  activeDraw=preview.draw({width,height,ratio,position:camera.position.toArray(),
   rotation:camera.quaternion.toArray(),fov:camera.fov,shadow:view.shadow,
-  enhanced:rig.enhanced,motion,mode}).then(({shoulders,image})=>{
+  enhanced:rig.enhanced,motion,mode,hat:ui.hat}).then(({shoulders,image})=>{
    current.shoulders=shoulders
    if(image&&!signal.aborted)$('portrait').getContext('2d').putImageData(image,0,0)
   })
@@ -48,11 +48,19 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.
 view={ui,camera,controls,shadow:true,webgpu:rig.webgpu,get rig(){return rig},get vrm(){return preview.vrm},
  get switching(){return switching},setview,render,renderOnce:()=>render()}
 const file=$('vrmFile'),status=$('modelStatus'),enhanced=$('enhanced')
-function describe(original,initial=false){
+const breeds=root.querySelectorAll('[data-breed]')
+function describe(breed,initial=false,data=null){
+ const shiba=breed==='shiba'
+ root.dataset.breed=breed
+ for(const button of breeds)button.setAttribute('aria-pressed',String(button.dataset.breed===breed))
+ const download=$('downloadVRM')
+ ui.shibaFile=shiba?data:null
+ const title=shiba?'下载柴犬':'下载哈士奇'
+ download.setAttribute('aria-label',title)
+ download.title=download.querySelector('span').textContent=title+' · VRM 1.0'
  $('modelName').textContent=rig.name
  $('modelVersion').textContent='VRM '+rig.version
- $('downloadVRM').hidden=!original
- $('restore').hidden=original
+ download.hidden=breed==='local'
  root.querySelector('.brand b').textContent=rig.canCorrect?'S18 动捕':'VRM 动捕'
  $('enhanceRow').hidden=!rig.canCorrect
  if(!initial)enhanced.checked=rig.enhanced
@@ -61,7 +69,7 @@ function describe(original,initial=false){
  status.classList.remove('error')
  status.textContent=''
 }
-describe(true,true)
+describe('husky',true)
 label.textContent='正在绘制角色…'
 await yieldPreview(signal)
 const {changed,driver}=await bindMotion(root,view,capture,signal)
@@ -73,35 +81,47 @@ function updateCorrection(){
  ui.correction()
 }
 enhanced.onchange=updateCorrection
-async function replace(local){
- if(switching||signal.aborted)return
- switching=true
- $('importVRM').disabled=$('restore').disabled=true
+async function replace(local,breed='local'){
+ if(replacing||signal.aborted)return
+ replacing=true
+ for(const button of breeds)button.disabled=true
+ $('importVRM').disabled=true
  status.classList.remove('error')
- status.textContent='正在载入角色…'
+ status.textContent=breed==='shiba'?'正在准备柴犬…':'正在载入角色…'
  try{
-  const data=local??await loading
+  // Keep rendering the current avatar while the selected file is in flight.
+  const data=local??await (breed==='shiba'?ui.loadShiba((n,hit)=>{
+   if(!signal.aborted)status.textContent=(hit?'正在读取柴犬缓存':'正在下载柴犬')+' · '+n+'%'
+  }):loading)
   if(signal.aborted)return
+  switching=true
+  status.textContent='正在载入角色…'
   await activeDraw
   signal.throwIfAborted()
   const next=await preview.load(data)
   if(signal.aborted)return
   rig=next
   changed()
-  describe(!local)
+  describe(breed,false,data)
+  if(!local)ui.character(false)
  }catch(error){
   if(signal.aborted)return
   console.warn('VRM load failed',error)
   status.classList.add('error')
-  status.textContent='无法打开，请选择自带贴图的有效 VRM 文件。已保留当前角色。'
+  status.textContent=local?'无法打开，请选择自带贴图的有效 VRM 文件。已保留当前角色。':'切换失败，已保留当前角色。'
  }finally{
-  switching=false
-  $('importVRM').disabled=$('restore').disabled=false
+  replacing=switching=false
+  $('importVRM').disabled=false
+  for(const button of breeds)button.disabled=false
  }
 }
 $('importVRM').onclick=()=>file.click()
 file.onchange=()=>{const local=file.files[0];file.value='';if(local)replace(local)}
-$('restore').onclick=()=>replace(null)
+for(const button of breeds)button.onclick=()=>{
+ const breed=button.dataset.breed
+ if(breed===root.dataset.breed)ui.character(false)
+ else replace(null,breed)
+}
 root.addEventListener('dragover',e=>e.preventDefault(),{signal})
 root.addEventListener('drop',e=>{
  e.preventDefault()

@@ -6,6 +6,7 @@ import {bindStage} from './stage-ui.mjs'
 export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,onReady}){
  const $=id=>root.querySelector('#'+id)
  const ui=bindStage(root,$,signal)
+ ui.loadShiba=progress=>loadAvatar(signal,progress,'shiba')
  const capture=createCameraSession(root,$,ui,readTracking,signal)
  const save=$('downloadVRM'),note=$('downloadStatus'),retry=$('liveRetry')
  const label=$('loadLabel'),progress=$('loadProgress')
@@ -50,10 +51,11 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
   save.disabled=true
   note.textContent=blob?'':'正在准备下载 · '+percent+'%'
   try{
-   const data=blob??await avatar()
+   const shiba=ui.shibaFile
+   const data=shiba??blob??await avatar()
    const link=document.createElement('a')
    link.href=URL.createObjectURL(data)
-   link.download='S18-Live-1.0.vrm'
+   link.download=shiba?'S18-Shiba-1.0.vrm':'S18-Live-1.0.vrm'
    link.click()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
    note.textContent=''
@@ -85,6 +87,7 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
    root.dataset.phase='ready'
    $('loading').hidden=true
    ui.motionLabel()
+   for(const button of root.querySelectorAll('[data-breed]'))button.disabled=false
    $('importVRM').disabled=$('clean').disabled=false
    onReady?.(view)
   }catch(error){

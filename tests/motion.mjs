@@ -194,16 +194,19 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.ok(shutter.height > dock.height && shutter.height < dock.height*1.35)
     const midY = box => box.y + box.height/2
     let previousX = -1
-    for (const id of ['avatarToggle','zoomToggle','cam','motion','fullscreen']) {
+    for (const id of ['avatarToggle','accessoryToggle','cam','gestureToggle','zoomToggle']) {
       const button = await bounds('#'+id)
       assert.ok(button.x >= previousX && button.width >= 44 && button.height >= 44)
       assert.ok(Math.abs(midY(button)-midY(dock))<1)
       previousX=button.x+button.width
       assert.equal(await page.locator('#'+id+' > svg:visible').count(),1)
     }
+    assert.equal(await page.isVisible('#fullscreen'),false)
+    await page.tap('#gestureToggle')
     assert.equal(await page.isVisible('#motion .pause'),true)
     await page.tap('#motion')
     assert.equal(await page.getAttribute('#motion','aria-label'),'继续演示')
+    await page.tap('#gestureToggle')
     assert.equal(await page.isVisible('#motion .play'),true)
     await page.tap('#motion')
     assert.equal(await page.getAttribute('#motion','aria-label'),'暂停演示')
@@ -336,6 +339,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.mouse.up()
     await hidden('#panel')
     assert.deepEqual(await checkSurface(),compact)
+    await page.tap('#zoomToggle')
     await page.tap('#fullscreen')
     await page.waitForSelector('.studio.expanded.idle',{timeout:12000})
     await hidden('.actions')
@@ -344,9 +348,12 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.waitForSelector('.actions')
     // A real finger can press as soon as the button reappears. Waiting for
     // several stable GPU frames may exceed the entire three-second timeout.
+    const viewButton = await bounds('#zoomToggle')
+    await page.touchscreen.tap(viewButton.x+viewButton.width/2,viewButton.y+viewButton.height/2)
+    await page.waitForSelector('#framingOptions #fullscreen')
     const exitButton = await bounds('#fullscreen')
     await page.touchscreen.tap(exitButton.x+exitButton.width/2,exitButton.y+exitButton.height/2)
-    await page.waitForSelector('#fullscreen[aria-pressed="false"]')
+    await page.waitForSelector('#fullscreen[aria-pressed="false"]',{state:'attached'})
     await page.setViewportSize({width:844, height:390})
     await page.click('#prefs')
     await settled('#panel')
@@ -504,6 +511,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.equal(await page.evaluate(() => window.cameraRequests), 1)
     await page.check('#hands')
     await page.click('#panelClose')
+    await page.click('#gestureToggle')
     assert.equal(await page.innerText('#motion'),'校准')
     await page.click('#motion')
     await page.click('#mode')
@@ -521,7 +529,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     const loads = requests.filter(p=>p.endsWith('Live-Tracking.bin')).length
     await page.click('#avatarToggle')
     await page.setInputFiles('#vrmFile',vrmPath)
-    await page.locator('#restore:visible:enabled').waitFor()
+    await page.locator('.studio[data-breed=local] #restore:visible:enabled').waitFor()
     if (!process.env.VRM_FIXTURE) assert.equal(await page.innerText('#modelVersion'), 'VRM 0.x')
     assert.equal(await streamCount(), 1)
     await page.click('#restore')
@@ -620,12 +628,13 @@ test('fullscreen keeps one avatar icon and a working character menu', async () =
     await page.waitForSelector('#liveRetry')
     const visible = () => page.locator('#avatarToggle svg:visible').evaluateAll(
       icons => icons.map(icon => icon.getAttribute('class')))
-    for (const [width,height] of [[390,844],[844,390],[1280,800]]) {
+    for (const [width,height] of [[390,844],[320,568],[844,390],[1280,800]]) {
       await page.setViewportSize({width,height})
       const mobile = width <= 760 || height <= 530
       const normal = mobile ? ['mobileOnly'] : ['profile','chevron']
       const parent = mobile ? '.actions' : '.viewTools'
       await page.waitForSelector(parent+' #avatarToggle')
+      if(mobile)await page.tap('#zoomToggle')
       assert.ok(await page.isVisible(parent+' #fullscreen'))
       assert.deepEqual(await visible(),normal)
       await page.tap('#fullscreen')
@@ -633,14 +642,42 @@ test('fullscreen keeps one avatar icon and a working character menu', async () =
       assert.deepEqual(await visible(),mobile ? normal : ['profile'])
       await page.tap('#avatarToggle')
       await page.waitForSelector('#avatarControls')
+      const {cards,downloadReachable,clearsTitle} = await page.locator('#avatarControls').evaluate(menu => {
+        const grid = menu.querySelector('.breeds')
+        const extras = Array.from({length: 5}, () => {
+          const card = grid.firstElementChild.cloneNode(true)
+          card.removeAttribute('id')
+          grid.append(card)
+          return card
+        })
+        const cards = Array.from(grid.children, card => ({
+          y: card.offsetTop,
+          stacked: card.querySelector('svg').getBoundingClientRect().bottom <= card.querySelector('span').getBoundingClientRect().top,
+          fits: card.scrollWidth <= card.clientWidth && grid.scrollWidth <= grid.clientWidth
+        }))
+        menu.scrollTop = menu.scrollHeight
+        const box = menu.getBoundingClientRect()
+        const clearsTitle = box.top >= menu.closest('.studio').querySelector('.mobileTitle').getBoundingClientRect().bottom
+        const download = menu.querySelector('#downloadVRM').getBoundingClientRect()
+        const downloadReachable = download.top >= box.top && download.bottom <= box.bottom
+        menu.scrollTop = 0
+        extras.forEach(card => card.remove())
+        return {cards,downloadReachable,clearsTitle}
+      })
+      assert.ok(cards.every(card => card.stacked && card.fits))
+      assert.equal(cards[0].y, cards[1].y)
+      assert.ok(cards.at(-1).y > cards[0].y)
+      assert.ok(downloadReachable)
+      assert.ok(clearsTitle)
       if(mobile){
         const popup = await page.locator('#avatarControls').boundingBox()
         const shutter = await page.locator('#cam').boundingBox()
         assert.ok(popup.y >= 0 && popup.y+popup.height < shutter.y)
       }
       await page.tap('#avatarToggle')
+      if(mobile)await page.tap('#zoomToggle')
       await page.tap('#fullscreen')
-      await page.waitForSelector('#fullscreen[aria-pressed="false"]')
+      await page.waitForSelector('#fullscreen[aria-pressed="false"]',{state:'attached'})
       assert.deepEqual(await visible(),normal)
     }
   } finally {
@@ -762,6 +799,7 @@ test('camera and selected trackers start before the renderer and hand off one st
     }), true)
     assert.equal(await page.isVisible('#input'),true)
     assert.equal(await page.isVisible('#loadLabel'),true)
+    await page.tap('#gestureToggle')
     assert.equal(await page.isEnabled('#motion'),false)
     assert.equal(await page.isVisible('#motion .calibrate'),true)
     const expected=['Live-Face.bin','Live-Full.bin','Live-Tracking.bin']
@@ -769,16 +807,20 @@ test('camera and selected trackers start before the renderer and hand off one st
     await (await avatar.promise).continue()
     await (await renderer.promise).continue()
     await page.locator('.studio[data-phase="ready"][data-camera="tracking"]').waitFor()
-    await page.locator('#fps').filter({hasText:'fps'}).waitFor()
     assert.equal(await page.innerText('#motion'),'校准')
     assert.equal(await page.isEnabled('#motion'),true)
     assert.equal(await page.isVisible('#motion .calibrate'),true)
+    await page.tap('#mode')
+    await page.waitForSelector('#gestureMenu',{state:'hidden'})
+    await page.locator('#fps').filter({hasText:'fps'}).waitFor()
     assert.equal(await page.evaluate(() => document.querySelector('#input').srcObject === window.camera),true)
     assert.deepEqual(await page.evaluate(() => window.calls),[false,false,false])
     assert.deepEqual(packages.sort(),expected)
     await page.click('#cam')
     assert.equal(await page.evaluate(() => window.camera.active),false)
     assert.equal(await page.getAttribute('#motion','aria-label'),'暂停演示')
+    assert.equal(await page.isVisible('#fullscreen'),false)
+    await page.tap('#gestureToggle')
     assert.equal(await page.isVisible('#motion .pause'),true)
     assert.deepEqual(errors,[])
   } finally {
@@ -880,6 +922,74 @@ test('S18 shades each iris from its own moving eyelid', {timeout: 180000}, async
     assert.ok(Math.abs(right[1]-blue)<3&&Math.abs(right[0]-brown)>10)
     const up=await frame({lookUp:1},-14)
     assert.ok(up[1]<blue-7,'the raised iris must move into the shadow of the upper lid')
+  } finally {
+    await browser.close()
+  }
+})
+
+test('mobile accessories and cues survive swaps between two independent VRMs', {timeout:180000}, async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+    const requests=[],errors=[]
+    page.setDefaultTimeout(60000)
+    page.on('pageerror',e=>errors.push(e.message))
+    page.on('request',r=>{if(new URL(r.url()).pathname.endsWith('.vrm'))requests.push(r.url())})
+    await page.goto(process.env.SITE_URL || 'http://127.0.0.1:3000/')
+    await page.click('#liveOpen')
+    await page.waitForSelector('.studio[data-phase=ready]')
+    await page.tap('#gestureToggle')
+    assert.deepEqual(await page.locator('#gestureMenu [data-gesture]').allTextContents().then(a=>a.map(s=>s.trim())),['挥手','点头','欢呼'])
+    await page.tap('#motion')
+    await page.tap('#accessoryToggle')
+    assert.equal(await page.getAttribute('#gestureToggle','aria-expanded'),'false')
+    await page.tap('[data-hat=santa]')
+    assert.equal(await page.getAttribute('[data-hat=santa]','aria-pressed'),'true')
+    await page.tap('#avatarToggle')
+    assert.deepEqual(requests.map(r=>new URL(r).pathname),['/live/S18-Live-1.0.vrm'])
+    await page.tap('#shiba')
+    await page.waitForSelector('.studio[data-breed=shiba]')
+    await page.waitForFunction(()=>{
+      const context=document.querySelector('#liveHost').shadowRoot.querySelector('#portrait').getContext('2d')
+      const pixels=context.getImageData(0,0,132,132).data
+      let gold=0
+      for(let i=0;i<pixels.length;i+=4)if(pixels[i]>160&&pixels[i]>pixels[i+2]+65)gold++
+      return gold>300
+    })
+    assert.equal(await page.getAttribute('#shiba','aria-pressed'),'true')
+    assert.equal(await page.getAttribute('[data-hat=santa]','aria-pressed'),'true')
+    assert.equal(await page.isChecked('#enhanced'),true)
+    await page.tap('#accessoryToggle')
+    await page.tap('[data-hat=none]')
+    await page.tap('#avatarToggle')
+    const pending=page.waitForEvent('download')
+    await page.tap('#downloadVRM')
+    const file=await pending
+    assert.equal(file.suggestedFilename(),'S18-Shiba-1.0.vrm')
+    const bytes=readFileSync(await file.path())
+    assert.equal(bytes.readUInt32LE(8),bytes.length)
+    const parse=buf=>JSON.parse(buf.subarray(20,20+buf.readUInt32LE(12)))
+    const original=parse(readFileSync('live/S18-Live-1.0.vrm'))
+    assert.ok(bytes.equals(readFileSync('live/S18-Shiba-1.0.vrm')))
+    const shiba=parse(bytes)
+    const ext=shiba.extensions.VRMC_vrm
+    assert.equal(ext.meta.name,'S18 Shiba • Live')
+    assert.deepEqual(ext.humanoid,original.extensions.VRMC_vrm.humanoid)
+    assert.deepEqual(ext.expressions,original.extensions.VRMC_vrm.expressions)
+    const hood=doc=>doc.accessors[doc.meshes.find(m=>m.name==='Hood').primitives[0].attributes.POSITION]
+    assert.ok(hood(shiba).max[0]>hood(original).max[0])
+    assert.ok(hood(shiba).max[2]<hood(original).max[2])
+    await page.tap('#restore')
+    await page.waitForSelector('.studio[data-breed=husky]')
+    assert.equal(await page.getAttribute('#restore','aria-pressed'),'true')
+    assert.deepEqual(requests.map(r=>new URL(r).pathname),['/live/S18-Live-1.0.vrm','/live/S18-Shiba-1.0.vrm'])
+    assert.equal(await page.evaluate(async url=>!!await (await caches.open('husky-motion-v1')).match(url),requests[1]),true)
+    await page.tap('#gestureToggle')
+    await page.tap('button[data-gesture=wave]')
+    await page.waitForSelector('.studio[data-gesture=wave]')
+    await page.waitForSelector('.studio:not([data-gesture])')
+    assert.equal(await page.getAttribute('#motion','data-state'),'play')
+    assert.deepEqual(errors,[])
   } finally {
     await browser.close()
   }

@@ -9,7 +9,7 @@ const clamp=t=>Math.max(0,Math.min(1,t)),smooth=(a,b,x)=>{let s=clamp((x-a)/(b-a
 const combine=(a,b,s)=>a.map((v,i)=>v+(b[i]-v)*s)
 const {sin,cos}=Math
 
-function irisTexture() {
+function irisTexture(shiba) {
  const w=384,h=120,pixels=new Uint8Array(4*w*h)
  for(let i=0;i<w*h;i++){
    const ix=i%w,iy=Math.floor(i/w),side=ix<w/2?-1:1
@@ -24,7 +24,7 @@ function irisTexture() {
    const phase=p+.019*sin(p*14+3.2*z)+.009*cos(p*27+1.7*z)
    const streaks=.11*sin(62*phase+2.3*z)+.085*cos(97*phase-2.9*z)+.072*sin(145*phase+3*z)+.06*cos(25*phase+5*z)
    const fl=.052*sin(52*phase)+.067*cos(21*phase)+.039*sin(15*p)
-   const cool=side>0
+   const cool=!shiba&&side>0
    let col=combine(cool?[.026,.047,.064]:[.064,.018,.004],cool?[.195,.323,.436]:[.358,.135,.028],smooth(-.26,.52,z+fl))
    col=combine(col,cool?[.412,.508,.56]:[.553,.268,.084],smooth(.32,.83,z+fl))
    const lum=(.32+.74*smooth(5.5,-4,y))*(1+streaks+.07*cos(p*14+r*4)+.047*sin(p*256+r*9))*(1-.62*smooth(3,8,y))
@@ -38,6 +38,7 @@ function irisTexture() {
    col=col.map((c,k)=>c*(.94+.095*lower)+scattered[k]*pattern*collarette)
    col=combine(col,[.004,.0045,.005],smooth(4.9,4.1,r))
    col=combine(col,[.018,.011,.011],smooth(8.59,9.37,r))
+   if(shiba)col=combine(col,col.map((v,k)=>v*[.29,.31,.43][k]),smooth(3.9,5,r))
    for(let k=0;k<3;k++)pixels[4*i+k]=Math.round(255*encode(clamp(col[k])))
  }
  const tex=new T.DataTexture(pixels,w,h,T.RGBAFormat)
@@ -171,7 +172,7 @@ function fitEyelids(lid,edge){
 }
 
 // Only S18's split iris atlas and eyelid strips use this optical model.
-export function fitEyes(root,head,legacy) {
+export function fitEyes(root,head,legacy,shiba=false) {
  const eyes=root.getObjectByName('Eyes'),lid=root.getObjectByName('Eyelids')
  if(!eyes?.isMesh||!lid?.isMesh||!lid.material?.map||!lid.morphTargetInfluences)return
  const sign=legacy?-1:1
@@ -193,7 +194,7 @@ export function fitEyes(root,head,legacy) {
  const ax=uniform(new T.Vector3()),ay=uniform(new T.Vector3()),az=uniform(new T.Vector3())
  const blink=uniform(new T.Vector2()),orientation=new T.Quaternion()
  const original=eyes.material
- const map=irisTexture()
+ const map=irisTexture(shiba)
  const eye=new T.MeshPhysicalNodeMaterial({name:'Eyes',map,ior:1.376,side:original.side})
  // Intersect the ray refracted at the virtual cornea with the iris plane.
  // Each eye has its own half-atlas and mirror orientation.
@@ -226,8 +227,8 @@ export function fitEyes(root,head,legacy) {
  const shadow=smoothstep(-4.9,6.4,line)
  const annulus=smoothstep(7.3,9.6,radius)
  const diffusion=shadow.mul(-.64).add(1.19).mul(annulus.mul(-.41).add(1))
- eye.colorNode=iris.mul(openness.mul(.26).add(.74)).mul(diffusion).mul(mix(vec3(.988,.93,.93),vec3(.67,.79,.91),side))
- const scatter=mix(vec3(.035,.011,.002),vec3(.035,.063,.081),side)
+ eye.colorNode=iris.mul(openness.mul(.26).add(.74)).mul(diffusion).mul(shiba?vec3(1,.91,.87):mix(vec3(.988,.93,.93),vec3(.67,.79,.91),side))
+ const scatter=shiba?vec3(.019,.005,.002):mix(vec3(.035,.011,.002),vec3(.035,.063,.081),side)
  eye.colorNode=eye.colorNode.add(scatter.mul(glint).mul(low.mul(.75).add(.17)))
  eye.colorNode=eye.colorNode.add(vec3(.010,.012,.014).mul(smoothstep(3.9,4.8,radius).oneMinus()).mul(shadow))
  eye.specularIntensity=1.39

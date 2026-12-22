@@ -58,37 +58,62 @@ export function bindStage(root,$,signal){
  const tips=bindHelp(root,$,signal)
  const drawer=bindSettingsDrawer(root,$,settings,tips,signal)
  let expanded=false,restorePanel,setup=false
- function character(open){
-  files.hidden=!open
-  avatar.setAttribute('aria-expanded',String(open))
-  if(open){
-   dismiss()
-   if(ui.compact)details(false)
-  }
- }
- avatar.onclick=()=>character(files.hidden)
- ui.character=character
- function showZoom(open){
-  options.hidden=ui.compact&&!open
-  zoom.setAttribute('aria-expanded',String(open))
-  if(open){
-   details(false)
-   if(!panel.hidden)settings(false)
-  }
- }
- function closeFraming(){
-  showZoom(false)
-  zoom.focus({preventScroll:true})
- }
- zoom.onclick=()=>showZoom(options.hidden)
- zero.addEventListener('click',()=>{if(ui.compact)closeFraming()},{signal})
- function dismiss(){
+ // Only one floating menu can own the toolbar. Desktop framing is inline.
+ const menus=[avatar,$('accessoryToggle'),$('gestureToggle'),zoom]
+ let activeMenu
+ function dismiss(refocus=false){
   tips.close()
-  showZoom(false)
+  if(!activeMenu)return
+  const button=activeMenu
+  activeMenu=null
+  $(button.getAttribute('aria-controls')).hidden=true
+  button.setAttribute('aria-expanded','false')
+  if(refocus===true)button.focus({preventScroll:true})
+ }
+ function showMenu(button){
+  dismiss()
+  if(ui.compact){
+   if(!panel.hidden)settings(false)
+   details(false)
+  }
+  activeMenu=button
+  $(button.getAttribute('aria-controls')).hidden=false
+  button.setAttribute('aria-expanded','true')
+ }
+ for(const button of menus){
+  button.onclick=()=>activeMenu===button?dismiss():showMenu(button)
+ }
+ function character(open){
+  if(open)showMenu(avatar)
+  else if(activeMenu===avatar)dismiss()
+ }
+ ui.character=character
+ function closeFraming(){
+  if(activeMenu===zoom)dismiss(true)
+ }
+ zero.addEventListener('click',closeFraming,{signal})
+ const gestures=root.querySelectorAll('[data-gesture]')
+ for(const button of gestures){
+  button.onclick=()=>{
+   ui.gesture?.(button.dataset.gesture)
+   dismiss(true)
+  }
+ }
+ motion.addEventListener('click',()=>dismiss(true),{signal})
+ const hats=root.querySelectorAll('[data-hat]')
+ ui.hat='none'
+ for(const button of hats){
+  button.onclick=()=>{
+   const changed=ui.hat!==button.dataset.hat
+   ui.hat=button.dataset.hat
+   for(const item of hats)item.setAttribute('aria-pressed',String(button===item))
+   $('accessoryToggle').classList.toggle('equipped',ui.hat!=='none')
+   if(changed)ui.refit?.()
+   dismiss(true)
+  }
  }
  function outside(e){
-  if(!options.hidden&&ui.compact&&!e.target.closest('.shots'))showZoom(false)
-  if(!files.hidden&&!e.target.closest('.character'))character(false)
+  if(activeMenu&&!activeMenu.parentElement.contains(e.target))dismiss()
   if(!e.target.closest('.help,[role="tooltip"]'))tips.close()
  }
  root.addEventListener('pointerdown',outside,{signal})
@@ -97,8 +122,7 @@ export function bindStage(root,$,signal){
  function settings(open){
   tips.close()
   if(open&&ui.compact){
-   character(false)
-   showZoom(false)
+   dismiss()
    details(false)
   }
   if(ui.compact)drawer.show(open)
@@ -132,6 +156,7 @@ export function bindStage(root,$,signal){
   const shown=setup?'calibrate':state
   const label=shown==='calibrate'?'校准':shown==='pause'?'暂停演示':'继续演示'
   motion.disabled=setup||root.dataset.phase!=='ready'
+  for(const button of gestures)button.disabled=root.dataset.phase!=='ready'
   motion.dataset.state=shown
   motion.title=motion.querySelector('span').textContent=label
   motion.setAttribute('aria-label',label)
@@ -142,18 +167,20 @@ export function bindStage(root,$,signal){
  function layout(){
   ui.compact=!wide.matches
   drawer.layout(ui.compact)
-  character(false)
-  showZoom(false)
+  dismiss()
+  options.hidden=ui.compact
   // Share one set of buttons and one tracker. Only move lightweight controls
   // on a breakpoint change, never the live video or the renderer canvas.
   if(ui.compact){
    tools.append(prefs)
    actions.prepend(characterMenu)
-   actions.append(fullscreen)
+   actions.append(zoom.parentElement)
    files.append(hide)
-   options.append(steps)
+   options.append(steps,zero,fullscreen)
    measures.prepend(stats)
   }else{
+   actions.prepend(zoom.parentElement)
+   steps.append(zero)
    dock.append(prefs)
    tools.prepend(characterMenu)
    tools.append(steps,hide,fullscreen)
@@ -218,8 +245,7 @@ export function bindStage(root,$,signal){
  const native=()=>tree.fullscreenElement===root||tree.webkitFullscreenElement===root
  function expand(on){
   if(expanded===on||signal.aborted)return
-  dismiss()
-  character(false)
+  dismiss(true)
   expanded=on
   if(on)restorePanel=!panel.hidden
   settings(!on&&restorePanel)
@@ -282,7 +308,6 @@ export function bindStage(root,$,signal){
  back.onpointercancel=back.onpointerup=scheduleHide
  signal.addEventListener('abort',hideBack,{once:true})
  function clean(on){
-  character(false)
   hideBack()
   dismiss()
   root.classList.toggle('hide',on)
@@ -293,13 +318,9 @@ export function bindStage(root,$,signal){
  back.onclick=()=>clean(false)
  document.addEventListener('keydown',e=>{
   if(e.key!=='Escape'||e.defaultPrevented)return
-  if(!files.hidden){
-   e.preventDefault()
-   character(false)
-   avatar.focus({preventScroll:true})
-  }else if(tips.close()){e.preventDefault()}
+  if(tips.close()){e.preventDefault()}
+  else if(activeMenu){e.preventDefault();dismiss(true)}
   else if(root.classList.contains('hide')){e.preventDefault();clean(false)}
-  else if(ui.compact&&!options.hidden){e.preventDefault();closeFraming()}
   else if(ui.compact&&!measures.hidden){e.preventDefault();details(false);mode.focus({preventScroll:true})}
   else if(!panel.hidden&&!wide.matches){e.preventDefault();$('panelClose').click()}
   else if(expanded){e.preventDefault();exit()}
@@ -327,7 +348,7 @@ export function bindStage(root,$,signal){
  },{signal})
  bindAutoHide(root,signal,()=>ui.compact&&expanded&&!root.classList.contains('hide')
   &&root.dataset.phase==='ready'&&!['requesting','setup','error'].includes(root.dataset.camera)
-  &&panel.hidden&&files.hidden&&options.hidden&&measures.hidden)
+  &&panel.hidden&&!activeMenu&&measures.hidden)
  return ui
 }
 
@@ -363,7 +384,7 @@ function bindAutoHide(root,signal,canHide){
  // an idle interval without a pointer event.
  const observer=new MutationObserver(wake)
  observer.observe(root,{attributes:true,attributeFilter:['data-phase','data-camera']})
- for(const id of ['panel','avatarControls','framingOptions','measures','fullscreen','zoomToggle']){
+ for(const id of ['panel','avatarControls','accessoryMenu','gestureMenu','framingOptions','measures','fullscreen','zoomToggle']){
   observer.observe(root.querySelector('#'+id),{attributes:true,attributeFilter:['hidden','aria-pressed','aria-expanded']})
  }
  signal.addEventListener('abort',()=>{cancel();observer.disconnect()},{once:true})

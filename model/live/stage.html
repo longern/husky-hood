@@ -58,15 +58,28 @@
           <canvas id="portrait" width="132" height="132" aria-hidden="true"></canvas>
           <div class="name"><strong id="modelName" dir="auto">S18 Husky • Live</strong><small id="modelVersion">VRM 1.0</small></div>
         </div>
+        <div class="breeds" role="group" aria-label="内置角色">
+          <button data-breed="husky" id="restore" aria-pressed="true" disabled>
+            <svg viewBox="0 0 32 32" aria-hidden="true" stroke="none">
+              <path d="m2 3 9 5q5-2 10 0l9-5-2 13 2 4-14 10L2 20l2-4Z" fill="#3e4352" stroke="none"/>
+              <path d="m5 18 5-6 4 3 2-4 2 4 4-3 5 6-11 10Z" fill="#f8faff" stroke="none"/>
+              <path d="m8 16 4 1m8 0 4-1m-10 6 2 1 2-1" stroke="#262638" stroke-width="2.3"/>
+            </svg><span>哈士奇</span>
+          </button>
+          <button data-breed="shiba" id="shiba" aria-pressed="false" disabled>
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M3 15 4 3l8 5q4-1 8 0l8-5 1 12q4 13-13 14Q-1 28 3 15" fill="#dd913e" stroke="none"/>
+              <path d="M3 17q5-2 10 2l3-2 3 2q5-4 10-2 1 10-13 11Q2 27 3 17" fill="#fff6dc" stroke="none"/>
+              <path d="m9 15 1 .5m12 0 1-.5m-9 6 2 1 2-1" stroke="#38231c" stroke-width="2.6"/>
+            </svg><span>柴犬</span>
+          </button>
+        </div>
         <input hidden type="file" id="vrmFile" accept=".vrm">
         <button id="importVRM" disabled aria-label="打开 VRM" title="打开本机 VRM">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>打开本机 VRM
         </button>
-        <button id="downloadVRM" aria-label="下载 S18" title="下载 S18 · VRM 1.0">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>下载 S18 · VRM 1.0
-        </button>
-        <button id="restore" aria-label="恢复 S18" title="恢复 S18" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .25 7"/></svg>恢复 S18
+        <button id="downloadVRM" aria-label="下载哈士奇" title="下载哈士奇 · VRM 1.0">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span>下载哈士奇 · VRM 1.0</span>
         </button>
         <small id="downloadStatus" role="status"></small>
         <small id="modelStatus" role="status"></small>
@@ -94,7 +107,7 @@
   </div>
   <div class="ui actions" role="group" aria-label="预览与动捕">
     <nav class="shots" aria-label="取景">
-      <button id="zoomToggle" aria-controls="framingOptions" aria-expanded="false" title="景别与缩放" aria-label="景别与缩放" aria-describedby="shotLabel">
+      <button id="zoomToggle" aria-controls="framingOptions" aria-expanded="false" title="视角" aria-label="视角" aria-describedby="shotLabel">
         <svg class="mobileOnly" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7V4a2 2 0 0 1 2-2h3m10 0h3a2 2 0 0 1 2 2v3M2 17v3a2 2 0 0 0 2 2h3m10 0h3a2 2 0 0 0 2-2v-3"/><g stroke="none" fill="currentColor"><circle cx="12" cy="8.5" r="3.7"/><path d="M5.8 18c0-2.6 2.9-4.5 6.2-4.5s6.2 1.9 6.2 4.5q0 .9-1 .9H6.8q-1 0-1-.9Z"/></g></svg>
         <svg class="finder" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4"/><circle cx="12" cy="9" r="3"/><path d="M6.5 18a5.5 4 0 0 1 11 0"/></svg>
         <span><span id="shotLabel">半身</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
@@ -108,15 +121,46 @@
       </div>
     </nav>
     <div id="dock">
+      <div class="accessories">
+        <button id="accessoryToggle" aria-label="配件" title="配件" aria-expanded="false" aria-controls="accessoryMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.1a3 3 0 1 1 4.3 2.7c-.9.4-1.3.9-1.3 1.7v.5M12 11l-9.2 5.8a1.7 1.7 0 0 0 .9 3.2h16.6a1.7 1.7 0 0 0 .9-3.2Z"/></svg>
+          <span>配件</span>
+        </button>
+        <div class="dockMenu" id="accessoryMenu" role="group" aria-label="配件" hidden>
+          <button data-hat="none" aria-pressed="true">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11"/><path d="M8.3 8.3 23.7 23.7"/></svg>无配件
+          </button>
+          <button data-hat="santa" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true" stroke-width="1.2"><path d="M4 21C5 13 9 5 17 5c6 0 10 4 10 12l-4 1-3-5 2 9Z" fill="#eb4241" stroke="#c62f37"/><path d="M3 20q10-3.3 19 0 3 1 1 6-10-2.6-20 0-2-3 0-6Z" fill="#fffaf3" stroke="#c5bdb7"/><circle cx="26.5" cy="18.5" r="3.6" fill="#fffaf3" stroke="#c5bdb7"/></svg>圣诞帽
+          </button>
+        </div>
+      </div>
       <button id="cam" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 6-3v10l-6-3z"/><path class="slash" d="M3 3l18 18"/></svg>
         <svg class="mobileOnly" viewBox="0 0 32 24" aria-hidden="true"><g fill="currentColor" stroke="none"><rect x="1" y="3" width="18.5" height="18" rx="3.3"/><path d="M21.5 9 29 4.3Q31 3.1 31 5.6v12.8q0 2.5-2 1.3L21.5 15Z"/></g><path class="slash" stroke="#252937" stroke-width="5" d="M3 1 28 23"/><path class="slash" stroke-width="2.3" d="M3 1 28 23"/></svg>
         <span>开启摄像头</span>
       </button>
-      <button id="motion" disabled aria-label="暂停演示" class="secondary" data-state="pause">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14m8-14v14"/><path class="play" d="m7 4 12 8-12 8Z"/><path class="calibrate" d="M21 12h-4m-10 0H3m9-9v4m0 10v4m8-9a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>
-        <span>暂停演示</span>
-      </button>
+      <div class="gestures">
+        <button id="gestureToggle" aria-label="动作" title="动作" aria-expanded="false" aria-controls="gestureMenu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="14.6" cy="3.7" r="2.4" stroke="none" fill="currentColor"/><path stroke-width="2.25" d="m4 10 4-3 5 .9 3.5 4.3 4.2-1.6M13 8l-3.1 6.1 5.5 2.3L17 22m-7.1-7.9-2.6 4-5-1"/></svg>
+          <span>动作</span>
+        </button>
+        <div class="dockMenu" id="gestureMenu" role="group" aria-label="动作" hidden>
+          <button data-gesture="wave" disabled>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 12a15 15 0 0 1 6-7m11-1q4 1 5 6M11 21l-3-7q-1-4 2-3l4 6-4-9q-.6-3 2.4-2.5l5 10-3.6-10q-.8-3 2.4-2.7l5.4 12-2.3-7q0-3 2.7-2l5 12c3 9-7 15-14 10l-8-6q-2-3 1-3l6 3"/></svg>挥手
+          </button>
+          <button data-gesture="nod" disabled>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="13" cy="16" r="10"/><path d="M8 16q1 1 2 0m6 0q1 1 2 0m-8 4q3 3 6 0M27 8v13m-3-3 3 3 3-3"/></svg>点头
+          </button>
+          <button data-gesture="cheer" disabled>
+            <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="11.5" r="4"/><path d="M10 28v-8l-5-7-2-7q2-2 3 0l3 6 5 5h4l5-5 3-6q1-2 3 0l-2 7-5 7v8M16 2v2M9 4l1.5 1.5M23 4l-1.5 1.5"/></svg>欢呼
+          </button>
+          <button id="motion" disabled aria-label="暂停演示" class="secondary" data-state="pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14m8-14v14"/><path class="play" d="m7 4 12 8-12 8Z"/><path class="calibrate" d="M21 12h-4m-10 0H3m9-9v4m0 10v4m8-9a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>
+            <span>暂停演示</span>
+          </button>
+        </div>
+      </div>
       <button id="prefs" aria-controls="panel" aria-expanded="false" title="动捕设置">
         <svg class="mobileOnly" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.4" stroke-width="2.3"/><circle cx="12" cy="12" r="3.5"/><path d="M12 1v2.2M12 20.8V23M1 12h2.2m17.6 0H23M6.5 2.5l1.1 1.9m8.8 15.2 1.1 1.9M2.5 6.5l1.9 1.1m15.2 8.8 1.9 1.1M2.5 17.5l1.9-1.1m15.2-8.8 1.9-1.1M6.5 21.5l1.1-1.9m8.8-15.2 1.1-1.9M12 4v4m-7 8 3.8-2.2m6.4 0L19 16"/></svg>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg><span>设置</span>
@@ -191,9 +235,9 @@
         <p class="keyHint">OBS 色度键 · #00EF42</p>
         <h2>镜头</h2>
         <div class="switch"><div class="line"><label for="match">匹配摄像头视角</label><button class="help" aria-label="摄像头视角说明" aria-describedby="matchTip" type="button"></button>
-            <span role="tooltip" id="matchTip" hidden>开启摄像头，站直并露出双肩后点「校准」。可按镜头规格调整视角，切换景别会退出匹配。</span></div><input id="match" type="checkbox" aria-describedby="matchHint"></div>
+            <span role="tooltip" id="matchTip" hidden>开启摄像头，站直并露出双肩后点「动作 → 校准」。可按镜头规格调整视角，切换景别会退出匹配。</span></div><input id="match" type="checkbox" aria-describedby="matchHint"></div>
         <div hidden id="lensPanel"><label class="adjust">长边视角<output for="lens" id="lensValue">68°</output><input id="lens" type="range" min="42" max="105" value="68" aria-label="摄像头长边视角"></label>
-          <p id="matchHint">露出双肩后点「校准」</p>
+          <p id="matchHint">露出双肩后点「动作 → 校准」</p>
         </div>
       </section>
     </div>

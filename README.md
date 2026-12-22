@@ -24,7 +24,11 @@
 
 [首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S18-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S18-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S18-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S18-Live.blend)
 
-手机底栏从左到右依次为角色、取景、摄像头、暂停或继续演示、全屏。打开摄像头后，第四个按钮变为「校准」，追踪就绪后即可点击。点「角色」可管理 VRM 或隐藏控件。点「取景」可切换半身、全身或面部，调节缩放或回正视角。
+手机底栏从左到右依次为**角色、配件、摄像头、动作、视角**。「视角」可切换半身、全身或面部，调节缩放、回正或进入全屏。打开「动作」可以暂停或继续演示，开启摄像头且追踪就绪后，同一位置可校准。
+
+「角色」可切换哈士奇和柴犬、打开本机 VRM、下载当前内置角色或隐藏控件。[哈士奇](live/S18-Live-1.0.vrm)和[柴犬](live/S18-Shiba-1.0.vrm)分别是独立的 VRM 1.0 文件。在线版默认加载哈士奇，首次选中柴犬时才下载并缓存它。柴犬保留原有骨架和表情，调整了耳朵、脸颊、吻部和口腔。金黄与奶白的分区参考[赤柴实拍](https://commons.wikimedia.org/wiki/File:Redshibaurajiro.jpg)。「配件」里可以戴上或取下跟随头部的圣诞帽。帽子和菜单动作只在播放器里生效，不写入下载的 VRM。
+
+「动作」里的挥手、欢呼来自 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations) 的 Waving 和 Cheering，点头来自 [Quaternius 的 RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive) 的 Yes。三段均为 CC0，已按 S18 的关节和臂长重新适配。点击播放一次，结束后自动回到演示、静止或实时追踪。动作期间可以继续眨眼、说话。
 
 手机上点右上角齿轮或从屏幕底边上滑打开设置，向下拖动标题栏或轻点面板外即可收起。横竖屏下设置都从底部展开，角色取景保持不变。桌面端的设置默认在预览右侧，点底栏「设置」可收起。两端都支持拖动旋转、滚轮或双指缩放，默认使用白棚背景，可在「设置 → 画面」切换为深色或绿幕。
 
@@ -49,10 +53,10 @@
 摄像头动捕需要浏览器在页面和独立 Worker 中都能使用 WebGPU。人脸、表情、身体和双手的模型推理以及角色渲染都使用 WebGPU。缺少 WebGPU 时，支持 WebGL 2 的设备仍可预览角色，摄像头动捕不可用。
 
 1. 用新版 Chrome 或 Edge 打开首页，点右上角「动捕」进入角色演示。角色加载时就能点击「开启摄像头」。只有点击后才请求视频权限，视频就绪后再加载所选识别模型。可点「查看摄像头」提前调整机位，角色和基础追踪都就绪后自动开始跟踪。页面在本机识别动作，不申请麦克风权限，不录制或上传画面。
-2. 面向镜头，露出双肩，双眼自然睁开、嘴巴轻闭后点「校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。在「设置 → 动作」可调整口型幅度和动作平滑程度。点预览上方的跟踪状态可展开实时读数、查看摄像头画面。
+2. 面向镜头，露出双肩，双眼自然睁开、嘴巴轻闭后点「动作 → 校准」。先用「面部」检查左右眨眼、视线和口型，再切到「半身」观察转肩和抬手。在「设置 → 动作」可调整口型幅度和动作平滑程度。点预览上方的跟踪状态可展开实时读数、查看摄像头画面。
 3. 「设置 → 追踪 → 面部追踪」默认使用「GLR-Small + GNM」，可细化眼睑、眉毛、嘴形和舌部动作。「GLR-Small · 含舌部」保留原有的几何解算。两者共用识别模型，就绪后可以直接切换，请在切换后重新校准。正对镜头时自动辅助估计伸舌幅度，不用另外下载模型。摄像头授权后，GLR 与基础追踪包并行加载。首次从 [Hugging Face](https://huggingface.co/google/glr-v4) 下载约 33 MB 模型，从 jsDelivr 获取约 11 MB 运行库。看到「729 点」后，正视镜头、睁眼、轻闭嘴巴，再点「校准」。展开「面部」读数，点「3D 解算」可拖动拟合人脸，旁边的口腔侧视图用白点标出舌尖，虚线表示唇面。「辅助估计」旁的百分比表示角色的目标伸舌幅度。点「查看眼部」可放大左右眼，观察上下眼睑、虹膜和各自的闭合百分比。点「查看口腔」切回舌部。可尝试伸缩、左右偏转、上下移动和轻微卷舌。正对镜头时若提示深度不明，可向一侧微转 15° 至 30°。GLR 加载失败时可手动切回 MediaPipe。
 4. 「设置 → 追踪 → 身体追踪」默认使用 Pose Full。需要省电或设备发热时，可切换到 Pose Lite。尽量让双肩、双髋同时入镜，便于区分转身、扭腰和耸肩。切换身体模型后建议重新校准。选「InstantHMR」后，摄像头就绪才会加载 Medium-commercial Fit 1。第一次需要联网下载约 125 MB，已校验的资源可在浏览器缓存。模型准备时沿用当前 Pose 档位。InstantHMR 可以分段驱动脊柱和锁骨，加载失败会恢复基础跟踪。切换时摄像头保持开启。
-5. 想让画面跟随真人位置时，打开「设置 → 画面 → 匹配摄像头视角」，站直看向镜头并点「校准」。虚拟相机会跟随左右位置和远近。长边视角默认按 68° 估计，已知镜头视角时可调整。改变手机朝向或机位后请重新校准。点任一景别或「回正」退出匹配。
+5. 想让画面跟随真人位置时，打开「设置 → 画面 → 匹配摄像头视角」，站直看向镜头并点「动作 → 校准」。虚拟相机会跟随左右位置和远近。长边视角默认按 68° 估计，已知镜头视角时可调整。改变手机朝向或机位后请重新校准。点任一景别或「回正」退出匹配。
 6. 需要做手势时，在「设置 → 追踪」打开「双手与手指」。开启摄像头并勾选后，首页才会下载约 5.9 MB 的手部模型。保持手腕和手指完整入镜，想让手腕跟着转动时请同时开启手臂跟踪。
 7. 直播时可在「设置 → 画面」选择绿幕，隐藏控件后用直播软件采集窗口。手机上点底栏最左侧的人像，再点「隐藏控件」。桌面上直接点预览右上角的「隐藏控件」。双击画面或按 Esc 恢复工具栏，点「关闭摄像头」停止采集。
 8. 从首页进入时，点左上角的返回箭头退出动捕。网页会关闭摄像头、停止识别，并保留刚才的头套视角、缩放和眼片印花。
@@ -65,7 +69,7 @@
 
 在线动捕页和首页动捕窗口共用 Cache Storage。内置角色、基础追踪和手部识别包来自本站，增强模型的权重来自 Hugging Face。缓存有效时复用已校验的文件，无需 Service Worker。浏览器禁用缓存或存储空间不足时仍可联网使用。
 
-[离线网页源文件](live/offline.html)内嵌角色、MediaPipe 人脸模型和两档 Pose 模型。首次使用时如果没有网络，请先把面部追踪切换到 MediaPipe。GLR-Small 和 InstantHMR 首次使用需要连接 Hugging Face 与 jsDelivr。浏览器允许时，两者会把校验过的资源存入 Cache Storage。GLR-Small 通过 LiteRT.js 调度 WebGPU。InstantHMR 通过 ONNX Runtime Web 调度 WebGPU，禁止模型算子回退到 CPU。参见 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) 和 [SAM License](docs/InstantHMR-SAM.txt)。页面开发和模型重建见[动捕说明](model/live/README.md)。
+[离线网页源文件](live/offline.html)内嵌两个独立角色、MediaPipe 人脸模型和两档 Pose 模型。首次使用时如果没有网络，请先把面部追踪切换到 MediaPipe。GLR-Small 和 InstantHMR 首次使用需要连接 Hugging Face 与 jsDelivr。浏览器允许时，两者会把校验过的资源存入 Cache Storage。GLR-Small 通过 LiteRT.js 调度 WebGPU。InstantHMR 通过 ONNX Runtime Web 调度 WebGPU，禁止模型算子回退到 CPU。参见 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) 和 [SAM License](docs/InstantHMR-SAM.txt)。页面开发和模型重建见[动捕说明](model/live/README.md)。
 
 ## S18 单片式 PVC 眼片
 

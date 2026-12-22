@@ -136,6 +136,30 @@ function wristRotation(hand,world,prior){
  return new Euler(clamp(twist,-1.52,1.42),clamp(swing.y,-.43,.43),clamp(swing.z,-.61,.58),'XYZ')
 }
 
+// KayKit's mannequin ends at the wrist. Fill the missing finger tracks
+// using the same glove closure and thumb path as tracked hands.
+const fist={fold:1,opening:0,pinch:0,digits:relaxed.map((_,i)=>({a:1.16+i*.06,b:1.36,c:.85,fan:0}))}
+const open={fold:0,opening:.12,pinch:0,digits:[.10,.035,-.035,-.11].map(fan=>({a:.045,b:.05,c:.046,fan}))}
+export function gestureHand(bone,side,s,glove,up,tracked){
+ const {weight,roll,fan,fold}=glove
+ const joint=bone(side+'Hand')
+ const goal=new Quaternion().setFromEuler(new Euler(roll,s*fan,-s*.09,'XYZ'))
+ // Crossfade from the live fingers already posed by hand.drive. Interpolating
+ // from the relaxed hand instead would pop open a tracked fist on frame one.
+ const previous=new Map()
+ const finger=name=>{
+  const node=bone(name)
+  if(node&&weight<1)previous.set(node,node.quaternion.clone())
+  return node
+ }
+ poseDigits(finger,side,s,fold?fist:open,.19-.155*up,1)
+ for(const [node,q] of previous)node.quaternion.slerp(q,1-weight)
+ return ()=>{
+  tracked?.()
+  joint.quaternion.slerp(goal,weight)
+ }
+}
+
 export function createHandDriver(bone){
  let state={}
  function sample(items,aspect,wrists,now){

@@ -21,7 +21,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   if(!delay&&performance.now()<=lastMessage)return
   if(message.textContent!==text)message.textContent=text
   // The mobile preview has no permanent rehearsal badge. Preserve
-  // prompts (e.g. calibration without a camera) and WebGL warnings.
+  // prompts and WebGL warnings.
   if(notice&&!root.dataset.camera&&delay>100&&!signal.aborted){
    clearNotice()
    root.dataset.notice=''
@@ -82,7 +82,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   root.dataset.camera='tracking'
   ui.cameraSetup(false)
   driver.start(current.worker)
-  msg('正视镜头，露出双肩，放松嘴巴后点校准',3000)
+  msg('正视镜头，露出双肩后点「动作 → 校准」',3000)
  }
  async function start(){
   if(current){stop();return}

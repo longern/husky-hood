@@ -53,14 +53,14 @@ POSE_GRAPHS = {
 }
 
 
-def validate_vrm(path, version):
+def validate_vrm(path, version, name="S18 Husky • Live"):
     data = path.read_bytes()
     magic, fmt, size, count, kind = struct.unpack_from("<4sIII4s", data)
     if (magic, fmt, size, kind) != (b"glTF", 2, len(data), b"JSON"):
         raise ValueError(f"Invalid GLB header in {path}")
     doc = json.loads(data[20:20 + count])
     vrm = doc["extensions"]["VRM" if version == 0 else "VRMC_vrm"]
-    if vrm["meta"]["title" if version == 0 else "name"] != "S18 Husky • Live":
+    if vrm["meta"]["title" if version == 0 else "name"] != name:
         raise ValueError(f"Unexpected avatar in {path}")
     if len(vrm["humanoid"]["humanBones"]) != 52 or len(doc["skins"][0]["joints"]) != (77 if version else 59):
         raise ValueError(f"Unexpected humanoid rig in {path}")
@@ -91,13 +91,14 @@ def build(check):
               re.findall(r'id="pkg-([a-z]+)">([^<]+)</script>', old)}
     validate_vrm(LIVE / "S18-Live.vrm", 0)
     avatar = validate_vrm(LIVE / "S18-Live-1.0.vrm", 1)
+    shiba = validate_vrm(LIVE / "S18-Shiba-1.0.vrm", 1, "S18 Shiba • Live")
     def bundle(entry):
         return subprocess.run(
             ["npx", "--no-install", "esbuild", entry, "--format=esm", "--bundle",
              "--minify", "--legal-comments=inline"],
             cwd=HERE, stdout=subprocess.PIPE, check=True,
         ).stdout
-    assets = {"avatar": avatar, "loader": bundle("avatar-worker.mjs"), "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
+    assets = {"avatar": avatar, "shiba": shiba, "loader": bundle("avatar-worker.mjs"), "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
               "track": bundle("track.js"), "hmr": bundle("hmr-worker.mjs"),
               "glr": bundle("glr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}

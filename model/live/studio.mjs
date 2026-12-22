@@ -63,7 +63,7 @@ function sprayEdge(pigment,noise,isHead,p){
 // S18 contact estimates in metres, evaluated after the expression and bone
 // drivers. A single shadow map covers the key. These short-range terms also
 // soften light from the fill and the room without additional depth passes.
-function contactLighting(root, bone, legacy) {
+function contactLighting(root, bone, legacy, shiba) {
   // After rotateVRM0 the normalized bones still face -Z in their local frame.
   const sign = legacy ? -1 : 1
   const head = bone('head'), chest = bone('upperChest')
@@ -92,7 +92,7 @@ function contactLighting(root, bone, legacy) {
     if (isHead) {
       const throat = smoothstep(1.535,1.564,p.y).oneMinus().mul(smoothstep(.01,.068,p.z))
       const under = smoothstep(.036,.124,positionWorld.distance(jaw)).oneMinus().mul(throat)
-      const nostril = vec3(p.x.abs(),p.y,p.z).sub(vec3(.011,1.611,.242)).div(vec3(.009,.012,.010))
+      const nostril = vec3(p.x.abs(),p.y,p.z).sub(vec3(.011,1.611,shiba?.226:.242)).div(vec3(.009,.012,.010))
       const cavity = smoothstep(.68,1.25,nostril.length()).oneMinus()
       return vec3(.53,.60,.65).mul(under).oneMinus().mul(cavity.mul(-.97).add(1))
     }
@@ -106,7 +106,7 @@ function contactLighting(root, bone, legacy) {
 // The VRM uses the horizontal paint coordinate for pigment and the vertical
 // coordinate for baked visibility. Sample the unshaded row for albedo, then
 // apply visibility only to indirect light. Roughness and IOR are independent.
-function latex(base, frontSign, portable, surface, contact) {
+function latex(base, frontSign, portable, surface, contact, shiba) {
   const mat = new T.MeshPhysicalNodeMaterial({
     name: base.name, map: base.map, side: base.side, normalMap: base.normalMap,
     normalScale: base.normalScale, color: base.color, metalness: 0,
@@ -136,7 +136,7 @@ function latex(base, frontSign, portable, surface, contact) {
   const head = base.name === 'Hood'
   const p = positionGeometry.mul(vec3(frontSign,1,frontSign))
   const white = smoothstep(.09,.57,materialColor.g)
-  const nose = head ? smoothstep(.225,.244,p.z).mul(smoothstep(.026,.06,materialColor.r).oneMinus()) : float(0)
+  const nose = head ? smoothstep(shiba?.212:.225,shiba?.227:.244,p.z).mul(smoothstep(.026,.06,materialColor.r).oneMinus()) : float(0)
   // Coating, grain and paint stay in bind space when the character moves.
   const fine = texture(surface,uv(1).mul(head ? .286 : .345)).rg.sub(.5)
   const medium = texture(surface,uv(1).mul(.127)).rg.sub(.5)
@@ -165,13 +165,13 @@ function latex(base, frontSign, portable, surface, contact) {
   return mat
 }
 
-export function fitStudioMaterials(root, legacy = false, portable = false, bone) {
+export function fitStudioMaterials(root, legacy = false, portable = false, bone,shiba=false) {
   const replacements = new Map(), surface = surfaceNoise()
-  const contact = bone && contactLighting(root,bone,legacy)
+  const contact = bone && contactLighting(root,bone,legacy,shiba)
   function fit(base) {
     if (replacements.has(base)) return replacements.get(base)
     const rubber = base.name === 'Bicolor' || base.name === 'Hood'
-    const mat = rubber ? latex(base, legacy ? -1 : 1, portable, surface, contact) : base
+    const mat = rubber ? latex(base, legacy ? -1 : 1, portable, surface, contact, shiba) : base
     replacements.set(base, mat)
     return mat
   }
@@ -184,7 +184,7 @@ export function fitStudioMaterials(root, legacy = false, portable = false, bone)
   // This shared texture is referenced only by nodes, outside the VRM texture list.
   const owner = [...replacements].find(([base,mat])=>base !== mat)?.[1]
   owner?.addEventListener('dispose',()=>surface.dispose())
-  const updateEyes = bone && fitEyes(root,bone('head'),legacy)
+  const updateEyes = bone && fitEyes(root,bone('head'),legacy,shiba)
   return () => {
     contact?.update()
     updateEyes?.()
