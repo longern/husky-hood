@@ -70,12 +70,22 @@ export function gesturePlayer(onChange){
  }
  return {
   play(id){
-   if(playing)queued=id
+   // Tabletop is a held pose. Reverse from the current phase on a
+   // second tap, or rise before playing a different gesture.
+   if(playing==='tabletop'&&id===playing)queued=queued===undefined?null:undefined
+   else if(playing)queued=id
    else start(id)
   },
   reset(){if(playing)start(null)},
   apply(motion){
    if(!playing)return
+   if(playing==='tabletop'){
+    const exiting=queued!==undefined
+    time=Math.min(1,time+motion.dt*(exiting?-1/1.22:1/1.38))
+    if(exiting&&time<=0){start(queued);return}
+    motion.tabletop=time
+    return
+   }
    time+=motion.dt
    if(queued!==undefined)fade=Math.max(0,fade-motion.dt/.16)
    if(time>=duration(playing)||!fade){start(queued??null);return}

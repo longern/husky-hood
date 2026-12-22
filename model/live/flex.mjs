@@ -114,6 +114,23 @@ export function flexDriver(suit,bone){
  }
 }
 
+// Project the S18 outsole (and toe cap for kneeling) onto world up.
+export function footSupport(fitted=true,extra=[]){
+ const points=sole.concat(extra)
+ const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
+ return (foot,i)=>{
+  foot.getWorldPosition(p)
+  if(!fitted)return p.y
+  foot.getWorldQuaternion(q)
+  // Support points of the S18 outsole relative to the ankle, in mm.
+  // Mirror the offset (not the slope) for the other boot.
+  const n=localUp.set(0,1,0).applyQuaternion(q.invert())
+  let h=Infinity
+  for(const point of points)h=Math.min(h,(i?-n.x:n.x)*point[0]+n.y*point[1]+n.z*point[2])
+  return p.y+.001*h
+ }
+}
+
 // Keep the soles at floor level as the knees bend. Use the same normalized
 // skeleton as the pose driver so that tracking does not drift between frames.
 export function legDriver(bone, fitted=true){
@@ -122,18 +139,7 @@ export function legDriver(bone, fitted=true){
  const restX=root.position.x,restZ=root.position.z
  const ankles=feet.map(foot=>foot.getWorldPosition(new Vector3()))
  const centreZ=(ankles[0].z+ankles[1].z)*.5-restZ
- const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
- function height(foot,i){
-  foot.getWorldPosition(p)
-  if(!fitted)return p.y
-  foot.getWorldQuaternion(q)
-  // Support points of the S18 outsole relative to the ankle, in mm.
-  // Mirror the offset (not the slope) for the other boot.
-  const n=localUp.set(0,1,0).applyQuaternion(q.invert())
-  let h=Infinity
-  for(const point of sole)h=Math.min(h,(i?-n.x:n.x)*point[0]+n.y*point[1]+n.z*point[2])
-  return p.y+.001*h
- }
+ const height=footSupport(fitted),q=new Quaternion()
  const floor=Math.min(...feet.map(height))
  const counter=new Quaternion(),vertical=new Vector3(0,1,0)
  return (legs,yaw=0)=>{

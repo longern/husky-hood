@@ -231,6 +231,8 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 
 手机底栏的「动作」提供挥手、点头、欢呼。播放器按 15 Hz 采样曲线插值，复用直播角色的手臂解算和手指绑定。动作只在播放期间混入当前姿势，不会重启摄像头或改动 VRM 文件。校准、暂停演示和继续演示也在这个菜单里。
 
+内置 S18 哈士奇与柴犬另有可保持的「四点支撑」。`quadruped.mjs` 在归一化骨架上插值下蹲、前伸和落地的关键姿势，按鞋底和鞋头接触点修正骨盆高度。保持时四肢由姿势控制，头部和表情保留实时输入，播放器暂时停用镜头匹配。再次点选会从当前进度反向起身，恢复站姿取景。手腕角度、手指展开和鞋头轮廓按这两套模型的尺寸设置。
+
 动作数据采用 CC0。挥手和欢呼取自 Kay Lousberg 的 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations)，点头取自 Tomás Laulhé（Quaternius）的 [RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive)，由 Don McCurdy 转换。要重新生成曲线，请取回 [Rig_Medium_Simulation.glb](https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/character-animations-1.1/Animations/gltf/Rig_Medium/Rig_Medium_Simulation.glb) 和 [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/RobotExpressive/RobotExpressive.glb)，安装 NumPy、SciPy，从仓库根目录运行以下命令。脚本会核对源文件的 SHA-256。
 
 ```sh

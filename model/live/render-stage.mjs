@@ -7,6 +7,7 @@ import {yieldPreview,warmPreview,measureStudioQueue} from './preview-setup.mjs'
 import {loadRig} from './avatar-runtime.mjs'
 import {createHandDriver,relaxDigits,gestureHand} from './hand-motion.mjs'
 import {poseHead} from './face-motion.mjs'
+import {createTabletop,transferEnd} from './quadruped.mjs'
 import {headwear} from './santa-hat.mjs'
 import {createHarness,harnessClearance} from './harness.mjs'
 
@@ -41,6 +42,35 @@ export async function createStage(canvas,width,signal,report,lost){
  const webgpu=!!backend.isWebGPUBackend
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(14,1,.01,100)
  const ground=createGround()
+ // The default oval belongs under a standing figure. Add smaller
+ // contact shadows as the weight moves onto the toes, knees and palms.
+ const contacts=new T.InstancedMesh(new T.PlaneGeometry(1,1),ground.material,6)
+ contacts.frustumCulled=false
+ contacts.visible=false
+ scene.add(contacts)
+ const point=new T.Vector3(),size=new T.Vector3(),stamp=new T.Matrix4()
+ function floorShadows(t){
+  contacts.visible=ground.visible&&t>0
+  if(!contacts.visible)return
+  ground.position.z=.9*T.MathUtils.smoothstep(t,.15,1)
+  ground.scale.set(1+.15*t,1+1.2*t,1)
+  let count=0
+  function pad(node,offset,z,w,h){
+   rig.bone(node).getWorldPosition(point)
+   const fade=1-T.MathUtils.smoothstep(point.y-offset,.005,.12)
+   if(!fade)return
+   point.set(point.x,.001,point.z+z)
+   stamp.compose(point,ground.quaternion,size.set(w*fade,h*fade,1))
+   contacts.setMatrixAt(count++,stamp)
+  }
+  for(const side of ['left','right']){
+   pad(side+'Hand',.045,.095,.28,.42)
+   pad(side+'LowerLeg',.069,-.018,.34,.36)
+   pad(side+'Toes',.064,-.024,.31,.28)
+  }
+  contacts.count=count
+  contacts.instanceMatrix.needsUpdate=true
+ }
  let disposeStudio,rig,portraitHat
  const hand=createHandDriver(name=>rig.bone(name))
  renderer.onDeviceLost=lost
@@ -84,21 +114,24 @@ export async function createStage(canvas,width,signal,report,lost){
   rig.update(0)
  }
 
- function animate({head,lean,sy,sp,follow,joints,legs,arms,hands,now,dt,ease},harness){
+ function animate({tabletop,head,lean,sy,sp,follow,joints,legs,arms,hands,now,dt,ease},harness){
   const {bone,fitArm}=rig
   rig.reset()
-  poseHead(bone,head,lean,sy,sp,follow,joints)
-  if(harness)legs=legs.map(leg=>({...leg,open:-harnessClearance(-leg.open,.035,.02)}))
-  rig.setLegs(legs,joints?sy+joints.waist:0)
   if(hands.sample)hand.sample(...hands.sample)
-  for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked,glove} of arms){
-   relaxDigits(bone,side,s,.19-.155*up)
-   const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
-   const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
-   const swing=harness?harnessClearance(down,1.25):down
-   fitArm(side,s,swing,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders,harness ? .021 : 0)
+  if(!tabletop||tabletop<transferEnd||!rig.tabletop){
+   poseHead(bone,head,lean,sy,sp,follow,joints)
+   if(harness)legs=legs.map(leg=>({...leg,open:-harnessClearance(-leg.open,.035,.02)}))
+   rig.setLegs(legs,joints?sy+joints.waist:0)
+   for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked,glove} of arms){
+    relaxDigits(bone,side,s,.19-.155*up)
+    const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
+    const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
+    const swing=harness?harnessClearance(down,1.25):down
+    fitArm(side,s,swing,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders,harness ? .021 : 0)
+   }
+   fitArm.separate?.()
   }
-  fitArm.separate?.()
+  if(tabletop)rig.tabletop?.(tabletop,head)
   rig.driveFace(head.expressions)
   rig.update(dt)
  }
@@ -148,11 +181,11 @@ export async function createStage(canvas,width,signal,report,lost){
    }
    await yieldPreview(signal)
    const suit=next.vrm.scene.getObjectByName('Suit')
-   const canWearHarness=next.canCorrect&&next.version==='1.0'&&suit.geometry.attributes.position.count===49359
+   const fittedS18=next.canCorrect&&next.version==='1.0'&&suit.geometry.attributes.position.count===49359
    const packed=await prepareSuit(renderer,next,signal)
    let accessory
    next.fitHarness=enabled=>{
-    if(!canWearHarness)return
+    if(!fittedS18)return
     if(enabled&&!accessory){
      accessory=createHarness(suit,packed,scene.environment)
      suit.add(accessory.group)
@@ -165,6 +198,7 @@ export async function createStage(canvas,width,signal,report,lost){
    previous?.vrm.scene.removeFromParent()
    rig=next
    rig.wear=headwear(rig)
+   if(fittedS18)rig.tabletop=createTabletop(rig)
    scene.add(rig.vrm.scene)
    pose()
    camera.position.set(0,1.42,4.3)
@@ -173,7 +207,7 @@ export async function createStage(canvas,width,signal,report,lost){
    await warmPreview(renderer,scene,camera,signal,{remote,queueMs})
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
-   const info={name,version,enhanced,canCorrect,canWearHarness,frame,webgpu,shoulders:shoulders(),
+   const info={name,version,enhanced,canCorrect,canWearHarness:fittedS18,canTabletop:!!rig.tabletop,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined
    hand.reset()
@@ -204,10 +238,11 @@ export async function createStage(canvas,width,signal,report,lost){
   rig.wear(hat)
   if(motion)animate(motion,harness)
   else if(mode!==undefined)pose(mode,0,harness)
+  floorShadows(motion?.tabletop??0)
   rig.fitHarness(harness)
   renderer.render(scene,camera)
-  const thumbnail=portraitHat!==hat?portrait():null
-  portraitHat=hat
+  const thumbnail=portraitHat!==hat&&!motion?.tabletop?portrait():null
+  if(thumbnail)portraitHat=hat
   await backend.device?.queue.onSubmittedWorkDone()
   return {shoulders:shoulders(),image:thumbnail?.getImageData(0,0,132,132)}
  }

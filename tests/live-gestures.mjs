@@ -1,7 +1,10 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import {Bone,Vector3} from 'three'
 import {gesturePlayer,applyGesture,duration} from '../model/live/gestures.mjs'
+import {createTabletop} from '../model/live/quadruped.mjs'
+import {loadRig} from '../model/live/avatar-runtime.mjs'
 import {gestureHand} from '../model/live/hand-motion.mjs'
 import {headwear} from '../model/live/santa-hat.mjs'
 
@@ -50,6 +53,81 @@ test('switching cues releases the old action, pausing cancels the queue',()=>{
  player.reset()
  step(160)
  assert.deepEqual(labels.slice(-2),['wave',null])
+})
+
+test('tabletop holds, reverses in place and stands up before the next gesture',()=>{
+ const labels=[],player=gesturePlayer(id=>labels.push(id))
+ function step(n=1){
+  let p
+  for(let i=0;i<n;i++){
+   p=frame()
+   player.apply(p)
+  }
+  return p
+ }
+ player.play('tabletop')
+ const halfway=step(42).tabletop
+ assert.ok(halfway>.45&&halfway<.55)
+ player.play('tabletop')
+ assert.ok(step().tabletop<halfway)
+ step(70)
+ assert.deepEqual(labels,['tabletop',null])
+ player.play('tabletop')
+ const held=step(400)
+ assert.equal(held.tabletop,1)
+ assert.deepEqual(held.head,frame().head)
+ player.play('wave')
+ assert.ok(step(30).tabletop>0)
+ assert.equal(labels.at(-1),'tabletop')
+ assert.equal(step(50).tabletop,undefined)
+ assert.equal(labels.at(-1),'wave')
+ player.reset()
+ assert.equal(labels.at(-1),null)
+})
+
+test('both S18 rigs plant both knees and palms and allow head motion without sliding',async()=>{
+ globalThis.self=globalThis
+ globalThis.createImageBitmap=async()=>({width:32,height:32,close(){}})
+ globalThis.ProgressEvent??=class extends Event {}
+ const v=new Vector3()
+ for(const breed of ['Live','Shiba']){
+  const src=await readFile(new URL('../live/S18-'+breed+'-1.0.vrm',import.meta.url))
+  const rig=await loadRig(src.buffer.slice(src.byteOffset,src.byteOffset+src.byteLength))
+  const pose=createTabletop(rig)
+  function apply(t,yaw=0){
+   rig.reset()
+   pose(t,{yaw,pitch:0,roll:0})
+   rig.update(1/30)
+   rig.vrm.scene.updateMatrixWorld(true)
+  }
+  // Classify vertices in the T-pose, measure the skinned surfaces in metres.
+  function lowest(name,include){
+   const mesh=rig.vrm.scene.getObjectByName(name),p=mesh.geometry.attributes.position
+   const min=[Infinity,Infinity]
+   for(let i=0;i<p.count;i++){
+    if(!include(Math.abs(p.getX(i)),p.getY(i)))continue
+    const side=+(p.getX(i)>0)
+    min[side]=Math.min(min[side],mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).y)
+   }
+   for(const y of min)assert.ok(y>=-.0001&&y<.003,breed+' '+name+' clearance '+y)
+  }
+  for(const t of [.16,.25,.5,.68]){
+   apply(t)
+   lowest('Outsole',()=>true)
+  }
+  apply(1)
+  lowest('Suit',(_,y)=>y>.415&&y<.65)
+  lowest('Suit',(_,y)=>y<.15)
+  lowest('Paw_pads',x=>x>.64&&x<.755)
+  lowest('Paw_pads',x=>x>=.755)
+  const joints=['leftHand','rightHand','leftLowerLeg','rightLowerLeg'].map(rig.bone)
+  const start=joints.map(j=>j.getWorldPosition(new Vector3()))
+  const head=rig.bone('head').quaternion.clone()
+  apply(1,.5)
+  assert.ok(head.angleTo(rig.bone('head').quaternion)>.15)
+  joints.forEach((j,i)=>assert.ok(j.getWorldPosition(v).distanceTo(start[i])<1e-6))
+  rig.dispose()
+ }
 })
 
 test('a glove cue crossfades from already tracked fingers and wrist',()=>{

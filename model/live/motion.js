@@ -15,6 +15,7 @@ const gestures=gesturePlayer(id=>{
  if(id)root.dataset.gesture=id
  else delete root.dataset.gesture
  $('gestureToggle').classList.toggle('playing',!!id)
+ root.querySelector('[data-gesture=tabletop]').setAttribute('aria-pressed',String(id==='tabletop'))
  for(const el of root.querySelectorAll('[data-gesture]'))el.classList.toggle('playing',el.dataset.gesture===id)
 })
 ui.gesture=gestures.play
@@ -24,6 +25,7 @@ function shoulders(a,b){
  b.fromArray(points[1])
 }
 const $=id=>root.querySelector('#'+id)
+let tabletop=0,poseShot=1
 let shot=ui.shot,demo=true,cam=false,worker,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1
 let arms={}
 const budget=liveBudget()
@@ -65,12 +67,12 @@ $('zoomOut').onclick=()=>zoom(1/1.15)
 controls.addEventListener('change',zoomLabel)
 function framing(i=shot,preserve=false){
  shot=i
- selectShot(i)
+ selectShot(tabletop?poseShot:i)
  const aspect=width/height,full=i===1,face=i===2
  const clean=root.classList.contains('hide')
  const small=width<=720, short=height<430
  // Keep the same framing under the mobile settings drawer.
- const toolbar=full&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
+ const toolbar=(full||tabletop)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
  const portrait=ui.compact&&height>width
  const chrome=ui.compact?Math.max(0,$('prefs').getBoundingClientRect().bottom-viewport.getBoundingClientRect().top):0
  const top=clean?height*.035:ui.compact?Math.max(chrome+(cam?44:4),height*.07):short?height*.09:small?(cam?88:66):height*.068
@@ -103,19 +105,46 @@ function framing(i=shot,preserve=false){
   focus+=extra*.5
  }
  const usable=Math.max(height*.5,height-top-(full?bottom:0))
- const h=Math.max(span*height/usable,across/aspect)
- const cy=full?focus+(top-bottom)*.5*h/height:Math.min(focus+top*.5*h/height,focus+span*.5-h*(.5-top/height))
+ let h=Math.max(span*height/usable,across/aspect)
+ let cy=full?focus+(top-bottom)*.5*h/height:Math.min(focus+top*.5*h/height,focus+span*.5-h*(.5-top/height))
+ let yaw=0,pitch=0
+ if(tabletop){
+  // Follow the transfer of weight without moving the planted toes.
+  // Keep the user's orbit and zoom relative to the new framing.
+  const {lerp,smoothstep}=T.MathUtils
+  const enter=smoothstep(tabletop,0,.58),lower=smoothstep(tabletop,.31,1)
+  const wide=poseShot===1,close=poseShot===2
+  const extra=ui.hat==='santa'?.105:0
+  const size=wide?1.32:close?.59:.93
+  const fit=Math.max((size+extra)*height/Math.max(height*.48,height-top-(wide?bottom:0)),
+    (wide?(portrait?1.235:1.55):close?.47:.92)/aspect)
+  const targetY=(wide?.46:close?.731:.60)+extra*.5+(top-(wide?bottom:0))*.5*fit/height
+  const centreZ=wide?.9:close?1.424:1.22
+  const standH=Math.max(2.03*height/Math.max(height*.48,height-top-bottom),1.17/aspect)
+  h=lerp(lerp(h,standH,enter),fit,lower)
+  cy=lerp(lerp(cy,.95+(top-bottom)*.5*standH/height,enter),targetY,lower)
+  cz=lerp(cz,centreZ,smoothstep(tabletop,.13,1))
+  yaw=(close?0:wide?(portrait?.51:.79):.48)*enter
+  pitch=(close?.05:portrait?.19:.15)*lower
+ }
  const distance=h/(2*Math.tan(camera.fov*Math.PI/360))
  controls.minDistance=distance/4
  controls.maxDistance=distance*2
  if(preserve){
   const delta=camera.position.clone().sub(controls.target).multiplyScalar(distance/homeDistance)
+  if(yaw!==preserve.yaw||pitch!==preserve.pitch){
+   const orbit=new T.Spherical().setFromVector3(delta)
+   orbit.theta+=yaw-preserve.yaw
+   orbit.phi+=preserve.pitch-pitch
+   delta.setFromSpherical(orbit.makeSafe())
+  }
+  controls.target.z+=cz-preserve.cz
   controls.target.y+=cy-preserve.cy
   camera.position.copy(controls.target).add(delta)
   controls.update()
- }else setview(0,cy,h,'stand',0,cx,cz,false)
+ }else setview(yaw*180/Math.PI,cy,h,'stand',pitch,cx,cz,false)
  homeDistance=distance
- previousFrame={cy}
+ previousFrame={cy,cz,yaw,pitch}
  zoomLabel()
 }
 let previousFrame
@@ -139,7 +168,7 @@ signal.addEventListener('abort',()=>{
  controls.removeEventListener('change',zoomLabel)
 },{once:true})
 function updateMatch(reset=false){
- if(!cam||!$('match').checked||!body||!bodyFresh(performance.now(),bt))return false
+ if(tabletop||!cam||!$('match').checked||!body||!bodyFresh(performance.now(),bt))return false
  const ok=match.sample(body,bt,+$('lens').value,reset)
  if(ok)selectShot(-1)
  root.querySelector('.zoom').hidden=ok||!controls.enabled
@@ -152,6 +181,7 @@ function setMatch(enabled){
   match.clear()
   root.querySelector('.zoom').hidden=false
  }
+ else if(tabletop)msg('起身后恢复镜头匹配',2100)
  else if(!updateMatch(true))msg('匹配镜头需要开启摄像头并露出双肩',2100)
 }
 $('match').onchange=()=>{
@@ -159,7 +189,11 @@ $('match').onchange=()=>{
  if(!$('match').checked)framing()
 }
 $('lens').addEventListener('input',()=>updateMatch(true),{signal})
-ui.frame=number=>{setMatch(false);framing(number)}
+ui.frame=number=>{
+ setMatch(false)
+ if(tabletop){poseShot=number;framing()}
+ else framing(number)
+}
 ui.background=bg=>{view.shadow=bg!=='green'}
 ui.background(root.querySelector('[data-bg].selected').dataset.bg)
 signal.addEventListener('abort',()=>{ui.frame=ui.background=null},{once:true})
@@ -284,6 +318,20 @@ async function present(motion){
  const owner=worker
  try{
   gestures.apply(motion)
+  const next=motion.tabletop??0
+  if(tabletop!==next){
+   if(!tabletop){
+    poseShot=1
+    if(!controls.enabled){
+     match.clear()
+     root.querySelector('.zoom').hidden=false
+     framing()
+    }
+   }
+   tabletop=next
+   framing(shot,previousFrame)
+   if(!tabletop)updateMatch(true)
+  }
   await view.render(motion)
   if(owner&&owner===worker)budget.rendered()
  }catch(error){
@@ -419,6 +467,7 @@ if(!view.webgpu){
 draw()
 function changed(){
  gestures.reset()
+ tabletop=0
  match.clear()
  match=createCameraMatch(camera,controls,shoulders)
  framing()
