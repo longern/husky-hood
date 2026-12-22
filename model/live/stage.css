@@ -140,7 +140,6 @@ header {
 .expanded .zoom {background:none}
 .expanded #avatarToggle {margin-right:0}
 .expanded #avatarToggle :is(span,.chevron) {display:none}
-.expanded #avatarToggle .profile {display:block}
 .expanded #mode {max-width:min(410px,100cqw - 472px - 2 * var(--edge))}
 
 /* Keep the actual WebGPU surface inside the available preview area. */
@@ -448,8 +447,8 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   .studio:not(.dark) {--shade:#303245a8}
   .studio .mobileTitle,.studio svg.mobileOnly {display:block}
-  .brand,#engine,.studio :is(#cam,#motion,#zoomToggle,#prefs,#fullscreen,#zero)>svg:not(.mobileOnly),
-  #avatarToggle .profile,#avatarToggle span,#zero span,#prefs span,#fullscreen span {display:none}
+  .brand,#engine,.studio :is(#cam,#zoomToggle,#prefs,#fullscreen,#zero)>svg:not(.mobileOnly),
+  #avatarToggle .profile,#avatarToggle .chevron,#avatarToggle span,#prefs span,#fullscreen span {display:none}
   .studio header,.studio .viewTools {
     grid-area:viewport;align-self:start;justify-self:stretch;position:relative;
     background:none;padding:0;border:0;margin:var(--nav-top) 0 0;
@@ -462,39 +461,28 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   .studio:not(.dark) .mobileTitle {color:var(--ink);text-shadow:0 1px 6px #fff}
   .studio .viewTools {
-    margin-inline:max(var(--left),var(--edge)) max(var(--right),var(--edge));justify-content:space-between
+    margin-inline:max(var(--left),var(--edge)) max(var(--right),var(--edge));justify-content:flex-end
   }
-  .viewTools .character,.viewTools #prefs {pointer-events:auto}
-  .viewTools #prefs,.viewTools #avatarToggle,.studio .actions {
+  .viewTools #prefs,.studio .actions {
     color:white;border:0;border-radius:999px;
     background:var(--frost),var(--shade);box-shadow:var(--rim)
   }
-  .viewTools #prefs,.viewTools #avatarToggle {height:var(--nav-size);padding:0;margin:0}
-  .viewTools #prefs {width:var(--nav-size)}
+  .viewTools #prefs {width:var(--nav-size);height:var(--nav-size);padding:0;margin:0;pointer-events:auto}
   .viewTools #prefs svg {width:23px;height:23px}
-  .viewTools #avatarToggle {gap:5px;width:62px}
-  #avatarToggle .mobileOnly {width:21px;height:21px}
-  .studio #avatarToggle .chevron {display:block;width:15px;height:15px;stroke-width:2.75;transition:transform .18s}
-  .viewTools :is(#avatarToggle,#prefs)[aria-expanded=true] {background:#282936a6}
-  /* In the homepage dialog the separate back target forms the left end of this pill. */
-  :host .studio:not(.expanded) #avatarToggle {width:99px;padding-left:43px;gap:2px}
-  :host .studio:not(.expanded) #avatarToggle::before {
-    content:"";position:absolute;left:43px;top:27%;height:46%;width:1px;background:currentColor;opacity:.28
-  }
+  .viewTools #prefs[aria-expanded=true] {background:#282936a6}
   #avatarControls {
-    left:0;right:auto;transform-origin:top left;border-radius:23px;
-    max-height:calc(100dvh - var(--nav-top) - var(--nav-size) - var(--bottom) - 24px);
-    background:#fafbfff7;box-shadow:0 12px 40px #191c3730;overscroll-behavior:contain
+    top:auto;bottom:var(--popup-bottom);left:0;width:min(300px,100%);
+    transform-origin:12% bottom;border-radius:23px;color:var(--ink);
+    max-height:calc(100dvh - var(--dock) - var(--top) - 12px);
+    background:#fafbfff7;box-shadow:var(--float);overscroll-behavior:contain
   }
-  #avatarControls button {height:44px;border-radius:14px}
+  #avatarControls button {flex-direction:row;height:44px;padding:0 12px;border-radius:14px}
   #avatarControls #clean {
     margin:5px 0 0;border-top:1px solid var(--rule);border-radius:0 0 12px 12px;
     padding-top:4px;height:47px
   }
   #avatarControls #clean::before {display:none}
   #avatarControls #clean span {display:inline}
-  .studio[data-phase="ready"] #demo {display:flex}
-  .studio[data-paused] #demo .pause,.studio:not([data-paused]) #demo .play {display:none}
 
   /* Keep the resting stage clear, but never obscure a camera request or error. */
   .studio:not([data-camera],[data-notice]) .feedback,#signals {display:none}
@@ -509,9 +497,9 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   #measures #input:not(.off) {grid-row:2/7}
   #measures:has(#gnmView:not([hidden])) #input:not(.off) {grid-row:2}
   .studio:has(#panel:not([hidden])) #readout {display:none}
-  .studio:not([data-phase="ready"]) #zero {visibility:hidden}
 
   .studio .actions {
+    --popup-bottom:calc(100% + var(--overhang) + 12px);
     --shade:#383949bd;
     position:relative;display:grid;align-items:center;justify-items:center;
     grid-template-columns:1fr 1fr var(--shutter) 1fr 1fr;
@@ -523,19 +511,20 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   #dock {display:contents}
   #dock::before {display:none}
-  .actions #fullscreen {grid-area:1/1}
-  .actions .shots {grid-area:1/2;justify-content:center;width:100%}
+  .actions .character,.actions .shots {display:flex;justify-content:center;width:100%}
+  .actions .character {grid-area:1/1}
+  .actions .shots {grid-area:1/2}
   .actions #motion {grid-area:1/4}
-  .actions #zero {grid-area:1/5;margin:0}
-  .actions :is(#fullscreen,#zoomToggle,#motion,#zero) {
-    padding:0;min-width:0;width:min(100%,var(--tray));height:var(--tray);
+  .actions #fullscreen {grid-area:1/5}
+  .actions :is(#avatarToggle,#zoomToggle,#motion,#fullscreen) {
+    padding:0;margin:0;min-width:0;width:min(100%,var(--tray));height:var(--tray);
     color:white;border-radius:50%;display:flex;flex-direction:row
   }
-  .actions :is(#fullscreen,#zoomToggle,#motion,#zero) .mobileOnly {
+  .actions :is(#avatarToggle,#zoomToggle,#fullscreen) .mobileOnly,.actions #motion svg {
     width:clamp(23px,6.65vw,29px);height:auto;stroke-width:1.9
   }
-  .actions #motion .mobileOnly path {display:block}
-  #zoomToggle[aria-expanded=true] {color:white;background:#ffffff33}
+  .actions #motion .pause {stroke-width:4}
+  :is(#avatarToggle,#zoomToggle)[aria-expanded=true] {color:white;background:#ffffff33}
   .actions :is(#cam,#zoomToggle,#motion)>span {
     position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden
   }
@@ -551,14 +540,13 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
     content:"";position:absolute;inset:3px;border-radius:50%;border:2px solid #ffffff4d;
     border-top-color:white;animation:turn .8s linear infinite
   }
-  .studio:is([data-camera=requesting],[data-camera=setup]) .actions #motion {opacity:.55;pointer-events:none}
   .actions button {padding:0;height:48px;min-width:0;gap:5px;line-height:1.15;font-size:12px;font-weight:550}
-  .actions :is(#fullscreen,#zoomToggle,#zero,#motion):active:not(:disabled) {background:#ffffff32;transform:scale(.92)}
+  .actions :is(#avatarToggle,#zoomToggle,#motion,#fullscreen):active:not(:disabled) {background:#ffffff32;transform:scale(.92)}
   @media(hover:hover){
-    .actions :is(#fullscreen,#zoomToggle,#zero,#motion):hover {background:#ffffff26}
+    .actions :is(#avatarToggle,#zoomToggle,#motion,#fullscreen):hover {background:#ffffff26}
   }
   #framingOptions {
-    position:absolute;bottom:calc(100% + var(--overhang) + 12px);left:0;right:0;
+    position:absolute;bottom:var(--popup-bottom);left:0;right:0;
     padding:8px;background:#fafbfff7;border:1px solid #fff;color:var(--ink);
     box-shadow:var(--float);border-radius:23px;transform-origin:30% bottom
   }
@@ -567,10 +555,15 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   .presets svg {width:19px;height:19px}
   .presets .selected {background:var(--tint);color:var(--accent);box-shadow:none}
   #zoomSteps {gap:6px;border-top:1px solid var(--rule);margin-top:8px;padding-top:7px}
-  #zoomSteps:has(.zoom[hidden]) {display:none}
   #zoomSteps .zoom {flex:1;background:#eef0f6;border-radius:15px}
   #zoomSteps button {height:44px;flex:1;width:auto}
   #zoomSteps #scale {font-size:14px}
+  #zoomSteps #zero {
+    flex:0 0 auto;flex-direction:row;gap:6px;margin:0;padding:0 14px;
+    font-size:14px;border-radius:15px;background:#eef0f6
+  }
+  #zoomSteps #zero span {display:inline}
+  #zoomSteps .zoom[hidden]+#zero {flex:1}
   .icon {width:38px;height:38px}
   .panelTitle {font-size:16px;margin:0 var(--pad) 8px}
   #panelClose {background:#edeef3;border-radius:50%}
@@ -666,9 +659,8 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
     --nav-top:max(8px,var(--top));--nav-size:40px;
     --shutter:60px;--tray:48px;--foot:max(12px,var(--bottom))
   }
-  .studio .actions {width:min(356px,100% - 18px)}
-  .actions :is(#fullscreen,#zoomToggle,#motion,#zero) .mobileOnly {width:22px}
-  #framingOptions {bottom:calc(100% + var(--overhang) + 6px)}
+  .studio .actions {width:min(356px,100% - 18px);--popup-bottom:calc(100% + var(--overhang) + 6px)}
+  .actions :is(#avatarToggle,#zoomToggle,#fullscreen) .mobileOnly,.actions #motion svg {width:22px}
   .presets button,#zoomSteps button {height:38px;font-size:13px}
   #settingsDrawer #panel {
     --space:12px;--pad:max(18px,var(--left),var(--right),calc((100vw - 580px) / 2));

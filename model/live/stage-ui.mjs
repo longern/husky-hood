@@ -53,7 +53,7 @@ export function bindStage(root,$,signal){
  const tools=root.querySelector('.viewTools'),fullscreen=$('fullscreen'),hide=$('clean')
  const avatar=$('avatarToggle'),files=$('avatarControls')
  const actions=root.querySelector('.actions'),dock=$('dock'),zero=$('zero')
- const motion=$('motion'),demo=$('demo')
+ const motion=$('motion'),characterMenu=avatar.closest('.character')
  const tree=root.getRootNode(),host=tree.host
  const tips=bindHelp(root,$,signal)
  const drawer=bindSettingsDrawer(root,$,settings,tips,signal)
@@ -81,6 +81,7 @@ export function bindStage(root,$,signal){
   zoom.focus({preventScroll:true})
  }
  zoom.onclick=()=>showZoom(options.hidden)
+ zero.addEventListener('click',()=>{if(ui.compact)closeFraming()},{signal})
  function dismiss(){
   tips.close()
   showZoom(false)
@@ -118,42 +119,43 @@ export function bindStage(root,$,signal){
  }
  ui.cameraSetup=preparing=>{
   setup=preparing
+  motionLabel()
   // Never expose the camera feed on a phone without an explicit tap.
   if(ui.compact)details(!$('readout').hidden&&!measures.hidden)
   else details(signals.getAttribute('aria-expanded')==='true'||!$('input').classList.contains('off'))
  }
- // On phones the reticle is always calibration. Keep the rehearsal
- // toggle in the character menu until a live tracker takes over.
- function motionLabel(state){
-  const tracking=state==='calibrate'
-  const rehearsal=state==='pause'?'暂停演示':'继续演示'
-  const label=ui.compact||tracking?'校准':rehearsal
-  motion.dataset.state=state
+ // A stream can open before the tracker or renderer is ready. Preserve
+ // the rehearsal state if the user cancels during that handoff.
+ let action=motion.dataset.state
+ function motionLabel(state=action){
+  action=state
+  const shown=setup?'calibrate':state
+  const label=shown==='calibrate'?'校准':shown==='pause'?'暂停演示':'继续演示'
+  motion.disabled=setup||root.dataset.phase!=='ready'
+  motion.dataset.state=shown
   motion.title=motion.querySelector('span').textContent=label
   motion.setAttribute('aria-label',label)
-  demo.hidden=tracking
-  demo.querySelector('span').textContent=rehearsal
   root.toggleAttribute('data-paused',state==='play')
  }
  ui.motionLabel=motionLabel
+ motionLabel()
  function layout(){
   ui.compact=!wide.matches
   drawer.layout(ui.compact)
-  motionLabel(motion.dataset.state)
   character(false)
   showZoom(false)
   // Share one set of buttons and one tracker. Only move lightweight controls
   // on a breakpoint change, never the live video or the renderer canvas.
   if(ui.compact){
    tools.append(prefs)
-   actions.prepend(fullscreen)
-   actions.append(zero)
+   actions.prepend(characterMenu)
+   actions.append(fullscreen)
    files.append(hide)
    options.append(steps)
    measures.prepend(stats)
   }else{
-   steps.append(zero)
    dock.append(prefs)
+   tools.prepend(characterMenu)
    tools.append(steps,hide,fullscreen)
    signals.prepend(stats)
   }

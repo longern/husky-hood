@@ -182,16 +182,11 @@ function calibrate(){
  msg('已校准 · 试试眨眼、张嘴和转肩',2300)
 }
 $('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
-function toggleDemo(){
+$('motion').onclick=()=>{
+ if(cam)return calibrate()
  demo=!demo
  ui.motionLabel(demo?'pause':'play')
  msg(demo?'动作演示中':'演示已暂停',80)
-}
-$('demo').onclick=toggleDemo
-$('motion').onclick=()=>{
- if(cam)calibrate()
- else if(!ui.compact)toggleDemo()
- else if(!root.dataset.camera||root.dataset.camera==='error')msg('请先开启摄像头，再正视镜头校准',2200)
 }
 function resetBody(){
  stabilize=createBodyDriver()

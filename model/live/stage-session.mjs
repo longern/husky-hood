@@ -84,7 +84,8 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
    signal.throwIfAborted()
    root.dataset.phase='ready'
    $('loading').hidden=true
-   $('motion').disabled=$('importVRM').disabled=$('clean').disabled=false
+   ui.motionLabel()
+   $('importVRM').disabled=$('clean').disabled=false
    onReady?.(view)
   }catch(error){
    if(signal.aborted)return

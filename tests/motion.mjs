@@ -194,22 +194,21 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     assert.ok(shutter.height > dock.height && shutter.height < dock.height*1.35)
     const midY = box => box.y + box.height/2
     let previousX = -1
-    for (const id of ['fullscreen','zoomToggle','cam','motion','zero']) {
+    for (const id of ['avatarToggle','zoomToggle','cam','motion','fullscreen']) {
       const button = await bounds('#'+id)
       assert.ok(button.x >= previousX && button.width >= 44 && button.height >= 44)
       assert.ok(Math.abs(midY(button)-midY(dock))<1)
       previousX=button.x+button.width
       assert.equal(await page.locator('#'+id+' > svg:visible').count(),1)
     }
+    assert.equal(await page.isVisible('#motion .pause'),true)
     await page.tap('#motion')
-    await page.locator('#msg').filter({hasText:'请先开启摄像头'}).waitFor()
+    assert.equal(await page.getAttribute('#motion','aria-label'),'继续演示')
+    assert.equal(await page.isVisible('#motion .play'),true)
+    await page.tap('#motion')
+    assert.equal(await page.getAttribute('#motion','aria-label'),'暂停演示')
     assert.equal(await page.evaluate(() => window.cameraRequests),0)
-    await page.tap('#avatarToggle')
-    await page.tap('#demo')
-    assert.equal(await page.innerText('#demo'),'继续演示')
-    await page.tap('#demo')
-    assert.equal(await page.innerText('#demo'),'暂停演示')
-    await page.tap('#avatarToggle')
+    assert.equal(await page.isVisible('#zero'),false)
     assert.equal(await page.isVisible('[data-shot="0"]'),false)
     await page.tap('#zoomToggle')
     await page.tap('[data-shot="1"]')
@@ -220,6 +219,7 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
     await page.tap('#zoomToggle')
     await page.tap('#zoomIn')
     assert.equal(await page.innerText('#scale'),'115%')
+    assert.equal(await page.isVisible('#framingOptions #zero'),true)
     await page.tap('#zero')
     await hidden('#zoomSteps')
     assert.equal(await page.innerText('#scale'),'100%')
@@ -610,6 +610,44 @@ test('motion loads in stages and releases the camera on return', {timeout: 30000
   }
 })
 
+test('fullscreen keeps one avatar icon and a working character menu', async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+    await page.route('**/mocap.js*', r => r.abort())
+    await page.route('**/*.vrm*', r => r.abort())
+    await page.goto(new URL('live/',process.env.SITE_URL || 'http://127.0.0.1:3000/').href)
+    await page.waitForSelector('#liveRetry')
+    const visible = () => page.locator('#avatarToggle svg:visible').evaluateAll(
+      icons => icons.map(icon => icon.getAttribute('class')))
+    for (const [width,height] of [[390,844],[844,390],[1280,800]]) {
+      await page.setViewportSize({width,height})
+      const mobile = width <= 760 || height <= 530
+      const normal = mobile ? ['mobileOnly'] : ['profile','chevron']
+      const parent = mobile ? '.actions' : '.viewTools'
+      await page.waitForSelector(parent+' #avatarToggle')
+      assert.ok(await page.isVisible(parent+' #fullscreen'))
+      assert.deepEqual(await visible(),normal)
+      await page.tap('#fullscreen')
+      await page.waitForSelector('.studio.expanded')
+      assert.deepEqual(await visible(),mobile ? normal : ['profile'])
+      await page.tap('#avatarToggle')
+      await page.waitForSelector('#avatarControls')
+      if(mobile){
+        const popup = await page.locator('#avatarControls').boundingBox()
+        const shutter = await page.locator('#cam').boundingBox()
+        assert.ok(popup.y >= 0 && popup.y+popup.height < shutter.y)
+      }
+      await page.tap('#avatarToggle')
+      await page.tap('#fullscreen')
+      await page.waitForSelector('#fullscreen[aria-pressed="false"]')
+      assert.deepEqual(await visible(),normal)
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test('mobile settings follow touch, settle on release and respect reduced motion', async () => {
   const browser = await openBrowser()
   try {
@@ -725,6 +763,7 @@ test('camera and selected trackers start before the renderer and hand off one st
     assert.equal(await page.isVisible('#input'),true)
     assert.equal(await page.isVisible('#loadLabel'),true)
     assert.equal(await page.isEnabled('#motion'),false)
+    assert.equal(await page.isVisible('#motion .calibrate'),true)
     const expected=['Live-Face.bin','Live-Full.bin','Live-Tracking.bin']
     assert.deepEqual(packages.sort(),expected)
     await (await avatar.promise).continue()
@@ -732,11 +771,15 @@ test('camera and selected trackers start before the renderer and hand off one st
     await page.locator('.studio[data-phase="ready"][data-camera="tracking"]').waitFor()
     await page.locator('#fps').filter({hasText:'fps'}).waitFor()
     assert.equal(await page.innerText('#motion'),'校准')
+    assert.equal(await page.isEnabled('#motion'),true)
+    assert.equal(await page.isVisible('#motion .calibrate'),true)
     assert.equal(await page.evaluate(() => document.querySelector('#input').srcObject === window.camera),true)
     assert.deepEqual(await page.evaluate(() => window.calls),[false,false,false])
     assert.deepEqual(packages.sort(),expected)
     await page.click('#cam')
     assert.equal(await page.evaluate(() => window.camera.active),false)
+    assert.equal(await page.getAttribute('#motion','aria-label'),'暂停演示')
+    assert.equal(await page.isVisible('#motion .pause'),true)
     assert.deepEqual(errors,[])
   } finally {
     await browser.close()
