@@ -2,7 +2,7 @@ import {measureBody} from '../model/live/landmarks.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { Bone, Euler, Vector3 } from 'three'
+import { Bone, Euler, Quaternion, Vector3 } from 'three'
 import { poseHead } from '../model/live/face-motion.mjs'
 import { poseArm, relaxedArm, trackedArm, createArmDriver } from '../model/live/elbow.js'
 import { flexDriver, legDriver } from '../model/live/flex.mjs'
@@ -25,6 +25,30 @@ function fixture(){
  const suit={morphTargetDictionary:dictionary,morphTargetInfluences:values}
  return {bone,flex:flexDriver(suit,bone),legs:legDriver(bone),weight:k=>values[dictionary[k]],values}
 }
+
+test('wrist corrections follow local swing continuously through roll, deviation and quaternion sign changes',()=>{
+ const {bone,flex,weight}=fixture()
+ for(const [side,s] of [['left',1],['right',-1]]){
+  const hand=bone(side+'Hand')
+  for(const roll of [-1.52,0,1.42]){
+   let last=-1
+   for(let angle=-85;angle<=85;angle++){
+    const z=s*angle*Math.PI/180
+    const axis=new Vector3(0,.17,z)
+    const swing=new Quaternion().setFromAxisAngle(axis.clone().normalize(),axis.length())
+    hand.quaternion.setFromAxisAngle(new Vector3(1,0,0),roll).multiply(swing)
+    if(angle%2)hand.quaternion.fromArray(hand.quaternion.toArray().map(v=>-v))
+    flex()
+    const v=weight(side+'WristExtend')-weight(side+'WristFlex')
+    assert.ok(v>=last-1e-7&&v-last<.02)
+    if(angle===0)assert.ok(Math.abs(v)<1e-7)
+    if(angle===40)assert.ok(v>.45&&v<.5)
+    if(angle===85)assert.equal(v,1)
+    last=v
+   }
+  }
+ }
+})
 
 test('all garment corrections are sparse, finite and use one island across UV splits',()=>{
  const p=mesh.primitives[0]

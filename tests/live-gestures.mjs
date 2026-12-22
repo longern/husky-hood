@@ -115,11 +115,30 @@ test('both S18 rigs plant both knees and palms and allow head motion without sli
    apply(t)
    lowest('Outsole',()=>true)
   }
-  apply(1)
+  // The wrist should carry load above the heel even when the host only
+  // evaluates VRM constraints. The pads must still protrude below it.
+  for(const enhanced of [false,true]){
+   rig.enhanced=enhanced
+   apply(1)
+   const suit=rig.vrm.scene.getObjectByName('Suit')
+   const p=suit.geometry.attributes.position
+   for(const side of ['left','right']){
+    const wrist=rig.bone(side+'Hand').getWorldPosition(new Vector3())
+    const elbow=rig.bone(side+'LowerArm').getWorldPosition(new Vector3())
+    assert.ok(Math.hypot(wrist.x-elbow.x,wrist.z-elbow.z)<.028)
+    let heel=Infinity
+    for(let i=0;i<p.count;i++){
+     if(Math.abs(p.getX(i)-Math.sign(wrist.x)*.670)>.044)continue
+     suit.getVertexPosition(i,v).applyMatrix4(suit.matrixWorld)
+     if(Math.abs(v.z-wrist.z)<.004&&Math.abs(v.x-wrist.x)<.03)heel=Math.min(heel,v.y)
+    }
+    assert.ok(heel>.001&&heel<.008,breed+' '+side+' heel '+heel)
+   }
+   lowest('Paw_pads',x=>x>.64&&x<.755)
+   lowest('Paw_pads',x=>x>=.755)
+  }
   lowest('Suit',(_,y)=>y>.415&&y<.65)
   lowest('Suit',(_,y)=>y<.15)
-  lowest('Paw_pads',x=>x>.64&&x<.755)
-  lowest('Paw_pads',x=>x>=.755)
   const joints=['leftHand','rightHand','leftLowerLeg','rightLowerLeg'].map(rig.bone)
   const start=joints.map(j=>j.getWorldPosition(new Vector3()))
   const head=rig.bone('head').quaternion.clone()

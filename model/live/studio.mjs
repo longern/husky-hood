@@ -224,6 +224,33 @@ function room(renderer){
  return probe
 }
 
+// Follow the torso, not head rotation or the camera. A crouch with the
+// chest still upright should leave the normal portrait setup alone.
+export function followChest(fill,hemi,shadow){
+  const p=new T.Vector3()
+  let last
+  return chest=>{
+    let low=0
+    if(chest){
+      chest.getWorldPosition(p)
+      const drop=T.MathUtils.smoothstep(1.313-p.y,.08,.77)
+      const forward=T.MathUtils.smoothstep(p.z,.12,1.12)
+      low=Math.sqrt(drop*forward)
+    }
+    if(low===last)return
+    last=low
+    const mix=(a,b)=>T.MathUtils.lerp(a,b,low)
+    fill.position.set(mix(.82,.58),mix(1.91,1.22),mix(.85,2.46))
+    fill.lookAt(0,mix(1.79,.64),mix(.04,1.35))
+    fill.intensity=mix(4.7,4.55)
+    hemi.groundColor.setScalar(mix(1,2.5))
+    // Centre the existing shadow map on the lowered figure. Keep the
+    // hands inside its border without sacrificing shadow texel density.
+    shadow.target.position.set(0,mix(1.12,.61),mix(0,.83))
+    shadow.target.updateMatrixWorld()
+  }
+}
+
 export function createStudio(renderer, scene, width = globalThis.innerWidth) {
   T.RectAreaLightNode.setLTC(RectAreaLightTexturesLib.init())
   renderer.toneMapping = T.NeutralToneMapping
@@ -243,11 +270,12 @@ export function createStudio(renderer, scene, width = globalThis.innerWidth) {
   // Dimensions and positions in metres. The key must remain first.
   const key = panel('Key',-.87,2.36,1.34,.98,1.47,8.55,0xffffff,1.40)
   // Keep the fill close to the face so it falls off across the torso.
-  panel('Fill',.82,1.91,.85,1.07,.76,4.70,0xffffff,1.79)
+  const fill=panel('Fill',.82,1.91,.85,1.07,.76,4.70,0xffffff,1.79)
   // Tall rear strips define the shoulders and sleeves without extra shadows.
   panel('RimRight',1.27,1.42,-.62,.21,2.07,5.20,0xffffff,1.33)
   panel('RimLeft',-1.23,1.42,-.62,.24,2.10,5.45,0xffffff,1.32)
-  scene.add(new T.HemisphereLight(0xffffff,0xffffff,.61))
+  const hemi=new T.HemisphereLight(0xffffff,0xffffff,.61)
+  scene.add(hemi)
 
   const shadow = new T.SpotLight(0xffffff,0,3.5,.665)
   shadow.name = 'Key visibility'
@@ -271,8 +299,11 @@ export function createStudio(renderer, scene, width = globalThis.innerWidth) {
   key.shadow.shadowNode = shadowNode(shadow)
   scene.add(shadow.target)
   shadow.updateMatrixWorld()
-  return () => {
-    shadow.dispose()
-    probe.dispose()
+  return {
+    update:followChest(fill,hemi,shadow),
+    dispose(){
+      shadow.dispose()
+      probe.dispose()
+    }
   }
 }

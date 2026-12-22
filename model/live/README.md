@@ -8,7 +8,7 @@
 
 - `avatar-runtime.mjs` 处理本地读取、模型版本、MToon 材质和人形骨骼适配。没有独立眨眼时使用合并眨眼，没有完整元音时将缺少的开口量合并到 aa。缺少可选骨骼时跳过相应动作，摄像头会按肩宽重新匹配。其他角色保留自己的材质，不套用 S18 的碰撞体和衣服修正。
 - `portable.py` 将 S18 服装的色带和环境遮蔽分开存储为标准 PBR 贴图。网页和离线播放器用同一套棚灯与材质。其他 VRM 引擎使用各自的灯光和着色器。
-- `studio.mjs` 使用四盏矩形灯、预过滤反射板环境和 PBR Neutral 色调映射。动捕期间保持固定曝光。只有主光使用一张阴影贴图，下颌与腋下另按实时骨骼位置和开口量估算接触阴影。乳胶的微法线、粗糙度和喷色过渡随表面移动。
+- `studio.mjs` 使用四盏矩形灯、预过滤反射板环境和 PBR Neutral 色调映射。动捕期间保持固定曝光。当 S18 上胸同时降低、前移时，前侧柔光板逐渐下移并转向角色，增强地面反射，起身时恢复。只有主光使用一张阴影贴图，投影中心随上胸移动。下颌与腋下另按实时骨骼位置和开口量估算接触阴影。乳胶的微法线、粗糙度和喷色过渡随表面移动。
 - `eye-optics.mjs` 为 S18 的双眼生成异色虹膜，用头部方向和视角计算角膜折射与棚灯高光。眼片按头部中线分左右，眼睑按横向位置和高度重建行列，允许 Blender 导出时重新排列顶点。两眼分别从睁眼和闭眼的上睑边缘生成一张共用的 1 KiB 查找表。着色时将移动后的眼片位置投回头部坐标，按到睑缘的距离计算遮光。无法识别眼片或眼睑布局时沿用原材质。
 - `hinge_fit.py` 按左右肘膝的多个屈曲角拟合上段、半角支撑骨与下段的蒙皮权重。使用 glTF 的 `WEIGHTS_0` 稀疏覆盖保留原始密集权重，重烘焙从原权重开始。修正形态键和法线只保留剩余变形，避免与基础支撑重复叠加。
 - 81 个动态衣服形态键可按 `VRMC_vrm.expressions.custom` 中的 `s18_形态键名` 绑定。例如 `s18_leftElbowPress110` 控制左肘 110° 接触，`s18_rightKneeFlex` 控制右膝弯曲。静态肌肉轮廓 `ArmContours` 保持默认权重 1。VRM 自定义表情声明形状与权重的对应关系，额外的动作驱动由播放器执行。第三方软件需要支持并映射这些通道才能复现全部挤压效果。
@@ -47,7 +47,9 @@ VRM 1.0 发布前，`shoulder_fit.py` 把多姿势接触结果的一部分拟合
 ```sh
 OPENBLAS_NUM_THREADS=1 python3 model/live/softbody.py --axilla-only build/live/S18-unfitted.vrm
 blender -b live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm build/S18-pressed.blend --axilla-only
-OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm live/S18-Live-1.0.vrm
+OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm build/live/S18-shoulders.vrm
+OPENBLAS_NUM_THREADS=1 python3 model/live/wrist_fit.py build/live/S18-shoulders.vrm live/S18-Live-1.0.vrm
+node model/live/shiba.mjs
 ```
 
 在 `trunk.py` 的 `front_panel` 中，`sections` 的首列为离地高度，后续各列按 `radii` 对应的横向位置填写前后深度，均以毫米计。左右镜像后做双三次样条插值。胸肌下缘和腹部横纹在曲面上单独过渡。乳头处沿用 HM08 的同心边环，在同一层乳胶上做小幅起伏。调整位置时同时改动边环位移和隆起中心，避免在稀疏面上出现尖角。网页使用棚灯和材质反射，外部 VRM 软件使用各自的灯光。
@@ -78,6 +80,10 @@ VRM 1.0 的 `Suit` 在原有两个腋下形态键上增加了 80 个稀疏形态
 
 手掌的轴向转动由每侧三根 `ForearmTwist` 骨分担。它们与手掌同属前臂，绕手掌的绑定轴旋转，依次跟随 1/3、2/3 和完整的转角。二次 B 样条分配相邻辅助骨的蒙皮权重。转腕的回归测试跟踪前臂四个截面上的同一圈网格。调整腕骨位置后要重做绑定和逆绑定矩阵。
 
+`wrist_fit.py` 在肩部拟合之后处理两腕。每侧新增一条与手腕同轴的三节点支撑链。首尾各复制手掌四分之一的 X 轴扭转，中间复制一半局部旋转。单纯弯腕时支撑骨跟随一半角度，单纯转腕时完整跟随旋转，混合时近似两者的中间姿态。腕部蒙皮在前臂扭转骨、支撑骨和手掌之间渐变，每个顶点最多四个权重。支持 `VRMC_node_constraint` 的 VRM 1.0 播放器可直接使用这一层。
+
+网页用 `wristBend` 从手掌相对前臂的四元数中去掉轴向扭转，再将剩余旋转向量投影到屈伸轴。两侧独立驱动 `WristFlex` 和 `WristExtend`。从 0° 到 82° 平滑加载按新蒙皮离线求解的弹性层。这个范围是形态键的插值范围，摄像头关节限幅由 `hand-motion.mjs` 单独控制。形变与动作名称、时间和地面位置无关。外部软件需要额外映射自定义表情才能复现这部分微调。
+
 `AxillaFold` 根据前伸、内收和上臂轴向转动联合驱动。膝窝和腋下的局部平滑在受力姿势下完成，再用蒙皮矩阵反算回绑定空间。裆部权重沿网格到中线的距离逐渐过渡，避免把左右大腿内侧误当作同一片表面。
 
 Blender 与网页各有 82 个连体服形态键。可编辑工程里保留原有控制笼和细分，单独校正腋下、肘窝和大腿内侧的接触量。手指转轴及前臂辅助骨同步自 VRM 1.0。修改后请检查握拳、自然垂臂、并腿及最大转腕。
@@ -106,7 +112,9 @@ VRM 1.0 用十个 `Curl` 形态键补偿线性蒙皮在指节弯曲时的压扁�
 OPENBLAS_NUM_THREADS=1 python model/live/softbody.py
 cp live/S18-Live-1.0.vrm build/live/S18-unfitted.vrm
 blender -b build/live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm live/S18-Live.blend
-OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm live/S18-Live-1.0.vrm
+OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm build/live/S18-shoulders.vrm
+OPENBLAS_NUM_THREADS=1 python3 model/live/wrist_fit.py build/live/S18-shoulders.vrm live/S18-Live-1.0.vrm
+node model/live/shiba.mjs
 blender -b live/S18-Live.blend --python-exit-code 1 -P tests/live-arm-blender.py
 blender -b --factory-startup --python-exit-code 1 -P tests/live-contact.py
 node --test tests/live-*.mjs
@@ -278,7 +286,7 @@ blender -b --factory-startup --python-exit-code 1 -P ../../model/live/blender_li
 
 `bake.py` 将头套顶点色投射到低面数模型。`avatar.py` 生成身体基础权重、掌垫、异色瞳、口型和表情。`export.py` 写出两份供构建使用的 `.base` 文件和用于 Blender 导入的 GLB。运行最后一步 `blender_live.py` 才会生成可播放的 VRM 和 Blender 工程。
 
-`rig_fit.py` 通过 HM08 原始顶点编号转移 MPFB 的 Rigify 人体权重，沿衣服边线平滑过渡，保留独立手套、脚爪和领口的绑定。左右各有肩、肘、前髋、后髋和膝盖五根辅助骨。Blender 使用局部旋转复制约束，VRM 1.0 使用 `VRMC_node_constraint`。完成关节修正后，VRM 1.0 包含 52 根人形骨、7 根尾骨、10 根关节辅助骨、2 根上臂扭转骨和 6 根前臂扭转骨，共 77 根。Blender 另保留 6 根口部控制骨，共 83 根。VRM 0.x 使用 59 根骨骼。导出时先将辅助骨权重分配到父骨与活动骨，再单独加宽腋下和肘窝的权重过渡，减轻屈肘时的挤压。
+`rig_fit.py` 通过 HM08 原始顶点编号转移 MPFB 的 Rigify 人体权重，沿衣服边线平滑过渡，保留独立手套、脚爪和领口的绑定。左右各有肩、肘、前髋、后髋和膝盖五根辅助骨。Blender 使用局部旋转复制约束，VRM 1.0 使用 `VRMC_node_constraint`。完成关节修正后，VRM 1.0 包含 52 根人形骨、7 根尾骨、10 根关节辅助骨、2 根上臂扭转骨、6 根前臂扭转骨和 6 根腕部支撑链骨骼，共 83 根。Blender 仍用腕部拟合前的控制笼，保留 6 根口部控制骨，共 83 根。VRM 0.x 使用 59 根骨骼。导出时先将辅助骨权重分配到父骨与活动骨，再单独加宽腋下和肘窝的权重过渡，减轻屈肘时的挤压。
 
 构建时在 Blender 中采样 45°、80°、105°、124° 四个屈肘姿势。用 Corrective Smooth 平滑袖子，在肘尖附近提高 Preserve Volume 的影响。SciPy 的非负最小二乘求解器将四组目标位置共同拟合到上臂、肘部辅助骨和前臂。采样结束后移除临时修改器，工程与 VRM 直接使用拟合后的蒙皮权重。VRM 1.0 播放器需要支持[节点旋转约束](https://github.com/vrm-c/vrm-specification/blob/master/specification/VRMC_node_constraint-1.0/README.md)才能还原辅助骨的效果。
 

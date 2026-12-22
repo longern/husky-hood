@@ -71,13 +71,13 @@ export async function createStage(canvas,width,signal,report,lost){
   contacts.count=count
   contacts.instanceMatrix.needsUpdate=true
  }
- let disposeStudio,rig,portraitHat
+ let studio,rig,portraitHat
  const hand=createHandDriver(name=>rig.bone(name))
  renderer.onDeviceLost=lost
  function dispose(){
   renderer.onDeviceLost=()=>{}
   VRMUtils.deepDispose(scene)
-  disposeStudio?.()
+  studio?.dispose()
   renderer.dispose()
   if(webgpu){
    backend.context.unconfigure()
@@ -91,7 +91,7 @@ export async function createStage(canvas,width,signal,report,lost){
  }
  signal.addEventListener('abort',dispose,{once:true})
  await yieldPreview(signal)
- disposeStudio=createStudio(renderer,scene,width)
+ studio=createStudio(renderer,scene,width)
  const studioQueue=remote?measureStudioQueue(backend.device.queue):null
  scene.add(ground)
  scene.onBeforeRender=()=>rig.prepareDraw?.()
@@ -238,6 +238,7 @@ export async function createStage(canvas,width,signal,report,lost){
   rig.wear(hat)
   if(motion)animate(motion,harness)
   else if(mode!==undefined)pose(mode,0,harness)
+  studio.update(rig.canCorrect?rig.bone('upperChest'):null)
   floorShadows(motion?.tabletop??0)
   rig.fitHarness(harness)
   renderer.render(scene,camera)

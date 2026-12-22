@@ -2,7 +2,35 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import * as T from 'three/webgpu'
-import {fitStudioMaterials} from '../model/live/studio.mjs'
+import {fitStudioMaterials,followChest} from '../model/live/studio.mjs'
+
+test('the lowered studio keeps both gloves inside the shadow frustum and resets on standing or avatar change',()=>{
+ const fill=new T.RectAreaLight(),hemi=new T.HemisphereLight(),proxy=new T.SpotLight(0xffffff,0,3.5,.665)
+ proxy.position.set(-.87,2.36,1.34)
+ proxy.updateMatrixWorld()
+ const follow=followChest(fill,hemi,proxy),chest=new T.Bone()
+ function aim(y,z){
+  chest.position.set(0,y,z)
+  follow(chest)
+  return hemi.groundColor.r
+ }
+ assert.equal(aim(1.313,0),1)
+ assert.equal(aim(.8,0),1)
+ const mixed=aim(.85,.65)
+ assert.ok(mixed>1&&mixed<2.5)
+ assert.equal(aim(.537,1.137),2.5)
+ proxy.shadow.updateMatrices(proxy)
+ for(const x of [-.30,.30])for(const z of [1.18,1.44]){
+  const v=new T.Vector3(x,.01,z).project(proxy.shadow.camera)
+  assert.ok(Math.max(Math.abs(v.x),Math.abs(v.y))<.95)
+ }
+ assert.equal(aim(1.313,0),1)
+ aim(.537,1.137)
+ follow(null)
+ assert.equal(hemi.groundColor.r,1)
+ assert.deepEqual(fill.position.toArray(),[.82,1.91,.85])
+ assert.deepEqual(proxy.target.position.toArray(),[0,1.12,0])
+})
 
 function uniforms(node, type) {
   const values = new Set()

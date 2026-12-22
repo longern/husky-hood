@@ -255,8 +255,15 @@ for side,s in [('left',1),('right',-1)]:
             assert .95<ratio<1.04,(side,u,angle,ratio)
     for direction in [-1,1]:
         label = 'Flex' if direction<0 else 'Extend'
-        check(side+' wrist',(x*s>570)&(x*s<740),{side+'Hand':[0,0,s*direction*.63]},
-              {side+'Wrist'+label:1})
+        # Mixed axial roll and swing share a pivot. Test the default VRM
+        # and the same rotations with the elastic layer enabled.
+        for bend, yaw in [(36,20),(65,0),(82,8)]:
+            for roll in (-87,0,81):
+                q = Rotation.from_euler('x',roll,degrees=True)*Rotation.from_rotvec(
+                    np.radians([0,s*yaw,s*direction*bend]))
+                for mix in [0,smooth(0,82,bend)]:
+                    check(side+' wrist',(x*s>545)&(x*s<746),{side+'Hand':q.as_rotvec()},
+                          {side+'Wrist'+label:mix})
         check(side+' ankle',(y<230)&(x*s>45),{side+'Foot':[-.419 if direction<0 else .559,0,0]},
               {side+'Ankle'+label:1})
 

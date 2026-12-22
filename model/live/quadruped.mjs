@@ -10,14 +10,14 @@ const keys=[
  [.25, .54, .92,  .00,  .25,  .31,  1.15,  .18, .58, .02],
  [.50, .98,1.92,  .39,  .51,  .52,  1.06,  .57, .67, .22],
  [.60, .86,2.04,  .73,  .68,  .69,  1.09,  .81, .63, .46],
- [.73, .36,2.05, 1.49,  .95,  .99,  1.15, 1.04, .62, .81],
- [.82, .217,2.05,1.70,  1.14, 1.105, 1.22, 1.14, .51, .93],
- [.90, .185,2.03,1.715, 1.26, 1.155, 1.25, 1.18, .42, .98],
- [1,   .11,1.952,1.715,1.40, 1.208, 1.295,1.17, .345,1]
+ [.73, .36,2.05, 1.49,  .95,  .99,  1.18, 1.00, .58, .81],
+ [.82, .217,2.05,1.70,  1.14, 1.105, 1.27, 1.04, .45, .93],
+ [.90, .185,2.03,1.715, 1.26, 1.15,  1.34, 1.05, .34, .98],
+ [1,   .11,1.952,1.715,1.40, 1.195, 1.38, 1.045,.28, 1]
 ]
 const sides=[['left',1],['right',-1]]
 // Digit, spread, flexion. Let the different length fingers share the floor.
-const fingers=[['Index',.105,.05],['Middle',.024,.033],['Ring',-.058,.045],['Little',-.16,.098]]
+const fingers=[['Index',.105,.164],['Middle',.024,.136],['Ring',-.058,.153],['Little',-.16,.21]]
 // The rounded toe extends beyond the outsole once the heel comes up (mm).
 const toeCap=[[-3.12,-72.67,195.63],[-3.07,-58.78,198.88],[-3.06,-54.77,199.30],
  [-3.06,-48.93,199.37],[-3.11,-41.53,198.70]]
@@ -68,13 +68,15 @@ export function createTabletop(rig){
    bone(side+'Foot').rotation.x=foot-knee+thigh
    setArm(side,s,down,reach,bend,0,0,0,1-smoothstep(t,0,.35),0)
    const wrist=bone(side+'Hand')
-   target.setFromEuler(e.set(0,-s*1.49,-s*.127,'YXZ'))
+   // Keep the heel under the elbow. Let the digits, not a pitched
+   // palm, take up the remaining height of their pads.
+   target.setFromEuler(e.set(0,-s*1.49,-s*.063,'YXZ'))
    target.premultiply(wrist.parent.getWorldQuaternion(q).invert())
    wrist.quaternion.slerp(target,plant)
    for(const [digit,fan,flex] of fingers){
     bone(side+digit+'Proximal').rotation.set(0,-s*fan,-s*flex)
    }
-   bone(side+'ThumbMetacarpal').rotation.set(0,-s*.19,s*.067)
+   bone(side+'ThumbMetacarpal').rotation.set(0,-s*.19,s*.005)
   }
   // Roll around the front of the boot, then solve height AFTER blending
   // with the incoming pose so the soles stay clear through the squat.

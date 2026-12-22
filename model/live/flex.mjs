@@ -12,6 +12,15 @@ const fullPress=1-axillaCompression(1.36)
 const sides=[['left',1],['right',-1]]
 const xAxis=new Vector3(1,0,0)
 
+// Remove axial forearm roll first. Project the remaining swing rotation
+// vector onto the local flexion axis. Invariant to q -> -q and to either
+// hand turning over. The zero-swing limit is zero, including pure roll.
+export function wristBend({x,y,z,w}){
+ const twist=Math.hypot(w,x),swing=Math.hypot(y,z)
+ if(twist<1e-7||swing<1e-7)return 0
+ return 2*Math.atan2(swing,twist)*(w*z-x*y)/(twist*swing)
+}
+
 // One Gaussian per sampled pose. The centres are also used for the
 // offline volume solve. Compute the weights in the chest frame, keeping
 // signed axial turn separate from the elevation shared with the clavicle.
@@ -76,7 +85,8 @@ export function flexDriver(suit,bone){
      for(const a of elbow.contact)put(side+'ElbowPress'+a,1-Math.abs(d-a)/pressStep)
     }
    }else put(side+'ElbowFlex',smoothstep(bend,.08,2.042))
-   pair(side+'WristFlex',side+'WristExtend',-s*e.setFromQuaternion(q('Hand'),'ZYX').z/.628)
+   const wrist=-s*wristBend(q('Hand'))
+   pair(side+'WristFlex',side+'WristExtend',Math.sign(wrist)*smoothstep(Math.abs(wrist),0,MathUtils.degToRad(82)))
    if(index[side+'IndexCurl']!==undefined){
     for(const digit of ['Index','Middle','Ring','Little']){
      const hinge=q(digit+'Intermediate')
