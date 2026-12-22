@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import {studioEnvironment} from './studio-light.mjs'
 import {Fn, attribute, cameraPosition, float, mix, normalView, normalWorld, positionView,
  positionViewDirection, positionWorld, smoothstep, texture, uniform, uv, vec2, vec3} from 'three/tsl'
 
@@ -158,7 +159,12 @@ function fitEyelids(lid,edge){
  const a=attribute('fromLidEdge','vec2')
  const rim=smoothstep(.009,.117,a.x)
  const lidMaterial=new T.MeshPhysicalNodeMaterial({name:'Lid edge',map:original.map,side:original.side,ior:1.43})
- const base=texture(original.map,uv()).rgb
+ // The lid is a continuation of the hood inside the socket. Match the
+ // soft key visibility and the local room return on both surfaces.
+ lidMaterial.setupEnvironment=studioEnvironment
+ lidMaterial.receivedShadowNode=Fn(([shadow])=>shadow.mul(.58).add(.42))
+ // The same linear white balance as the surrounding pale hood paint.
+ const base=texture(original.map,uv()).rgb.mul(vec3(1.065,1.107,1.146))
  const inner=vec3(.011,.007,.006)
  const outer=mix(base,vec3(.31,.251,.193),.09).mul(mix(float(.764),float(.705),a.y))
  const lip=smoothstep(.0,.17,a.x).mul(smoothstep(.17,.41,a.x).oneMinus())

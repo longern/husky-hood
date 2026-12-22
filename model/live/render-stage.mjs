@@ -19,9 +19,9 @@ function surface(size){
 function createGround(){
  const tex=surface(256),ctx=tex.getContext('2d')
  const grad=ctx.createRadialGradient(128,128,0,128,128,128)
- grad.addColorStop(0,'#15142768')
- grad.addColorStop(.5,'#191b2a24')
- grad.addColorStop(1,'#191b2a00')
+ grad.addColorStop(0,'#24232955')
+ grad.addColorStop(.5,'#24232923')
+ grad.addColorStop(1,'#24232900')
  ctx.fillStyle=grad
  ctx.fillRect(0,0,256,256)
  const ground=new T.Mesh(new T.PlaneGeometry(.93,.59),new T.MeshBasicMaterial({
@@ -42,31 +42,41 @@ export async function createStage(canvas,width,signal,report,lost){
  const webgpu=!!backend.isWebGPUBackend
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(14,1,.01,100)
  const ground=createGround()
- // The default oval belongs under a standing figure. Add smaller
- // contact shadows as the weight moves onto the toes, knees and palms.
- const contacts=new T.InstancedMesh(new T.PlaneGeometry(1,1),ground.material,6)
+ // Project the torso and the closest support points onto the floor.
+ // The contact footprints fade with separation, including during tracking.
+ const contacts=new T.InstancedMesh(new T.PlaneGeometry(1,1),ground.material,8)
  contacts.frustumCulled=false
  contacts.visible=false
  scene.add(contacts)
  const point=new T.Vector3(),size=new T.Vector3(),stamp=new T.Matrix4()
- function floorShadows(t){
-  contacts.visible=ground.visible&&t>0
+ const flat=ground.quaternion,orientation=new T.Quaternion(),axis=new T.Vector3(0,1,0)
+ function floorShadows(){
+  contacts.visible=ground.visible&&rig.canCorrect
   if(!contacts.visible)return
-  ground.position.z=.9*T.MathUtils.smoothstep(t,.15,1)
-  ground.scale.set(1+.15*t,1+1.2*t,1)
+  const hip=rig.bone('hips').getWorldPosition(point)
+  const chest=rig.bone('upperChest').getWorldPosition(size)
+  ground.position.lerpVectors(hip,chest,.5).setY(.002)
+  const dx=Math.abs(chest.x-hip.x),dz=Math.abs(chest.z-hip.z)
+  ground.scale.set(1+dx+.35*dz,1+3*dz,1)
   let count=0
-  function pad(node,offset,z,w,h){
-   rig.bone(node).getWorldPosition(point)
+  function pad(node,offset,w,h,from){
+   const joint=rig.bone(node)
+   if(!joint)return
+   joint.getWorldPosition(point)
    const fade=1-T.MathUtils.smoothstep(point.y-offset,.005,.12)
    if(!fade)return
-   point.set(point.x,.001,point.z+z)
-   stamp.compose(point,ground.quaternion,size.set(w*fade,h*fade,1))
+   if(from){
+    rig.bone(from).getWorldPosition(size)
+    orientation.setFromAxisAngle(axis,Math.atan2(point.x-size.x,point.z-size.z)).multiply(flat)
+   }
+   stamp.compose(point.setY(.001),from?orientation:flat,size.set(w*fade,h*fade,1))
    contacts.setMatrixAt(count++,stamp)
   }
   for(const side of ['left','right']){
-   pad(side+'Hand',.045,.095,.28,.42)
-   pad(side+'LowerLeg',.069,-.018,.34,.36)
-   pad(side+'Toes',.064,-.024,.31,.28)
+   pad(side+'MiddleProximal',.028,.27,.41,side+'Hand')
+   pad(side+'LowerLeg',.069,.34,.34)
+   pad(side+'Foot',.078,.25,.25)
+   pad(side+'Toes',.052,.26,.30,side+'Foot')
   }
   contacts.count=count
   contacts.instanceMatrix.needsUpdate=true
@@ -187,7 +197,7 @@ export async function createStage(canvas,width,signal,report,lost){
    next.fitHarness=enabled=>{
     if(!fittedS18)return
     if(enabled&&!accessory){
-     accessory=createHarness(suit,packed,scene.environment)
+     accessory=createHarness(suit,packed)
      suit.add(accessory.group)
     }
     if(accessory)accessory.group.visible=enabled
@@ -238,8 +248,7 @@ export async function createStage(canvas,width,signal,report,lost){
   rig.wear(hat)
   if(motion)animate(motion,harness)
   else if(mode!==undefined)pose(mode,0,harness)
-  studio.update(rig.canCorrect?rig.bone('upperChest'):null)
-  floorShadows(motion?.tabletop??0)
+  floorShadows()
   rig.fitHarness(harness)
   renderer.render(scene,camera)
   const thumbnail=portraitHat!==hat&&!motion?.tabletop?portrait():null

@@ -2,34 +2,51 @@ import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {readFileSync} from 'node:fs'
 import * as T from 'three/webgpu'
-import {fitStudioMaterials,followChest} from '../model/live/studio.mjs'
+import {fitStudioMaterials} from '../model/live/studio.mjs'
+import {studioLights,probeVolume} from '../model/live/studio-light.mjs'
+import bake from '../model/live/studio-bake.json' with {type:'json'}
 
-test('the lowered studio keeps both gloves inside the shadow frustum and resets on standing or avatar change',()=>{
- const fill=new T.RectAreaLight(),hemi=new T.HemisphereLight(),proxy=new T.SpotLight(0xffffff,0,3.5,.665)
- proxy.position.set(-.87,2.36,1.34)
- proxy.updateMatrixWorld()
- const follow=followChest(fill,hemi,proxy),chest=new T.Bone()
- function aim(y,z){
-  chest.position.set(0,y,z)
-  follow(chest)
-  return hemi.groundColor.r
+test('the fixed key covers the raised hands, head, outstretched arms and floor supports together',()=>{
+ const scene=new T.Scene()
+ const {key,shadow}=studioLights(scene)
+ const lights=scene.children.filter(o=>o.isRectAreaLight)
+ assert.equal(lights.length,4)
+ for(const [i,lamp] of lights.entries()){
+  const [name,position,,width,height,intensity]=bake.panels[i]
+  assert.deepEqual([lamp.name,lamp.position.toArray(),lamp.width,lamp.height,lamp.intensity],
+                   [name,position,width,height,intensity])
  }
- assert.equal(aim(1.313,0),1)
- assert.equal(aim(.8,0),1)
- const mixed=aim(.85,.65)
- assert.ok(mixed>1&&mixed<2.5)
- assert.equal(aim(.537,1.137),2.5)
- proxy.shadow.updateMatrices(proxy)
- for(const x of [-.30,.30])for(const z of [1.18,1.44]){
-  const v=new T.Vector3(x,.01,z).project(proxy.shadow.camera)
-  assert.ok(Math.max(Math.abs(v.x),Math.abs(v.y))<.95)
+ assert.deepEqual(shadow.position.toArray(),key.position.toArray())
+ assert.equal(shadow.intensity,0)
+ shadow.shadow.updateMatrices(shadow)
+ for(const [width,y,endpoints] of [[.52,2.19,[-.3,.18]],[.19,1.9,[-.3,.18]],
+    [.95,1.45,[-.3,.18]],[.33,.01,[-.2,1.44]]]){
+  for(const x of [-width,width])for(const z of endpoints){
+   const v=new T.Vector3(x,y,z).project(shadow.shadow.camera)
+   assert.ok(Math.max(Math.abs(v.x),Math.abs(v.y))<.95 && Math.abs(v.z)<1)
+  }
  }
- assert.equal(aim(1.313,0),1)
- aim(.537,1.137)
- follow(null)
- assert.equal(hemi.groundColor.r,1)
- assert.deepEqual(fill.position.toArray(),[.82,1.91,.85])
- assert.deepEqual(proxy.target.position.toArray(),[0,1.12,0])
+})
+
+test('packed studio probes preserve SH bands and the brighter floor return near the ground',()=>{
+ const volume=probeVolume()
+ const {data,width,height,depth}=volume.image
+ const [nx,ny,nz]=bake.size, count=nx*ny*nz
+ assert.deepEqual([width,height,depth],[nx,ny,3*nz])
+ assert.equal(volume.minFilter,T.LinearFilter)
+ assert.equal(volume.magFilter,T.LinearFilter)
+ assert.equal(bake.sh.length,count)
+ assert.equal(Buffer.from(bake.env,'base64').length,bake.width*bake.width/2)
+ const read=(i,k)=>T.DataUtils.fromHalfFloat(data[4*(i+(k>>2)*count)+(k&3)])
+ for(let i=0;i<count;i++){
+  assert.equal(bake.sh[i].length,9)
+  for(let k=0;k<9;k++)assert.ok(Math.abs(read(i,k)-bake.sh[i][k])<.0005)
+ }
+ const centre=nx*ny*Math.floor(nz/2)+Math.floor(nx/2)
+ const vertical=(i,y)=>read(i,0)+y*read(i,2)+2*read(i,8)
+ assert.ok(vertical(centre,-1)>vertical(centre,1))
+ assert.ok(vertical(centre,-1)>vertical(centre+nx*(ny-1),-1))
+ volume.dispose()
 })
 
 function uniforms(node, type) {
@@ -138,8 +155,8 @@ for (const legacy of [true,false]) {
   test('S18 '+(legacy?'0.x':'1.0')+' tracks each eyelid, jaw and arm independently',()=>{
     const {hood,suit,eyes,lids,update,bone}=fixture(legacy)
     const [blink]=uniforms(eyes.material.colorNode,T.Vector2)
-    const [jaw]=uniforms(hood.material.outputNode,T.Vector3)
-    const arms=uniforms(suit.material.outputNode,T.Vector4)
+    const [jaw]=uniforms(hood.material.aoNode,T.Vector3)
+    const arms=uniforms(suit.material.aoNode,T.Vector4)
     assert.equal(arms.length,2)
     assert.ok(arms.every(v=>v.w>.95))
     assert.ok(jaw.z>.1)

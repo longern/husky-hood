@@ -1,7 +1,6 @@
 import {BufferAttribute,BufferGeometry,CatmullRomCurve3,DynamicDrawUsage,Group,
  InstancedMesh,MathUtils,Matrix4,Mesh,MeshStandardMaterial,TorusGeometry,Vector3} from 'three'
 import {MeshPhysicalNodeMaterial} from 'three/webgpu'
-import {pmremTexture} from 'three/tsl'
 import {spanSolver,stretchWrap,sectionScale} from './harness-tension.mjs'
 import {suitSurface} from './harness-fit.mjs'
 
@@ -269,7 +268,7 @@ function dotMidpoint(a,b,c,n){
  return (a.dot(n)+b.dot(n))*.5-c.dot(n)
 }
 
-export function createHarness(suit,packed,environment){
+export function createHarness(suit,packed){
  const surface=suitSurface(suit,packed)
  const rings=[],runs=[],indices=[],group=new Group()
  group.name='Silicone harness'
@@ -307,8 +306,6 @@ export function createHarness(suit,packed,environment){
  geo.setAttribute('normal',normal)
  geo.setIndex(indices)
  const bands=new Mesh(geo,new MeshPhysicalNodeMaterial({color:0x141315,roughness:.16,ior:1.58,clearcoat:1,clearcoatRoughness:.115}))
- // Reflect the studio's existing strip lights in the polished finish.
- if(environment)bands.material.envNode=pmremTexture(environment).mul(4)
  const steel=new InstancedMesh(new TorusGeometry(1,wireRatio,12,56),
   new MeshStandardMaterial({color:0xe5e3df,roughness:.18,metalness:.94}),rings.length)
  bands.name='Gloss black silicone'
