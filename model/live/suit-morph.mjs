@@ -94,4 +94,5 @@ export async function prepareSuit(renderer,rig,signal) {
   renderer.compute(update)
   for(let i=0;i<weights.length;i++)last[i]=weights[i]
  }
+ return data
 }

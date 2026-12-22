@@ -100,17 +100,28 @@ export function bindStage(root,$,signal){
   }
  }
  motion.addEventListener('click',()=>dismiss(true),{signal})
- const hats=root.querySelectorAll('[data-hat]')
+ const none=root.querySelector('[data-hat=none]'),santa=root.querySelector('[data-hat=santa]')
+ const harness=$('harness')
  ui.hat='none'
- for(const button of hats){
-  button.onclick=()=>{
-   const changed=ui.hat!==button.dataset.hat
-   ui.hat=button.dataset.hat
-   for(const item of hats)item.setAttribute('aria-pressed',String(button===item))
-   $('accessoryToggle').classList.toggle('equipped',ui.hat!=='none')
-   if(changed)ui.refit?.()
-   dismiss(true)
-  }
+ ui.harness=false
+ function accessories(hat,bands){
+  const refit=ui.hat!==hat
+  ui.hat=hat
+  ui.harness=bands
+  const empty=hat==='none'&&!bands
+  none.setAttribute('aria-pressed',String(empty))
+  santa.setAttribute('aria-pressed',String(hat==='santa'))
+  harness.setAttribute('aria-pressed',String(bands))
+  $('accessoryToggle').classList.toggle('equipped',!empty)
+  if(refit)ui.refit?.()
+ }
+ none.onclick=()=>{accessories('none',false);dismiss(true)}
+ santa.onclick=()=>{accessories(ui.hat==='santa'?'none':'santa',ui.harness);dismiss(true)}
+ harness.onclick=()=>{accessories(ui.hat,!ui.harness);dismiss(true)}
+ ui.allowHarness=enabled=>{
+  harness.disabled=!enabled
+  harness.title=enabled?'':'适用于内置哈士奇和柴犬'
+  if(!enabled)accessories(ui.hat,false)
  }
  function outside(e){
   if(activeMenu&&!activeMenu.parentElement.contains(e.target))dismiss()

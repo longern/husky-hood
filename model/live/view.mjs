@@ -32,7 +32,7 @@ function render(motion,mode){
  const current=rig
  activeDraw=preview.draw({width,height,ratio,position:camera.position.toArray(),
   rotation:camera.quaternion.toArray(),fov:camera.fov,shadow:view.shadow,
-  enhanced:rig.enhanced,motion,mode,hat:ui.hat}).then(({shoulders,image})=>{
+  enhanced:rig.enhanced,motion,mode,hat:ui.hat,harness:ui.harness}).then(({shoulders,image})=>{
    current.shoulders=shoulders
    if(image&&!signal.aborted)$('portrait').getContext('2d').putImageData(image,0,0)
   })
@@ -52,6 +52,7 @@ const breeds=root.querySelectorAll('[data-breed]')
 function describe(breed,initial=false,data=null){
  const shiba=breed==='shiba'
  root.dataset.breed=breed
+ ui.allowHarness(rig.canWearHarness)
  for(const button of breeds)button.setAttribute('aria-pressed',String(button.dataset.breed===breed))
  const download=$('downloadVRM')
  ui.shibaFile=shiba?data:null

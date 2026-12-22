@@ -108,7 +108,7 @@ export function createArmDriver(bone,setArm){
   return gap
  }
  const pair=[{},{}]
- function fit(side,s,down,forward,bend,plane,up,wave,rest,turn=0,wristPose,clavicles){
+ function fit(side,s,down,forward,bend,plane,up,wave,rest,turn=0,wristPose,clavicles,clearanceMargin=0){
   const record=pair[s===1?0:1]
   record.aim=wristPose
   record.high=smoothstep(-down,-.12,.26)
@@ -138,8 +138,8 @@ export function createArmDriver(bone,setArm){
    bone(side+'MiddleDistal').getWorldPosition(palm).sub(wrist)
    let correction=0
    for(const {centre,r} of envelope){
-    correction=Math.max(correction,clearance(elbow,arm,centre,r,.24,1),
-                        clearance(wrist,palm,centre,r,.48,1.18))
+    correction=Math.max(correction,clearance(elbow,arm,centre,r+clearanceMargin,.24,1),
+                        clearance(wrist,palm,centre,r+clearanceMargin,.48,1.18))
    }
    if(correction<.001)break
    const step=Math.min(correction,.14)

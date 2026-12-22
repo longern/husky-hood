@@ -134,7 +134,7 @@ header {
   background:#fafbfff7;box-shadow:var(--float);
   max-height:calc(100dvh - var(--dock,96px) - var(--top) - 12px);overflow:auto
 }
-#accessoryMenu {left:0;width:min(202px,100%);grid-template-columns:repeat(2,1fr);transform-origin:47% bottom}
+#accessoryMenu {left:0;width:min(288px,100%);grid-template-columns:repeat(3,1fr);transform-origin:47% bottom}
 #gestureMenu {right:0;width:min(288px,100%);grid-template-columns:repeat(3,1fr);transform-origin:74% bottom}
 .actions .dockMenu button {
   height:72px;min-width:0;padding:0;flex-direction:column;gap:4px;

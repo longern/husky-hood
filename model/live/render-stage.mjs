@@ -8,6 +8,7 @@ import {loadRig} from './avatar-runtime.mjs'
 import {createHandDriver,relaxDigits,gestureHand} from './hand-motion.mjs'
 import {poseHead} from './face-motion.mjs'
 import {headwear} from './santa-hat.mjs'
+import {createHarness,harnessClearance} from './harness.mjs'
 
 function surface(size){
  if(typeof OffscreenCanvas!=='undefined')return new OffscreenCanvas(size,size)
@@ -64,13 +65,14 @@ export async function createStage(canvas,width,signal,report,lost){
  const studioQueue=remote?measureStudioQueue(backend.device.queue):null
  scene.add(ground)
  scene.onBeforeRender=()=>rig.prepareDraw?.()
- function pose(mode='stand',t=0){
+ function pose(mode='stand',t=0,harness=false){
   const {bone,expr,setArm}=rig
   rig.reset()
   if(mode!=='T'){
    for (const [l,s] of [['left',1],['right',-1]]){
     let lift=mode==='wave'&&s===1
-    setArm(l,s,lift?.632:relaxedArm.swing,lift?.33:relaxedArm.lift,
+    const down=harness?harnessClearance(relaxedArm.swing,1.25):relaxedArm.swing
+    setArm(l,s,lift?.632:down,lift?.33:relaxedArm.lift,
             lift?1.91:relaxedArm.flex,lift?1:0,lift?1:0,lift?.3*Math.sin(t*6):0,lift?0:1)
     relaxDigits(bone,l,s,lift?.05:.19)
    }
@@ -82,17 +84,19 @@ export async function createStage(canvas,width,signal,report,lost){
   rig.update(0)
  }
 
- function animate({head,lean,sy,sp,follow,joints,legs,arms,hands,now,dt,ease}){
+ function animate({head,lean,sy,sp,follow,joints,legs,arms,hands,now,dt,ease},harness){
   const {bone,fitArm}=rig
   rig.reset()
   poseHead(bone,head,lean,sy,sp,follow,joints)
+  if(harness)legs=legs.map(leg=>({...leg,open:-harnessClearance(-leg.open,.035,.02)}))
   rig.setLegs(legs,joints?sy+joints.waist:0)
   if(hands.sample)hand.sample(...hands.sample)
   for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked,glove} of arms){
    relaxDigits(bone,side,s,.19-.155*up)
    const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
    const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
-   fitArm(side,s,down,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders)
+   const swing=harness?harnessClearance(down,1.25):down
+   fitArm(side,s,swing,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders,harness ? .021 : 0)
   }
   fitArm.separate?.()
   rig.driveFace(head.expressions)
@@ -143,7 +147,19 @@ export async function createStage(canvas,width,signal,report,lost){
     }
    }
    await yieldPreview(signal)
-   await prepareSuit(renderer,next,signal)
+   const suit=next.vrm.scene.getObjectByName('Suit')
+   const canWearHarness=next.canCorrect&&next.version==='1.0'&&suit.geometry.attributes.position.count===49359
+   const packed=await prepareSuit(renderer,next,signal)
+   let accessory
+   next.fitHarness=enabled=>{
+    if(!canWearHarness)return
+    if(enabled&&!accessory){
+     accessory=createHarness(suit,packed,scene.environment)
+     suit.add(accessory.group)
+    }
+    if(accessory)accessory.group.visible=enabled
+    if(enabled)accessory.update()
+   }
    signal.throwIfAborted()
    report('正在准备预览材质…')
    previous?.vrm.scene.removeFromParent()
@@ -157,7 +173,7 @@ export async function createStage(canvas,width,signal,report,lost){
    await warmPreview(renderer,scene,camera,signal,{remote,queueMs})
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
-   const info={name,version,enhanced,canCorrect,frame,webgpu,shoulders:shoulders(),
+   const info={name,version,enhanced,canCorrect,canWearHarness,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined
    hand.reset()
@@ -171,7 +187,7 @@ export async function createStage(canvas,width,signal,report,lost){
   }
  }
 
- async function draw({width,height,ratio,position,rotation,fov,shadow,enhanced,motion,mode,hat='none'}){
+ async function draw({width,height,ratio,position,rotation,fov,shadow,enhanced,motion,mode,hat='none',harness=false}){
   if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio)){
    renderer.setDrawingBufferSize(width,height,ratio)
   }
@@ -186,8 +202,9 @@ export async function createStage(canvas,width,signal,report,lost){
   ground.scale.setScalar(frame?frame.height/1.87:1)
   rig.enhanced=enhanced
   rig.wear(hat)
-  if(motion)animate(motion)
-  else if(mode!==undefined)pose(mode)
+  if(motion)animate(motion,harness)
+  else if(mode!==undefined)pose(mode,0,harness)
+  rig.fitHarness(harness)
   renderer.render(scene,camera)
   const thumbnail=portraitHat!==hat?portrait():null
   portraitHat=hat

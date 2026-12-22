@@ -26,7 +26,9 @@
 
 手机底栏从左到右依次为**角色、配件、摄像头、动作、视角**。「视角」可切换半身、全身或面部，调节缩放、回正或进入全屏。打开「动作」可以暂停或继续演示，开启摄像头且追踪就绪后，同一位置可校准。
 
-「角色」可切换哈士奇和柴犬、打开本机 VRM、下载当前内置角色或隐藏控件。[哈士奇](live/S18-Live-1.0.vrm)和[柴犬](live/S18-Shiba-1.0.vrm)分别是独立的 VRM 1.0 文件。在线版默认加载哈士奇，首次选中柴犬时才下载并缓存它。柴犬保留原有骨架和表情，调整了耳朵、脸颊、吻部和口腔。金黄与奶白的分区参考[赤柴实拍](https://commons.wikimedia.org/wiki/File:Redshibaurajiro.jpg)。「配件」里可以戴上或取下跟随头部的圣诞帽。帽子和菜单动作只在播放器里生效，不写入下载的 VRM。
+「角色」可切换哈士奇和柴犬、打开本机 VRM、下载当前内置角色或隐藏控件。[哈士奇](live/S18-Live-1.0.vrm)和[柴犬](live/S18-Shiba-1.0.vrm)分别是独立的 VRM 1.0 文件。在线版默认加载哈士奇，首次选中柴犬时才下载并缓存它。柴犬保留原有骨架和表情，调整了耳朵、脸颊、吻部和口腔。金黄与奶白的分区参考[赤柴实拍](https://commons.wikimedia.org/wiki/File:Redshibaurajiro.jpg)。
+
+「配件」里的硅胶束带和圣诞帽可以单独佩戴，也可以叠加。再点一次可取下单件，选「无配件」可全部取下。两只内置角色共用佩戴状态，切换到「视角 → 全身」可查看腿带。配件和菜单动作只在播放器里生效，不写入下载的 VRM。
 
 「动作」里的挥手、欢呼来自 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations) 的 Waving 和 Cheering，点头来自 [Quaternius 的 RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive) 的 Yes。三段均为 CC0，已按 S18 的关节和臂长重新适配。点击播放一次，结束后自动回到演示、静止或实时追踪。动作期间可以继续眨眼、说话。
 
