@@ -38,6 +38,30 @@ def check(region,mask,pose,weights):
     return xyz
 
 
+def forearm_ring(sign, offset):
+    # Keep the same material points as the arm moves. Each intersected
+    # triangle supplies two consecutive endpoints of the closed section.
+    h = sign*x-offset
+    f = rig.tri[(h[rig.tri].min(1)<0)&(h[rig.tri].max(1)>0)]
+    pairs = np.stack([f,np.roll(f,-1,axis=1)],axis=-1)
+    i,j = pairs[(h[pairs[:,:,0]]*h[pairs[:,:,1]])<0].T
+    t = (h[i]/(h[i]-h[j]))[:,None]
+    return lambda points: points[i]*(1-t)+points[j]*t
+
+
+def wrist_dimensions(ring):
+    # Fit the original width and thickness axes to the bent ring, so a
+    # change of orientation cannot masquerade as a loss of thickness.
+    rest = ring(rig.rest)[:,[2,1]]
+    fit = np.linalg.pinv(rest-rest.mean(0))
+    def measure(points):
+        p = ring(points)
+        frame = fit@(p-p.mean(0))
+        axes,_ = np.linalg.qr(frame.T)
+        return np.ptp(p@axes,axis=0)
+    return measure
+
+
 def elbow_contact(side,sign):
     # Non-intersection on its own would also pass a gaping V-shaped fold.
     # Check projected clearance and growth of the close-contact patch on
@@ -241,29 +265,32 @@ for side,s in [('left',1),('right',-1)]:
     # Track a closed material ring, independent of the camera and the
     # orientation of the palm. Plain collision tests miss wrist collapse.
     for u in (584.5,610.5,645.5,670.5):
-        h = s*x-u
-        f = rig.tri[(h[rig.tri].min(1)<0)&(h[rig.tri].max(1)>0)]
-        pairs = np.stack([f,np.roll(f,-1,axis=1)],axis=-1)
-        i,j = pairs[(h[pairs[:,:,0]]*h[pairs[:,:,1]])<0].T
-        t = (h[i]/(h[i]-h[j]))[:,None]
+        ring = forearm_ring(s,u)
         def perimeter(points):
-            section = points[i]*(1-t)+points[j]*t
+            section = ring(points)
             return np.linalg.norm(section[::2]-section[1::2],axis=1).sum()
         for angle in (-1.52,1.42):
             q,_ = rig.pose({side+'Hand':[angle,0,0]})
             ratio = perimeter(q)/perimeter(rig.rest)
             assert .95<ratio<1.04,(side,u,angle,ratio)
+    # About 25 mm proximal to the wrist. A flat oval can still have an
+    # acceptable perimeter, so check both dimensions during flexion.
+    measure = wrist_dimensions(forearm_ring(s,645.5))
+    width,depth = measure(rig.rest)
+    assert 71<width<73 and 52<depth<54,(side,width,depth)
     for direction in [-1,1]:
         label = 'Flex' if direction<0 else 'Extend'
         # Mixed axial roll and swing share a pivot. Test the default VRM
         # and the same rotations with the elastic layer enabled.
-        for bend, yaw in [(36,20),(65,0),(82,8)]:
+        for bend, yaw in [(36,20),(65,0),(82,0),(82,8)]:
             for roll in (-87,0,81):
                 q = Rotation.from_euler('x',roll,degrees=True)*Rotation.from_rotvec(
                     np.radians([0,s*yaw,s*direction*bend]))
                 for mix in [0,smooth(0,82,bend)]:
-                    check(side+' wrist',(x*s>545)&(x*s<746),{side+'Hand':q.as_rotvec()},
-                          {side+'Wrist'+label:mix})
+                    xyz = check(side+' wrist',(x*s>545)&(x*s<746),{side+'Hand':q.as_rotvec()},
+                                {side+'Wrist'+label:mix})
+                    w,d = measure(xyz)
+                    assert abs(w-width)<2 and .94<d/depth<1.03, (side,label,bend,yaw,roll,mix,w,d)
         check(side+' ankle',(y<230)&(x*s>45),{side+'Foot':[-.419 if direction<0 else .559,0,0]},
               {side+'Ankle'+label:1})
 

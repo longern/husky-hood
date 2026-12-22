@@ -60,12 +60,15 @@ def distribute(m, side, sign, middle, weights, delta):
     group = twists+[hand,middle]
     available = w[:,group].sum(1)*fade
     w[:,group] *= 1-fade[:,None]
-    bend = .5+.5*np.tanh((u+14)/43)
-    central = 1.82*bend*(1-bend)
-    w[:,middle] += available*central
-    w[:,hand] += available*(bend-.5*central)
+    # Transfer load to the half-angle support before engaging the palm.
+    # Ease in over the shaft to avoid a ridge at the proximal end of the
+    # bend. The overlapping ramps must maintain 0 <= palm <= carpus.
+    carpus = smooth(-117,-4,u)**2
+    palm = smooth(-26,39,u)
+    w[:,middle] += available*(carpus-palm)
+    w[:,hand] += available*palm
     roll = smooth(-108,-13,u)
-    shaft = available*(1-bend-.5*central)
+    shaft = available*(1-carpus)
     w[:,twists[1]] += shaft*(1-roll)
     w[:,twists[2]] += shaft*roll
     ids = np.argsort(-w,axis=1,kind='stable')[:,:4]
@@ -104,11 +107,19 @@ def fit(source, output):
     m.rest, m.w = rest+delta, weights
     shapes = {}
     for side, sign in [('left',1),('right',-1)]:
-        u = sign*m.rest[:,0]-670
-        mask = smooth(-76,-32,u)*smooth(37,7,u)
+        hand = m.names.index(side+'Hand')
+        local = m.rest + m.ib[hand,:3,3]
+        u = sign*local[:,0]
+        mask = smooth(-82,-38,u)*smooth(36,6,u)
         for name, direction in [('Flex',-1), ('Extend',1)]:
             pose = {side+'Hand':[0,0,sign*direction*np.radians(82)]}
             change = pad_region(m,mask,pose,14,4)
+            # The elastic surface is tethered to anchors that already
+            # follow the blended skin. Restore part of its lost depth
+            # along the palm normal in bind space, leaving the width free.
+            depth = np.linalg.norm(m.skin(pose)[:,:,1],axis=1)
+            recovery = .58*(1/np.clip(depth,.75,1.)-1)
+            change[:,1] += mask*local[:,1]*recovery
             change[np.linalg.norm(change,axis=1)<.02] = 0
             shapes[side+'Wrist'+name] = change
     m.rest, m.w = rest, old_weights
