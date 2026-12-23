@@ -4,6 +4,7 @@ import {bindSettingsDrawer} from './settings-drawer.mjs'
 // controls in each layout so changing orientation never resets a tracker.
 export function bindStage(root,$,signal){
  const canvas=$('viewport')
+ const tree=root.getRootNode(),host=tree.host
  const ui={settings,shot:0}
  const presets=Array.from(root.querySelectorAll('[data-shot]'))
  let currentShot
@@ -34,6 +35,8 @@ export function bindStage(root,$,signal){
    button.classList.toggle('selected',selected)
    button.setAttribute('aria-pressed',String(selected))
   }
+  // The app's back button lives outside the player shadow tree.
+  if(host)host.dataset.scene=name
   ui.background?.(name)
  }
  backgrounds.forEach(button=>button.onclick=()=>{
@@ -54,9 +57,17 @@ export function bindStage(root,$,signal){
  const avatar=$('avatarToggle'),files=$('avatarControls')
  const actions=root.querySelector('.actions'),dock=$('dock'),zero=$('zero')
  const motion=$('motion'),characterMenu=avatar.closest('.character')
- const tree=root.getRootNode(),host=tree.host
  const tips=bindHelp(root,$,signal)
- const drawer=bindSettingsDrawer(root,$,settings,tips,signal)
+ // WebKit can draw a keyboard ring when script restores focus after a tap.
+ // Preserve focus for assistive technology and follow the last input type.
+ let keyboard=true
+ function focusControl(button){
+  // dialog.close() may already have restored focus. Calling focus() on
+  // that same button does not apply a change to focusVisible.
+  if(button.matches(':focus')&&button.matches(':focus-visible')!==keyboard)button.blur()
+  button.focus({preventScroll:true,focusVisible:keyboard})
+ }
+ const drawer=bindSettingsDrawer(root,$,settings,tips,focusControl,signal)
  let expanded=false,restorePanel,setup=false
  // Only one floating menu can own the toolbar. Desktop framing is inline.
  const menus=[avatar,$('accessoryToggle'),$('gestureToggle'),zoom]
@@ -68,7 +79,7 @@ export function bindStage(root,$,signal){
   activeMenu=null
   $(button.getAttribute('aria-controls')).hidden=true
   button.setAttribute('aria-expanded','false')
-  if(refocus===true)button.focus({preventScroll:true})
+  if(refocus===true)focusControl(button)
  }
  function showMenu(button){
   dismiss()
@@ -129,7 +140,7 @@ export function bindStage(root,$,signal){
   if(activeMenu&&!activeMenu.parentElement.contains(e.target))dismiss()
   if(!e.target.closest('.help,[role="tooltip"]'))tips.close()
  }
- root.addEventListener('pointerdown',outside,{signal})
+ root.addEventListener('pointerdown',e=>{keyboard=false;outside(e)},{signal})
  root.addEventListener('focusin',outside,{signal})
  window.addEventListener('resize',dismiss,{signal})
  function settings(open){
@@ -213,7 +224,7 @@ export function bindStage(root,$,signal){
   details(measures.hidden)
  }
  prefs.onclick=()=>settings(panel.hidden)
- $('panelClose').onclick=()=>{settings(false);prefs.focus({preventScroll:true})}
+ $('panelClose').onclick=()=>{settings(false);if(!ui.compact)focusControl(prefs)}
  const tabs=Array.from(root.querySelectorAll('[role="tab"]'))
  function select(current){
   for(const tab of tabs){
@@ -300,6 +311,7 @@ export function bindStage(root,$,signal){
  signal.addEventListener('abort',()=>{
   host?.removeAttribute('data-expanded')
   host?.removeAttribute('data-clean')
+  host?.removeAttribute('data-scene')
  },{once:true})
  const back=$('back')
  let backTimer,backFrame
@@ -325,16 +337,17 @@ export function bindStage(root,$,signal){
   dismiss()
   root.classList.toggle('hide',on)
   host?.toggleAttribute('data-clean',on)
-  if(!on)(ui.compact?avatar:hide).focus({preventScroll:true})
+  if(!on)focusControl(ui.compact?avatar:hide)
  }
  hide.onclick=()=>clean(true)
  back.onclick=()=>clean(false)
  document.addEventListener('keydown',e=>{
+  keyboard=true
   if(e.key!=='Escape'||e.defaultPrevented)return
   if(tips.close()){e.preventDefault()}
   else if(activeMenu){e.preventDefault();dismiss(true)}
   else if(root.classList.contains('hide')){e.preventDefault();clean(false)}
-  else if(ui.compact&&!measures.hidden){e.preventDefault();details(false);mode.focus({preventScroll:true})}
+  else if(ui.compact&&!measures.hidden){e.preventDefault();details(false);focusControl(mode)}
   else if(!panel.hidden&&!wide.matches){e.preventDefault();$('panelClose').click()}
   else if(expanded){e.preventDefault();exit()}
  },{signal})

@@ -1,6 +1,6 @@
 // The same controls live in a desktop sidebar or a modal bottom sheet.
 // Keep the native dialog in the top layer until the slide-out has finished.
-export function bindSettingsDrawer(root,$,settings,tips,signal){
+export function bindSettingsDrawer(root,$,settings,tips,focusControl,signal){
  const drawer=$('settingsDrawer'),panel=$('panel'),edge=$('settingsEdge')
  const prefs=$('prefs'),title=panel.querySelector('.panelTitle')
  let drag
@@ -8,7 +8,7 @@ export function bindSettingsDrawer(root,$,settings,tips,signal){
   drag=null
   drawer.removeAttribute('data-dragging')
   drawer.style.removeProperty('--slide')
-  drawer.style.removeProperty('--shade-opacity')
+  drawer.style.removeProperty('--reveal')
  }
  function layout(compact){
   resetDrag()
@@ -31,7 +31,7 @@ export function bindSettingsDrawer(root,$,settings,tips,signal){
     panel.getBoundingClientRect()
    }
    panel.hidden=panel.inert=false
-   if(!drag)$('panelClose').focus({preventScroll:true})
+   if(!drag)focusControl($('panelClose'))
   }else{
    panel.hidden=true
    if(!drawer.open)return
@@ -39,7 +39,7 @@ export function bindSettingsDrawer(root,$,settings,tips,signal){
    Promise.allSettled(panel.getAnimations().map(a=>a.finished)).then(()=>{
     if(!panel.hidden||!drawer.open||signal.aborted)return
     drawer.close()
-    prefs.focus({preventScroll:true})
+    focusControl(prefs)
    })
   }
  }
@@ -73,7 +73,7 @@ export function bindSettingsDrawer(root,$,settings,tips,signal){
   d.time=e.timeStamp
   d.offset=Math.min(d.height,Math.max(0,(d.opening?d.height:0)+dy))
   drawer.style.setProperty('--slide','translateY('+d.offset+'px)')
-  drawer.style.setProperty('--shade-opacity',String(.32*(1-d.offset/d.height)))
+  drawer.style.setProperty('--reveal',String(1-d.offset/d.height))
  }
  function finish(e){
   if(e.pointerId!==drag?.id)return

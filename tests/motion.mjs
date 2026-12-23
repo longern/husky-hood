@@ -685,6 +685,87 @@ test('fullscreen keeps one avatar icon and a working character menu', async () =
   }
 })
 
+test('mobile controls follow the scene and stay usable on a narrow screen', async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({
+      viewport:{width:320,height:568},isMobile:true,hasTouch:true,reducedMotion:'reduce'
+    })
+    await page.route('**/mocap.js*',route=>route.abort())
+    await page.route('**/*.vrm*',route=>route.abort())
+    await page.goto(process.env.SITE_URL || 'http://127.0.0.1:3000/')
+    await page.tap('#liveOpen')
+    await page.waitForSelector('#liveRetry')
+    const style = selector => page.locator(selector).evaluate(el=>{
+      const s = getComputedStyle(el)
+      return [s.color,s.backgroundImage,s.borderTopWidth]
+    })
+    const daylight = await style('#prefs')
+    assert.deepEqual(await style('#liveHome'),daylight)
+    assert.deepEqual(await style('.actions'),daylight)
+    assert.equal(daylight[2],'0px')
+    assert.equal((await style('#cam'))[2],'0px')
+    await page.tap('#prefs')
+    assert.equal(await page.isVisible('#tracking'),true)
+    assert.equal(await page.locator('#tracking [role="group"]').count(),2)
+    const focusRing = selector => page.locator(selector).evaluate(el=>el.matches(':focus-visible'))
+    assert.equal(await focusRing('#panelClose'),false)
+    for(const selector of ['#panelClose','#faceModel','#bodyModel','#arms','#hands','#legs','[aria-describedby="faceTip"]']){
+      const box = await page.locator(selector).boundingBox()
+      assert.ok(box.width>=44 && box.height>=44 && box.x>=0 && box.x+box.width<=320,selector)
+    }
+    assert.equal(await page.locator('#faceModel').evaluate(el=>getComputedStyle(el).borderWidth),'0px')
+    await page.tap('#sceneTab')
+    for(const scene of ['dark','green','']){
+      await page.tap('[data-bg="'+scene+'"]')
+      const surface = await style('#prefs')
+      assert.deepEqual(await style('#liveHome'),surface)
+      assert.deepEqual(await style('.actions'),surface)
+      assert.equal(surface[0]===daylight[0],scene!=='dark')
+    }
+    await page.tap('#panelClose')
+    await page.locator('#settingsDrawer').waitFor({state:'hidden'})
+    assert.equal(await focusRing('#prefs'),false)
+    await page.locator('#prefs').press('Enter')
+    assert.equal(await focusRing('#panelClose'),true)
+    await page.keyboard.press('Escape')
+    await page.locator('#settingsDrawer').waitFor({state:'hidden'})
+    assert.equal(await focusRing('#prefs'),true)
+    for(const width of [375,390,430]){
+      await page.setViewportSize({width,height:844})
+      const dock = await page.locator('.actions').boundingBox()
+      assert.equal(dock.height,64)
+      for(const id of ['avatarToggle','accessoryToggle','cam','gestureToggle','zoomToggle']){
+        const box = await page.locator('#'+id).boundingBox()
+        assert.equal(box.width,id==='cam'?80:64,id)
+        assert.equal(box.height,box.width,id)
+        assert.equal(box.y,dock.y-(id==='cam'?8:0),id)
+      }
+    }
+    await page.setViewportSize({width:568,height:320})
+    for(const selector of ['#liveHome','#prefs','#avatarToggle','#accessoryToggle','#cam','#gestureToggle','#zoomToggle']){
+      const box = await page.locator(selector).boundingBox()
+      assert.ok(box.width>=44 && box.height>=44 && box.y>=0 && box.y+box.height<=320,selector)
+    }
+    // Stress the short layout with every optional tracking readout visible.
+    await page.locator('.studio').evaluate(root=>{
+      root.dataset.phase='ready'
+      root.dataset.camera='tracking'
+      root.querySelector('#loading').hidden=true
+      root.querySelector('#input').classList.remove('off')
+      for(const id of ['readout','measures','handLine','tongueLine','inspectEyes','inspect3d']){
+        root.querySelector('#'+id).hidden=false
+      }
+    })
+    const details = page.locator('#measures')
+    assert.ok(await details.evaluate(el=>el.scrollWidth<=el.clientWidth && el.scrollHeight<=el.clientHeight))
+    const readout = await details.boundingBox()
+    assert.ok(readout.x+readout.width<568/2 && readout.y+readout.height<(await page.locator('#cam').boundingBox()).y)
+  } finally {
+    await browser.close()
+  }
+})
+
 test('mobile settings follow touch, settle on release and respect reduced motion', async () => {
   const browser = await openBrowser()
   try {
