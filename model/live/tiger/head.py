@@ -5,17 +5,17 @@ from mesh import PI, Grid, xyz, unit, curve, ease, mix, colors, sphere, tube
 from coat import WHITE, INK, GOLD
 
 H = 1666
-EYE_X, EYE_R = 93.5, 45.5
+EYE_X, EYE_R = 86.5, 42.5
 EYE_STEPS = 64  # Shared by each half of the aperture, print, well and lid.
 
 # y, half breadth, front reach, back reach. The width peaks just below
-# the eyes. There is more room behind the brow than behind the chin.
+# the eyes. Keep the short, upright nape clear of the rotating collar.
 head_curve = curve([
-    [-160, 1, 92, -88], [-151, 66, 126, -55], [-130, 120, 157, 22],
-    [-102, 163, 180, 91], [-76, 194, 189, 130], [-39, 208, 194, 157],
-    [4, 209, 197, 172], [48, 201, 191, 174], [93, 184, 175, 160],
-    [136, 155, 144, 128], [171, 110, 101, 91], [191, 56, 52, 48],
-    [198, 1, 8, -4],
+    [-160, 1, 92, -88], [-151, 66, 126, -56], [-130, 120, 157, 7],
+    [-102, 163, 180, 93], [-76, 191, 189, 101], [-39, 208, 194, 95],
+    [4, 214, 197, 88], [48, 206, 203, 85], [93, 186, 207, 76],
+    [136, 155, 181, 50], [171, 110, 130, 16], [191, 56, 81, -10],
+    [198, 1, 35, -31],
 ])
 
 
@@ -25,17 +25,25 @@ def oval(x):
     return np.sqrt(np.maximum(.0001, 1-x*x))*(1+.18*x*x)
 
 
+def orbital_contour(x, y):
+    # The two inserts turn away from one another. Blend the bridge into
+    # the temples across the whole face, including the sewn socket loops.
+    a = abs(x)
+    band = ease(90, 46, abs(y+9-.16*(a-86)))
+    return (12-21*ease(0,140,a))*ease(185,143,a)*band
+
+
 def skull_z(x, y):
     width, fore, back = head_curve(y).T
     r = np.clip(x/width, -.9999, .9999)
-    return (fore-back)/2 + (fore+back)/2*oval(r)
+    return (fore-back)/2 + (fore+back)/2*oval(r) + orbital_contour(x, y)
 
 
 def aperture(t, arc):
     # Rounded inner corner and a flatter, rising outer wedge. The same
     # section defines the recess, lining, print and animated lid margins.
-    centre = -8.1+14.5*t+7.45*t*t
-    return centre-arc*(36.7+10.7*t), centre+arc*(31.5-11.7*t)
+    centre = -8.8+13*t+6*t*t
+    return centre-arc**.91*(37.6+10*t), centre+arc**.83*(31.2-10.7*t)
 
 
 def edge(u):
@@ -57,6 +65,7 @@ def head_surface(u, v):
     width, fore, back = head_curve(y).T
     r = np.sin(a)
     z = (fore-back)/2+(fore+back)/2*np.cos(a)*(1+.18*r*r)
+    z += orbital_contour(r*width, y)*ease(0,.42,np.cos(a))
     return xyz(r*width, H+y, z)
 
 
@@ -138,25 +147,26 @@ def eye_pile(model, coat):
         coat.grow(g,model.weights("head",len(g.p)),head_paint,comb,17,"Crown")
 
         def under_lid(u, v):
-            return socket_loop(side,.10+.255*u,.05+.34*v)
+            return socket_loop(side,.074+.283*u,.012+.23*v)
 
         def fringe(p, u, v):
-            reach = (8+7*v)*ease(0,.31,u)*ease(1,.76,u)
-            return xyz(side*(.23+.26*u),.87,.41), reach, .63, 4.8
+            reach = (8+3*v)*ease(0,.25,u)*ease(1,.69,u)
+            return xyz(side*(.19+.25*u),.99,.14), reach, .48, 4.4
 
         lower = Grid(48,8,under_lid,flip=side>0,wrap=False)
-        coat.grow(lower,model.weights("head",len(lower.p)),lambda *_: WHITE,fringe,64,"Crown")
+        coat.grow(lower,model.weights("head",len(lower.p)),lambda *_: WHITE,fringe,97,"Crown")
 
 
 def head_paint(p, u, v):
     x, y, z = p.T
+    s = np.sign(x)
     x, y = np.abs(x), y-H
     y = y-16*ease(49, 112, y)
     # Long tips interrupt the black felt along the nap, including around
     # the centre mark. Keep the large shapes readable at a distance.
     fuzz = (.88*np.sin(.46*x+.12*y)+.58*np.cos(.94*x-.17*y)+.48*np.sin(.42*y+.13*x))
-    y = y+fuzz
-    # A pair of sweeping strokes on either side of the central gem.
+    y = y+fuzz+1.34*s*np.sin(.068*x+.023*y)
+    # Staggered brush strokes break away from the sides of the central gem.
     def arch(start, end, high, fall, size):
         t = (x-start)/(end-start)
         centre = high - fall*(t-.34)**2 - 10*t
@@ -165,23 +175,22 @@ def head_paint(p, u, v):
 
     gem = (x/40)**1.18 + (abs(y-112)/53)**1.15
     crown = np.maximum.reduce([
-        ease(1.07, .94, gem), arch(17, 101, 119, 71, 8.3),
-        arch(27, 64, 99, 25, 5.8),
+        ease(1.05, .93, gem), arch(17, 91, 114, 49, 8.6),
+        arch(25, 54, 96, 12, 5.3), arch(9, 57, 144, 14, 5.1),
         ease(18, 13, x+abs(y-147)*.49)*ease(176, 145, y)
     ])
-    centre = ease(1.13, .90, (x/18.6)**1.38+(abs(y-106)/22.6)**1.21)
+    centre = ease(1.13, .90, (x/18.6)**1.38+(abs(y-105.6)/24.0)**1.31)
     col = mix(WHITE, INK, crown*ease(12, 68, z))
     col = mix(col, GOLD, centre*ease(50, 70, z))
 
     # From the temples around to the nape. The dark side ruff is streaked
     # with white blades rather than a clean circular border.
-    side = ease(115, 90, z+10*np.sin(.056*y)+.09*y)*ease(193, 108, y)
-    side *= ease(-89, -21, z+.28*(x-155))
-    side = np.maximum(side, ease(192, 202, x)*ease(50, -9, y))
-    ear_mark = ease(19, 9, abs(x-104-.21*(y-104)+3*np.sin(.032*y)))
-    side = np.maximum(side, ear_mark*ease(71, 138, y)*ease(20, 103, z))
+    side = ease(142, 128, z+6*np.sin(.051*y)+.11*y)*ease(190, 114, y)
+    side = np.maximum(side, ease(196, 205, x)*ease(56, -12, y))
+    ear_mark = ease(14, 7, abs(x-120-.29*(y-104)+3*np.sin(.043*y)))
+    side = np.maximum(side, ear_mark*ease(98, 147, y)*ease(37, 116, z))
     for sy, slope, start, length, width in (
-        (26, .53, 144, 54, 14), (-28, .28, 167, 41, 13),
+        (4, .62, 172, 42, 15), (-29, .35, 180, 37, 12),
         (-85, .16, 146, 60, 17),
     ):
         t = (x-start)/length
@@ -189,28 +198,28 @@ def head_paint(p, u, v):
         d = y-sy-slope*(x-start)-9*np.sin(3.1*t)
         blade = ease(h+1.1, h-1.1, abs(d))*ease(-.06, .06, t)*ease(18, 82, z)
         side = np.maximum(side, blade)
+    # Leave a white break under the whisker pad. From the front the
+    # swept black cheek field should never draw a line around the chin.
+    side *= 1-ease(-69,-109,y)*ease(161,113,x)
     # The short, down-turned cheek marks narrow to a point above the jaw.
-    for x0, y0, length, width, angle in [(101,-71,66,12.3,.44),(82,-95,55,8.6,.43)]:
+    for x0, y0, length, width, angle in [(92,-70,66,13.4,.36),(75,-96,48,10.6,.28)]:
         t = (y0-y)/length
         w = width*ease(-.07,.27,t)**.63*ease(1.04,.23,t)**.84
-        offset = x-x0-angle*(y0-y)+2.2*np.sin(PI*t)+.51*fuzz
+        offset = x-x0-angle*(y0-y)+3.2*np.sin(PI*t)+.37*fuzz
         side = np.maximum(side, ease(w+2.3,w-2.3,abs(offset))*ease(-.06,0,t)*ease(1.1,.95,t)*ease(52,94,z))
-    # Feathered bands meet a dark nape instead of a single black mass.
-    back = ease(-6, -57, z)
-    for i, sy in enumerate([145, 88, 25, -44]):
-        span = (16+i*2)*ease(14 if i%2 else -10, 113, x)**.56
-        band = ease(span+2, span-2, abs(y-sy+.22*x-9*np.sin(x*.044)))
-        side = np.maximum(side, band*back)
-    side = np.maximum(side, back*ease(-75, -105, y+.16*x))
+    # A white cape starts behind the ear. The dark cheek patch follows
+    # the rear edge of the concha before sweeping forward under the jaw.
+    margin = 63+.32*(22-y)+6*np.sin(.061*y)+5*np.cos(.027*x+.02*y)
+    side *= ease(margin-15, margin+12, z)
     col = mix(col, INK, side)
-    daub = (abs((x-141)*.78+(y+47)*.63)/17.7)**2.4 + (abs((y+47)*.78-(x-141)*.63)/9.2)**2.4
+    daub = (abs((x-133)*.78+(y+37)*.63)/15.0)**2.4 + (abs((y+37)*.78-(x-133)*.63)/9.25)**2.4
     accent = mix(WHITE, GOLD, ease(1.24, .84, daub))
     col = mix(col, accent, ease(2.5,1.,daub)*ease(0, 90, z))
-    eyelid = np.exp(-((x-100)/69)**4-((y+17-.28*(x-97))/48)**4)*ease(25, 125, z)
+    eyelid = np.exp(-((x-91)/66)**4-((y+17-.28*(x-88))/48)**4)*ease(25, 125, z)
     muzzle = np.exp(-((x-60)/53)**2-((y+84)/42)**2)*ease(40, 152, z)
-    brow = np.exp(-((x-79)/34)**2-((y-61-.32*(x-79))/18)**2)*ease(90, 149, z)
+    brow = np.exp(-((x-72)/34)**2-((y-56-.41*(x-72))/18)**2)*ease(90, 149, z)
     inset = np.exp(-((x-126)/38)**2-((y-92)/60)**2)*ease(-12, 87, z)
-    shade = 1-.11*eyelid-.19*muzzle-.25*ease(-79, -146, y)-.40*brow-.26*inset
+    shade = 1-.075*eyelid-.12*muzzle-.21*ease(-79, -146, y)-.34*brow-.28*inset
     return col * shade[:, None]
 
 
@@ -222,7 +231,7 @@ def head_groom(p, u, v):
     crown = ease(99, 173, y)*ease(164, 54, z)
     short = ease(105, 165, z)
     ruff = np.maximum(ease(142, 35, z), side)
-    face = ease(106, 67, abs(abs(x)-95))*ease(67, 46, abs(y+12-.28*(abs(x)-97)))*ease(70, 131, z)
+    face = ease(106, 67, abs(abs(x)-87))*ease(67, 46, abs(y+12-.28*(abs(x)-89)))*ease(70, 131, z)
     mouth = ease(140, 97, abs(x))*ease(-39, -84, y)*short
     direction = xyz(s*(.41+ruff*.74+side*.34)+.1*np.sin(y*.062),
                     .73*np.tanh((y+9)/55)+.37*np.sin(z*.037)+.14,
@@ -230,18 +239,26 @@ def head_groom(p, u, v):
     # Cluster the longer cheek pile into small swoops. The flow turns
     # upwards over the zygoma and down again at the jaw.
     wave = np.sin(y*.105-.017*z+np.sin(.065*z)+.39*s)
-    comb = xyz(s, .29+.58*np.tanh((y+61)/20)+.39*wave, -.57)
+    comb = xyz(s, .21+.47*np.tanh((y+54)/20)+.55*wave, -.57)
     direction = mix(direction, comb, side*ease(-19,90,z))
-    direction = mix(direction, xyz(.36*np.sin(.07*x), -.8, -.38), ease(-24,-130,z))
     direction = mix(direction, xyz(.21+.58*np.sin(.054*x), 1, -.5), crown)
+    # Comb over the crown before the pile drops down the rear of the
+    # skull. Opposing brushes across the back leave a bare horizontal band.
+    part = np.sin(.057*x+.019*y)
+    nape = ease(88+7*part,28,z)*ease(204,182,y)
+    wisp = np.sin(.103*x+.013*y+.84*part)
+    direction = mix(direction, xyz(.16*part+.14*wisp, -1, -.15-.95*ease(78,182,y)), nape)
     length = 11+ruff*(24+7*np.sin(y*.073))+crown*18+side*(15+11*np.sin(y*.038))
     # Break up the straight line between cheek and temple without
     # expanding the main silhouette or moving the mask of short fur.
-    length *= 1+side*(.16*wave-.07*np.sin(.11*y+.034*z))
+    length *= 1+side*(.2*wave-.12*np.sin(.11*y+.034*z)+.14*np.tanh((y+14)/28))
     length *= 1-np.maximum(face, mouth)
     temples = ease(151, 182, abs(x))*ease(85, 136, z)
-    length *= 1-.35*temples*ease(73, 15, abs(y))
-    return direction, length, .49+.17*side, np.minimum(length*.48, 19)
+    length *= 1-.54*temples*ease(90, 13, abs(y))
+    length *= 1-.30*side*ease(61,122,z)*ease(125,44,abs(y))
+    fall = 30+6*np.sin(y*.057)+7*wisp+ease(-8,-86,y)*(23+6*part+6*np.cos(.12*x-.02*y))
+    length = length*(1-nape)+fall*nape
+    return direction, length, .49+.17*side-.22*nape, np.minimum(length*.48, 19)
 
 
 def ears(coat, s):
@@ -254,67 +271,75 @@ def ears(coat, s):
     ])
     # The ear wells point out towards each side. Looking across the muzzle
     # the far concha is mostly hidden behind its black medial wall.
-    tilt, yaw = .374, .925
+    tilt, yaw = .362, 1.018
     def surface(u, v):
         r, z = profile(v).T
         a = u*2*PI
-        y = 115*r*np.cos(a)
-        x = 69*r*np.sin(a)*(1+.15*y/106)
+        y = 113*r*np.cos(a)
+        x = 86*r*np.sin(a)*(1-.026*y/106)
         # The turned-in lip is thicker at the inner root, where a fan of
         # long, warm-white fibres grows forward across the pink lining.
         fold = ease(.62,.81,v)*ease(-6,-29,x)*ease(80,8,y)
         z = z+12*fold+2.8*np.sin(3*a+.4)*ease(.67,.76,v)*ease(.94,.8,v)
         rx = x*np.cos(tilt)+y*np.sin(tilt)
         ry = y*np.cos(tilt)-x*np.sin(tilt)
-        return xyz(s*(178+np.cos(yaw)*rx+np.sin(yaw)*z), H+158+ry,
-                   15-np.sin(yaw)*rx+np.cos(yaw)*z)
+        root = ease(5, -101, ry)
+        # Sink the foot of the ear into the ruff without pinching its
+        # rolled edge. The upright portion stays broad in side view.
+        return xyz(s*(170+np.cos(yaw)*rx+np.sin(yaw)*z-11*root), H+150+ry+8*root,
+                   56-np.sin(yaw)*rx+np.cos(yaw)*z-16*root)
 
     def paint(p, u, v):
         x, y, z = p.T
-        cap = ease(H+199, H+206, y-.13*(np.abs(x)-170)+.17*z)
+        # The gold panel follows the rolled top rather than cutting
+        # horizontally across the black root of the ear.
+        join = y-H+.69*(np.abs(x)-173)-.19*(z-52)
+        cap = ease(176, 185, join+8*np.sin(PI*2*u+.7)+2.5*s)
         outside = mix(INK, GOLD, cap)
-        pink = mix(colors("bc595d"), colors("ffae96"), ease(.98, .63, v))
-        pink = mix(pink, colors("ffe1c3"), ease(.8,.6,v))
+        pink = mix(colors("e79da4"), colors("fab499"), ease(.98, .63, v))
+        pink = mix(pink, colors("ffd4c2"), ease(.77,.58,v))
         root = ease(-.15,-.76,np.sin(u*PI*2))*ease(.65,.76,v)*ease(.93,.84,v)
-        pink = mix(pink, WHITE, root*ease(H+216,H+131,y))
-        return mix(outside, pink, ease(.6, .652, v))
+        pink = mix(pink, WHITE, root*ease(H+209,H+138,y))
+        roll = .072*ease(171,235,y-H)
+        return mix(outside, pink, ease(.572, .622, v-roll))
 
     def groom(p, u, v):
         x, y, z = p.T
         inner = ease(.6, .78, v)
         edge = ease(213, 172, y-H)
-        length = 11+edge*10-inner*7
-        return xyz(s*(.6-.85*inner), .85-.9*inner, -.48+1.3*inner), length, .49, 9+edge*6
+        length = 12+edge*11-inner*7
+        wave = np.sin(8*PI*u+v*6+.22*s)
+        return xyz(s*(.58-1.02*inner+.22*wave), .85-1.15*inner, -.48+1.3*inner), length, .54, 9+edge*6
 
     coat.patch(Grid(64, 38, surface, flip=s>0), "head", paint, groom, (280, 184), 3.8, "Crown")
 
     def tufts(p, u, v):
-        return xyz(s*(.94+.27*np.cos(u*2*PI)), .86, .53), 29+24*v, .53, 18
+        return xyz(s*(.54+.27*np.cos(u*2*PI)), 1.3, -.14), 26+28*v, .42, 12
 
-    g = sphere([s*162, H+130, 65], [20, 47, 17], 24, 20,
+    g = sphere([s*185, H+138, 86], [13, 31, 11], 24, 20,
                lambda x,y,z: xyz(x*(.95-.35*y)+s*.44*y, y, z-.6*y))
-    coat.grow(g, coat.model.weights("head", len(g.p)), lambda *_: WHITE, tufts, 10, "Crown")
+    coat.grow(g, coat.model.weights("head", len(g.p)), lambda *_: WHITE, tufts, 16, "Crown")
 
     def lining(u,v):
-        return surface(.46+.46*u,.675+.14*v)
+        return surface(.473+.145*u,.777+.151*v)
 
     def silk(p,u,v):
-        flow = xyz(s*(.9+.21*np.sin(v*11)), .95-u*.8, .18)
-        return flow, (17+19*np.sin(u*PI))*ease(1,.60,v),.87,12
+        flow = xyz(s*(.36+.21*np.sin(v*11)), 1.17-u*.17, -.18)
+        return flow, (16+53*np.sin(u*PI))*ease(1,.73,v),.55,9
 
     fringe = Grid(40,12,lining,flip=s>0,wrap=False)
-    coat.grow(fringe, coat.model.weights("head",len(fringe.p)), lambda *_: WHITE,silk,18,"Crown")
+    coat.grow(fringe, coat.model.weights("head",len(fringe.p)), lambda *_: WHITE,silk,29,"Crown")
 
 
 def brows(model, coat, s, material):
     def shape(x, y, z):
-        x1 = 78+x*28
-        y1 = 73.4+18.1*y*(1+.23*x)+7.05*x-2.15*x*x
+        x1 = 72+x*27
+        y1 = 65.6+17.4*y*(1+.31*x)+9.6*x-1.25*x*x
         y1 += 1.05*np.sin(4.3*x+.61*s)*(.36+.64*y)
         return xyz(s*x1, H+y1, skull_z(x1, y1)+s*z*9.4+1)
 
     g = sphere([0, 0, 0], [1, 1, 1], 44, 26, warp=shape)
-    x = (abs(g.p[:,0])-78)/28
+    x = (abs(g.p[:,0])-72)/27
     def pose(rise, angle):
         h = g.p[:,1]-H
         shift = rise+angle*x
@@ -327,8 +352,8 @@ def brows(model, coat, s, material):
 
     def flecks(p, u, v):
         facing = p[:,2]-skull_z(p[:,0],p[:,1]-H)
-        return xyz(s*.66+.23*np.sin(u*15), .95, -.23), (7.1+2*v)*ease(-1,1,facing), .46, 6
-    coat.grow(g, model.weights("head", len(g.p)), lambda *_: INK, flecks, 24, "Brow", targets)
+        return xyz(s*(.38+.30*np.sin(u*15)), .71, -.23), (9+3*v)*ease(-1,1,facing), .51, 5.4
+    coat.grow(g, model.weights("head", len(g.p)), lambda *_: INK, flecks, 39, "Brow", targets)
 
 
 def head(model, coat):
@@ -342,13 +367,47 @@ def head(model, coat):
         brows(model, coat, s, brow)
         cheek(model, coat, s)
     forehead(model, coat)
+    mantle(model, coat)
+
+
+def mantle(model, coat):
+    """Fine, overlapping tips break up the join between the crest and nape."""
+    def surface(u, v):
+        return head_surface((u-.5)*.46, .645+.349*v)
+
+    def fall(p, u, v):
+        x, y, _ = p.T
+        wisp = .28*np.sin(.064*x+.033*y)+.12*np.sin(.105*x-.03*y)
+        taper = ease(.5, .34, abs(u-.5))*ease(0, .38, v)
+        return xyz(wisp, -.93, -.82), (37+13*wisp)*taper, .58, 12
+
+    g = Grid(48, 27, surface, wrap=False)
+    coat.grow(g, model.weights("head", len(g.p)), head_paint, fall, 5.4, "Crown")
+
+    # Comb over the high point of the skull, following the natural part
+    # between the ears. A single patch bridges the two sides of the UV seam.
+    def crown(u, v):
+        # Map a patch around the pole back into the actual undercoat
+        # instead of approximating the asymmetric nape with a sphere.
+        x = .44*(2*u-1)
+        z = .37-.98*v
+        return head_surface(.5+np.arctan2(x,z)/(2*PI),1-np.hypot(x,z)/PI)
+
+    def over(p, u, v):
+        wave = np.sin(.103*p[:,0]+1.2*v)
+        length = (47+12*wave)*ease(0,.24,v)*ease(1,.76,v)
+        length *= ease(.50,.36,abs(u-.5))
+        return xyz(.24*wave,-1.31*(v-.37),-1), length, .66, 14
+
+    cap = Grid(47, 32, crown, wrap=False)
+    coat.grow(cap,model.weights("head",len(cap.p)),lambda *_: WHITE,over,6.3,"Crown")
 
 
 def forehead(model, coat):
     """A shallow fleece follows the forehead, stopping above the moving brows."""
     def surface(u, v):
         x = (u-.5)*(238-69*v)
-        y = 46+126*v
+        y = 44+144*v
         return xyz(x, H+y, skull_z(x, y))
 
     def nap(p,u,v):
@@ -357,10 +416,26 @@ def forehead(model, coat):
         across = np.sin(x*.12-.038*y)+.32*np.cos(y*.21+.31*x)
         clear = ease(113, 89, abs(x))*ease(45,63,y)
         clear *= 1-ease(35,53,abs(x))*ease(116,83,y)
-        return xyz(.24*across+.005*x,1,-.5), (7+8*v)*clear,.63,6.4
+        return xyz(.24*across+.005*x,1,-.5), (7+9*v)*clear*ease(190,161,y),.63,6.4
 
     g = Grid(58,34,surface,wrap=False)
     coat.grow(g,model.weights("head",len(g.p)),head_paint,nap,12,"Crown")
+
+    # Feather the short forehead into the longer locks. Keep the dark
+    # point on the crown clear of overlapping white fibres.
+    def ridge(u, v):
+        y = 152+41*v
+        x = (2*u-1)*head_curve(y)[:,0]*.87
+        return xyz(x, H+y, skull_z(x,y))
+
+    def loft(p, u, v):
+        x, y, _ = p.T
+        part = .48*np.sin(.086*x+.041*(y-H))+.28*np.sin(.11*x-.07*(y-H))
+        lift = ease(0, .46, v)*ease(1, .77, v)*ease(3, 32, abs(x))
+        return xyz(.004*x+part, 1, -.31), (26+12*part)*lift, .81, 12
+
+    bridge = Grid(52, 14, ridge, wrap=False)
+    coat.grow(bridge,model.weights("head",len(bridge.p)),head_paint,loft,16,"Crown")
 
 
 def cheek(model, coat, s):
@@ -403,9 +478,9 @@ def ruff(coat):
     if coat.scale == 0:
         return
 
-    def lock(start, tip, radius, tint, length, slope=.35, density=3.2):
+    def lock(start, tip, radius, tint, length, slope=.35, density=3.2, bend=0):
         start, tip = np.array(start)+[0,H,0], np.array(tip)+[0,H,0]
-        arc = (start+tip)*.5+[0, 0, .23*radius]
+        arc = (start+tip)*.5+[0, bend, .29*radius]
         knots = [[0,*start], [.5,*arc], [1,*tip]]
         guide = curve(knots)
 
@@ -419,29 +494,46 @@ def ruff(coat):
             return d, length*(1.15-.33*v), slope, radius*.73
 
         g = tube(knots, 24, 17, section)
-        coat.grow(g, coat.model.weights("head", len(g.p)), lambda *_: tint, flow, density, "Crown")
+        coat.grow(g, coat.model.weights("head", len(g.p)), lambda *_: tint, flow, density, "Crown", guide=guide)
 
-    # Tufts across the crown are intentionally staggered rather than mirrored.
-    lock((-12,149,89), (6,218,48), 24, WHITE, 47)
-    lock((3,159,92), (44,192,67), 24, WHITE, 38)
-    lock((-38,154,97), (-65,210,82), 27, WHITE, 41)
-    lock((-86,139,88), (-109,194,66), 22, WHITE, 37)
-    lock((62,144,82), (98,207,67), 29, WHITE, 42)
+    # Short, swept crowns are staggered like overlapping tufts of fleece.
+    lock((-12,158,77), (13,214,77), 29, WHITE, 44)
+    lock((5,159,90), (56,204,89), 26, WHITE, 46, .43, 4, -4)
+    lock((-42,154,103), (-68,210,100), 28, WHITE, 45)
+    lock((-86,139,112), (-109,194,90), 22, WHITE, 37)
+    lock((62,144,115), (103,201,101), 29, WHITE, 42)
     for s in (-1,1):
-        lock((s*104,100,140), (s*132,205,84), 20, INK, 41, .51, 9)
-        lock((s*113,103,106), (s*150,180,74), 17, WHITE, 29)
-        lock((s*136,96,85), (s*151,153,72), 25, WHITE, 39)
-        lock((s*155,79,112), (s*196,122,50), 24, INK, 31)
-        lock((s*148,52,125), (s*205,93,54), 21, WHITE, 37)
-        lock((s*165,22,108), (s*211,78,61), 24, INK, 43, .42, 6)
-        lock((s*181,37,109), (s*201,75,66), 13, WHITE, 26)
-        lock((s*182,-10,104), (s*211,25,67), 20, INK, 36, .45, 6)
-        lock((s*165,14,124), (s*200,42,92), 14, WHITE, 25)
-        lock((s*165,-59,112), (s*216,-27,79), 22, INK, 36)
-        lock((s*154,-62,128), (s*204,-48,99), 21, WHITE, 34)
-        lock((s*128,-92,110), (s*183,-81,71), 24, INK, 39)
-        lock((s*138,-58,140), (s*203,-30,92), 23, WHITE, 31)
-        lock((s*167,-27,116), (s*192,0,103), 15, WHITE, 30)
+        lock((s*118,108,145), (s*130,178,113), 16, INK, 33, .49, 7)
+        lock((s*120,118,139), (s*126,165,128), 12, INK, 24)
+        lock((s*134,98,88), (s*151,142,73), 22, INK, 30)
+        lock((s*101,89,173), (s*128,137+4*s,154), 17, WHITE, 32, .46, 6, -3)
+        lock((s*91,107,176), (s*100,153-4*s,149), 14, WHITE, 36, .45, 5, -6)
+        lock((s*138,85,141), (s*165,112,131), 16, WHITE, 36, .44, 6)
+        lock((s*156,80,124), (s*196,129,87), 22, INK, 34)
+        lock((s*148,52,157), (s*190,89,136), 22, WHITE, 35)
+        lock((s*176,23,112), (s*215,69,88), 24, INK, 37, .49, 6, -3)
+        lock((s*186,-14,115), (s*216,16,96), 23, INK, 38, .49, 6, -4)
+        lock((s*173,-60,130), (s*215,-38,109), 21, INK, 37, .45, 6, -4)
+        lock((s*154,-62,145), (s*197,-50,126), 15, WHITE, 28)
+        lock((s*128,-92,110), (s*181,-78,71), 22, INK, 38)
+        lock((s*138,-58,147), (s*189,-35,125), 16, WHITE, 30)
         lock((s*126,-74,139), (s*165,-69,128), 13, WHITE, 28)
-        lock((s*164,42,116), (s*202,86,101), 20, INK, 34, .41, 5)
-        lock((s*175,-45,110), (s*219,-1,69), 20, INK, 36, .42, 5)
+        lock((s*168,44,118), (s*202,84,105), 20, INK, 36, .49, 7)
+        # The white fans pass over the dark ruff in alternating layers.
+        # Their roots sit just behind the cheek plane; the tips roll back
+        # into the side view instead of forming a hard edge at the temples.
+        lock((s*135,65,162), (s*192,95+6*s,145), 17, WHITE, 41, .51, 5, -5)
+        lock((s*143,54,157), (s*202,77-3*s,134), 10, WHITE, 30, .44, 6, -4)
+        lock((s*149,31,153), (s*207,54-6*s,122), 14, WHITE, 39, .42, 6, -2)
+        lock((s*143,20,157), (s*186,32-3*s,145), 12, WHITE, 30, .50, 5, 2)
+        lock((s*149,0,150), (s*209,20+8*s,117), 9, WHITE, 33, .50, 6, -4)
+        lock((s*154,-17,145), (s*195,-21,130), 8, WHITE, 28, .38, 5, -2)
+        lock((s*149,-37,150), (s*205,-25+4*s,119), 14, WHITE, 44, .43, 5, -4)
+        lock((s*188,-42,117), (s*219,-7,93), 18, INK, 34, .52, 5)
+        lock((s*119,-71,154), (s*172,-69,114), 13, WHITE, 39, .42, 5, -4)
+        lock((s*116,-84,133), (s*164,-95,98), 15, INK, 34, .41, 4, -2)
+        # Let the rear wisps fall into the collar instead of ending in
+        # a straight line where the jaw curves beneath the head.
+        lock((s*132,-43,-48), (s*114,-109+6*s,-63), 19, WHITE, 40, .46, 3.9, 5)
+        lock((s*64,-45,-78), (s*76,-106-4*s,-84), 22, WHITE, 39, .42, 3.9, -4)
+        lock((s*31,-48,-87), (s*20,-103+7*s,-94), 18, WHITE, 39, .36, 3.6)

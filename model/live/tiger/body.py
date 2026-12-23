@@ -69,7 +69,12 @@ def trunk(coat):
         # Shorten the pile under the moving chin. Longer locks start
         # just below the throat and fall down over the upper chest.
         jaw = ease(1379, 1452, y)*ease(48, 120, z)*ease(118, 75, abs(x))
-        return d, (48+24*tuft)*(1-.97*jaw), .41+.38*tuft, 29+8*tuft
+        # Inside the skull the collar is lined with short pile. Shorten
+        # and narrow only those cards so that turning the shorter nape
+        # never pulls the dark collar tips through the white undercoat.
+        lining = ease(1505, 1551, y)*ease(18, -43, z)
+        length = (48+24*tuft)*(1-.97*jaw)*(1-.92*lining)
+        return d, length, .41+.38*tuft, (29+8*tuft)*(1-.85*lining)
 
     g = Grid(80, 66, surface)
     weights = skin([(911, "hips"), (1048, "spine"), (1170, "chest"), (1338, "upperChest"),

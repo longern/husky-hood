@@ -32,7 +32,7 @@ test('white tiger is a self-contained articulated VRM, including its groom and t
  for(const key of ['blinkLeft','blinkRight'])assert.deepEqual(binds(key).sort(),['Eyelids','Eyeliner','Lid fringe'])
  for(const key of ['lookLeft','lookRight','lookUp','lookDown'])assert.ok(binds(key).includes('Eyes'))
  for(const key of ['aa','ih','ee','oh','ou']){
-  for(const name of ['Chin','Chin fringe','Tongue','Mouth'])assert.ok(binds(key).includes(name))
+  for(const name of ['Whisker pads','Whisker fringe','Chin','Chin fringe','Tongue','Mouth'])assert.ok(binds(key).includes(name))
  }
  const joints=doc.skins[0].joints
  for(const {mesh} of doc.nodes.filter(n=>n.extras?.tigerGroom)){
@@ -105,10 +105,15 @@ test('white tiger can blink, speak and gaze independently at both groom densitie
  const count=m=>m.geometry.attributes.position.count
  const a=new Vector3(),b=new Vector3()
  assert.ok(stride>2&&count(lining)%stride===0)
- for(const face of [{},{aa:1},{oh:.7,pucker:.6},{ee:.8,happy:.9}]){
-  rig.driveFace({aa:0,oh:0,ee:0,happy:0,pucker:0,tongueOut:0,...face})
+ for(const face of [{},{aa:1},{oh:.7,pucker:.6},{ee:.8,happy:.9},{ou:1},{ih:1}]){
+  rig.driveFace({aa:0,oh:0,ee:0,ou:0,ih:0,happy:0,pucker:0,tongueOut:0,...face})
   rig.update(1/30)
   rig.vrm.scene.updateMatrixWorld(true)
+  if(face.ou||face.ih){
+   const shape=face.ou?'pucker':'spread'
+   assert.ok(weight('Whisker_pads',shape)>0)
+   assert.equal(weight('Whisker_pads',shape),weight('Mouth',shape))
+  }
   for(let i=0;i<stride;i++){
    lining.getVertexPosition(i,a)
    lower.getVertexPosition(count(lower)-stride+i,b)

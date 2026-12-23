@@ -7,46 +7,51 @@ from coat import WHITE, INK, velvet_uv
 
 
 def iris_texture():
-    """Pigment of an amber insert. The lens reflection is added by the viewer."""
+    """Printed pigment and glints. The viewer shades the clear surface."""
     yy, xx = np.mgrid[:512, :512]
     x = (xx-256)/256*74
     y = (256-yy)/256*74
     angle = np.arctan2(y, x)
     grain = np.random.default_rng(450).standard_normal(x.shape)
     # Long radial streaks divide the pigment without making a row of spokes.
-    r0 = np.hypot(1.065*x, y-.25)/40.8
-    rays = sum(np.sin(angle*n+.35*np.sin(r0*n*.18)+n)
+    r0 = np.hypot(1.055*x, y-.25)/40.8
+    phase = angle+.026*np.cos(11*angle+.9*r0)+.012*np.sin(21*angle-3*r0)
+    rays = sum(np.sin(phase*n+.35*np.sin(r0*n*.18)+n)
                for n in [17, 31, 56, 89, 151, 229])
-    r = r0+.012*np.sin(9*angle+.5)+.006*np.sin(16*angle)+.004*rays
-    pupil = np.hypot(x, (y-.7)*.955)/20.2
-    # A dark umber edge and a pale lower crescent leave the warm gold mostly
-    # at the sides. The top is still ochre under an open lid.
-    ochre = mix(colors("936122"), colors("b38740"), ease(.46,.69,r))
-    low = ease(-4,-32,y-.055*x)
-    iris = mix(ochre, colors("b09688"), low*ease(.51,.78,r+.07*low))
-    iris = mix(iris, colors("48302b"), ease(-2,26,y)*.85)
-    iris *= (1+.034*rays*ease(.43,.68,r)+.067*grain)[:,:,None]
-    limbus = mix(colors("382726"), colors("8d7164"), ease(-6,-35,y))
-    iris = mix(iris, limbus, ease(.78,.96,r))
-    ink = mix(colors("29272a"), colors("36363e"), ease(-6,19,y))
-    iris = mix(ink, iris, ease(.90,1.08,pupil+.006*rays))
-    sclera = mix(colors("906c67"), colors("ccbcb0"), ease(.975,1.24,r0))
-    eye = mix(iris, sclera, ease(.963,1.035,r))
-    # Muted lacquer sheen remains in applications without a studio environment.
-    glint = np.hypot((x+5.9)/10.2,(y-15.9-.16*x)/5.9)
-    eye = mix(eye, colors("d4ddfc"), .44*ease(1.,.49,glint))
-    lower = np.hypot((x-27)/3.5,(y+16)/4.6)
-    eye = mix(eye, colors("efce99"), .42*ease(1.,.36,lower))
+    r = r0+.008*np.sin(9*angle+.5)+.004*np.sin(16*angle)+.002*rays
+    pupil = np.hypot(x, (y-.7)*.962)/19.9
+    # The amber band wraps under the pupil. The pale, pearly return
+    # belongs near the outside of the insert, beyond the warm band.
+    ochre = mix(colors("673424"), colors("c18436"), ease(.43,.7,r))
+    low = ease(2,-26,y-.078*x+.42*rays)
+    ochre = mix(ochre, colors("dcc282"), low*ease(.41,.59,r))
+    iris = mix(ochre, colors("b6b4c0"), low*ease(.56,.76,r+.007*rays))
+    iris = mix(iris, colors("54281b"), ease(-8,21,y)*.95)
+    iris *= (1+.036*rays*ease(.44,.62,r)+.039*grain)[:,:,None]
+    limbus = mix(colors("431e1e"), colors("77768f"), ease(6,-38,y))
+    iris = mix(iris, limbus, ease(.8,.963,r))
+    ink = mix(colors("362e30"), colors("1e1a20"), ease(-22,8,y))
+    ink = mix(ink, colors("39384c"), .61*ease(5,17,y))
+    iris = mix(ink, iris, ease(.90,1.12,pupil+.007*rays))
+    sclera = mix(colors("dbe6fb"), colors("947785"), ease(-30,27,y))
+    sclera *= (.80+.20*ease(.97,1.13,r0))[:,:,None]
+    eye = mix(iris, sclera, ease(.977,1.024,r))
+    # A soft, angled reflection is part of the physical print. Keep
+    # that detail legible in VRM viewers without an environment map.
+    glint = (abs((x+8.7-.13*(y-16))/9.7)**2.46+abs((y-17.9-.21*x)/7.5)**2.46)**(1/2.46)
+    eye = mix(eye, colors("fff4eb"), .41*ease(1.12,.58,glint)+.054*ease(1.9,.61,glint))
+    lower = np.hypot((x-22.8)/4.3,(y+17-.39*(x-23))/3.7)
+    eye = mix(eye, colors("fff1de"), .42*ease(1.03,.25,lower))
     weave = np.sin(x*4.6+y*.23)*np.sin(y*4.6-x*.23)
-    return srgb(eye*(1+.105*weave+.033*grain)[:,:,None])
+    return srgb(eye*(1+.081*weave+.020*grain)[:,:,None])
 
 
 def insert(x, y):
-    # A shallow convex insert. The apex is nearer the inner corner and
-    # the outer portion rolls back into the felt surround. Keep the
-    # inner canthus free while bringing the pupil towards the opening.
-    dx = x-80
-    return 187-.26*dx-.0064*dx**2-.0028*(y+10)**2
+    # A nearly planar print, canted towards the temple. It sits just
+    # inside the opening so the iris is visible across the cheek in
+    # profile and a sliver of the pale return appears at the bridge.
+    dx = x-74
+    return 176.8-.494*dx-.0018*dx**2-.0018*(y+10)**2
 
 
 def lens_mesh(surface, flip):
@@ -68,7 +73,11 @@ def lens_mesh(surface, flip):
 
 
 def eyes(model, coat):
-    eye = model.material("Tiger • Amber iris", image=iris_texture(), roughness=.37)
+    eye = model.material("Tiger • Amber iris", image=iris_texture(), roughness=.298)
+    # Clear-coated mesh print. The optional glTF factor softens panel
+    # reflections without requiring a special lamp or a runtime shader.
+    model.doc["extensionsUsed"].append("KHR_materials_specular")
+    model.doc["materials"][eye]["extensions"] = {"KHR_materials_specular": {"specularFactor": .46}}
     skin = model.velvet
     for s, blink in [(1, "blinkLeft"), (-1, "blinkRight")]:
         def disk(u, v, gx=0, gy=0):
@@ -77,22 +86,24 @@ def eyes(model, coat):
             # when horizontal and vertical expressions are mixed.
             x, low, high, *_ = edge(2*np.minimum(u, 1-u))
             y = np.where(u <= .5, low, high)
-            rate = 1.56*v
+            rate = 1.45*v
             shift = np.where(rate < .82, rate, 1-np.maximum(1.18-rate,0)**2/.72)
             y = y*(1-v)-10*v+gy*shift
-            x = x*(1-v)+87*v+s*gx*shift
+            x = x*(1-v)+80*v+s*gx*shift
             return xyz(s*x, H+y, insert(x, y))
 
         globe = lens_mesh(disk, flip=s<0)
-        globe.uv = np.clip(.5+(globe.p[:, :2]-[s*79.7, H-9.3])*[1/139, -1/145], 0, 1)
+        globe.uv = np.clip(.5+(globe.p[:, :2]-[s*71.8, H-8])*[1/142, -1/147], 0, 1)
         # Normals for a shallow clear lens in front of the recessed print.
         # They move with the skinned eye even in a generic glTF viewer.
         lens = 148*(globe.uv-.5)
-        globe.n = unit(xyz(.17*s+lens[:,0]*.015, -lens[:,1]*.019, 1))
+        # Shape the optical dome about the pupil. The eye frame is
+        # canted further out than the forward-facing gaze of each dome.
+        globe.n = unit(xyz(.325*s+.238*np.tanh(lens[:,0]/17), -lens[:,1]*.0138, 1))
         # Sidewall contact follows the outer fold. Keep the top of
         # the iris clear as the lid moves across it.
-        outer = ease(103, 135, abs(globe.p[:,0]))
-        shade = 1-.74*outer**2
+        outer = ease(95, 127, abs(globe.p[:,0]))
+        shade = 1-outer**2*(.27+.41*ease(-32,10,globe.p[:,1]-H))
         model.add("Eyes", eye, globe, color=shade[:,None], targets={
             key: disk(globe.u, globe.v, dx, dy)-globe.p for key, dx, dy in [
                 ("lookLeft", 15, 0), ("lookRight", -15, 0), ("lookUp", 0, 10), ("lookDown", 0, -10)
@@ -112,8 +123,8 @@ def eyes(model, coat):
             well = Grid(EYE_STEPS, 10, lining, flip=s<0, wrap=False)
             t = well.v if upper else 1-well.v
             shade = ease(-28, 2, well.p[:,1]-H)
-            inner = mix(colors("ac9287"), colors("816365"), shade)
-            outer = mix(colors("cdbab0"), colors("55424c"), ease(-31, 0, well.p[:,1]-H))
+            inner = mix(colors("dce5f1"), colors("9e7e86"), shade)
+            outer = mix(colors("eef1fc"), colors("806673"), ease(-31, 0, well.p[:,1]-H))
             tint = mix(inner, outer, t)*(.76+.21*t)[:,None]
             # A folded strip continues around the outside corner only.
             tint = mix(tint, colors("321f25"), ease(.55,.87,well.u)*ease(.28,.91,t))
@@ -127,9 +138,9 @@ def eyes(model, coat):
                 if rim:
                     bevel = ease(0, .18, t)*ease(1, .82, t)
                     t = np.clip((t-.2)/.6, 0, 1)
-                    size = (1.78+22.8*u**1.81 if upper else 1.16+24*u**3.85)*(1-.55*close)
-                    y = seam+d*(t*size*arc**.72-(2.5-1.6*close)*ease(0, .33, arc))
-                    wing = (14.1*u**5-1.75*(1-u)**4)
+                    size = (1.25+22.8*u**2.26 if upper else .92+15.5*u**4.1)*(1-.55*close)
+                    y = seam+d*(t*size*arc**(.44 if upper else .74)-(2.5-1.6*close)*ease(0, .33, arc))
+                    wing = 12.4*u**4.6-1.65*(1-u)**4
                     x = x+(t-.30)*wing*(1-.85*close)
                     # Roll the outer corner in over the sclera. Let it
                     # retract with the eyelid instead of painting a shadow.
@@ -150,15 +161,15 @@ def eyes(model, coat):
                 targets = {blink: shut-part.p}
                 t = part.v if upper else 1-part.v
                 rise = np.sin(PI*part.u)*(1 if rim else 1-t)
-                targets["happy"] = xyz(0, rise*(.65 if upper else 2.2), 0)
+                targets["happy"] = xyz(0, rise*(1.5 if upper else 6.6), 0)
                 targets["relaxed"] = xyz(0, -rise*(1.95 if upper else .65), 0)
-                tone = .82+.11*np.sin(PI*t) if upper else .69+.16*ease(.08, .94, t)
+                tone = .82+.11*np.sin(PI*t) if upper else .50+.34*ease(.08, .94, t)
                 tint = WHITE*tone[:,None]
                 if rim:
-                    taper = np.maximum(ease(.56,.70,part.u), ease(.17,.04,part.u))
+                    taper = np.maximum(ease(.62,.735,part.u), ease(.17,.04,part.u))
                     tint = INK*.58 if upper else mix(tint*.80, INK*.59, taper)
                 model.add("Eyeliner" if rim else "Eyelids", skin, velvet_uv(part, shut),
-                          color=tint, targets=targets)
+                          color=tint, targets=targets, deform_normals=True)
                 if rim:
                     # A short felt nap is sewn into the rim. Keep the
                     # roots attached during partial and one-sided blinks.

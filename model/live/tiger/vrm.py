@@ -15,6 +15,8 @@ NAME = "S18 White Tiger • Live"
 # Match the photographs' head-to-height ratio while keeping the ear tips
 # at the same height. Scale morph deltas by exactly the same factor.
 HEAD_SCALE = 1.079
+# Face origin relative to the neck swivel, in millimetres.
+HEAD_ORIGIN = np.array([0,1646,-25])
 
 
 class Avatar:
@@ -154,13 +156,17 @@ class Avatar:
         pad = ((0, 0), (0, 4-len(indices[0])))
         return np.pad(ids[indices], pad), np.pad(ordered, pad)
 
-    def add(self, name, mat, grid, bones="head", color=None, targets=None):
+    def add(self, name, mat, grid, bones="head", color=None, targets=None, deform_normals=False):
         if isinstance(color, str):
             color = colors(color)
         if color is not None:
             color = np.broadcast_to(color, grid.p.shape)
         jw = bones if isinstance(bones, tuple) else self.weights(bones, len(grid.p))
-        part = (grid.p, grid.n, grid.uv, *jw, color, grid.tri, targets or {})
+        targets = targets or {}
+        # Only recompute geometric normals on folding surfaces. The
+        # optical dome and fur ribbons use separately authored normals.
+        dn = {key: grid.normals_at(grid.p+delta)-grid.n for key, delta in targets.items()} if deform_normals else {}
+        part = (grid.p, grid.n, grid.uv, *jw, color, grid.tri, targets, dn)
         self.groups.setdefault((name, mat), []).append(part)
 
     def emit(self, name, mat, parts):
@@ -172,6 +178,14 @@ class Avatar:
             n = sum(len(p[0]) for p in parts)//4
             assert all(len(p[0]) % 4 == 0 and not p[7] for p in parts)
             cards = np.concatenate([np.arange(i, n, 32) for i in range(32)])
+            if name == "Crown fringe":
+                # Low-detail prefixes must include the ear and cheek tips.
+                # In each density band, comb from deep layers outwards so
+                # the outer locks cover the undercoat in a blended viewer.
+                centres = np.concatenate([p[0] for p in parts]).reshape(n, 4, 3).mean(axis=1)
+                shell = np.sum(((centres-[0,1666,50])/[209,190,152])**2, axis=1)
+                layers = np.split(cards, [n//2, 3*n//4])
+                cards = np.concatenate([layer[np.argsort(shell[layer], kind="stable")] for layer in layers])
             order = (4*cards[:, None]+np.arange(4)).ravel()
         def join(field):
             values = np.concatenate([part[field] for part in parts])
@@ -179,7 +193,7 @@ class Avatar:
         p, normal, uv, joints, w = map(join, range(5))
         is_head = np.all(((joints == self.ids["head"])*w).sum(axis=1) > .9999)
         if is_head:
-            p = (p-[0,1666,0])*HEAD_SCALE+[0,1646,0]
+            p = (p-[0,1666,0])*HEAD_SCALE+HEAD_ORIGIN
         weights = np.rint(w*255).astype(int)
         weights[np.arange(len(w)), w.argmax(axis=1)] += 255-weights.sum(axis=1)
         joints[weights == 0] = 0
@@ -217,8 +231,14 @@ class Avatar:
             for i, key in enumerate(keys):
                 dp = np.concatenate([part[7].get(key, np.zeros_like(part[0])) for part in parts])
                 scale = HEAD_SCALE*.001 if is_head else .001
-                primitive["targets"].append({"POSITION": self.accessor(dp*scale, limits=True, target=34962)})
+                target = {"POSITION": self.accessor(dp*scale, limits=True, target=34962)}
+                if any(key in part[8] for part in parts):
+                    dn = np.concatenate([part[8].get(key, np.zeros_like(part[1])) for part in parts])
+                    target["NORMAL"] = self.accessor(dn, target=34962)
+                primitive["targets"].append(target)
                 mapping = {"open": {"aa": 1, "ih": .26, "ou": .46, "ee": .53, "oh": .86},
+                           "pucker": {"pucker": 1, "ou": 1, "oh": .55},
+                           "spread": {"ih": .76, "ee": 1},
                            "blinkLeft": {"blink": 1, "blinkLeft": 1},
                            "blinkRight": {"blink": 1, "blinkRight": 1}}
                 for control, amount in mapping.get(key, {key: 1}).items():

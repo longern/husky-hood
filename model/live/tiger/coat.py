@@ -12,12 +12,42 @@ from mesh import unit, xyz, ease, mix, srgb, colors
 WHITE, INK, GOLD = map(colors, ("fff9ee", "16151c", "ffab07"))
 
 
+def plush_tile(rng, tile):
+    """Crimped guard hairs gathered into small, overlapping locks."""
+    y, x = np.mgrid[:256, :144]
+    y = (y-5)/246
+    cover = np.zeros_like(y)
+    value = np.ones_like(y)
+    sweep = rng.uniform(-12, 12)
+    # Each lock has a common bend but loose filaments of different
+    # lengths and colour. Split ends soften the alpha-tested VRM too.
+    for centre in np.linspace(-42, 42, 5):
+        end = .61*centre+rng.uniform(-12, 12)
+        peak = rng.uniform(.74, 1.04)
+        kink, phase = rng.uniform(2, 6), rng.uniform(0, 2*np.pi)
+        for i in range(5):
+            height = min(.993, peak*rng.uniform(.78, 1.08))
+            t = np.clip(y/height, 0, 1)
+            root, tip = centre+rng.uniform(-9, 9), end+rng.normal(0, 6)
+            line = 72+root*(1-t)+tip*t+sweep*np.sin(4*y)
+            line += kink*np.sin(8*y+phase)+1.4*np.sin(14*y+rng.uniform(0,6))
+            width = rng.uniform(1.04, 2.21)*(1-.81*t**1.54)
+            alpha = np.exp(-((line-x)/width)**2)*ease(height, height-.18, y)
+            value = np.where(alpha > cover, rng.uniform(.83, 1.), value)
+            cover += (1-cover)*alpha
+    tile[:, :, :3] = np.rint(255*value[:, :, None])
+    tile[:, :, 3] = np.rint(255*cover*ease(-.01, .13, y))
+
+
 def fiber_atlas():
-    """Eight clumps with separate guard hairs, split tips and soft coverage."""
+    """Body and face share a single sampler, each using two rows."""
     rng = np.random.default_rng(538)
-    atlas = np.zeros((2*256, 4*144, 4), dtype='u1')
-    for i in range(8):
+    atlas = np.zeros((4*256, 4*144, 4), dtype='u1')
+    for i in range(16):
         tile = atlas[i//4*256:i//4*256+256, i%4*144:i%4*144+144]
+        if i >= 8:
+            plush_tile(rng, tile)
+            continue
         y, x = np.mgrid[0:256, 0:144]
         y = (y-5)/246
         alpha = np.zeros_like(y)
@@ -83,7 +113,7 @@ class Coat:
         if self.scale > 0:
             self.grow(grid, skin, paint, groom, density, group)
 
-    def grow(self, grid, skin, paint, groom, density, group, targets=None):
+    def grow(self, grid, skin, paint, groom, density, group, targets=None, guide=None):
         rng = self.rng
         a, b, c = grid.p[grid.tri].swapaxes(0, 1)
         area = .5*np.linalg.norm(np.cross(b-a, c-a), axis=1)
@@ -129,17 +159,40 @@ class Coat:
         across = unit(np.cross(direction, normal)+normal*rng.normal(0, .18, (count, 1)))
         half = .5*width[:, None]*rng.uniform(.71, 1.14, (count, 1))
         root = p-normal*np.minimum(1.7, .15*length[:, None])
-        tip = root+direction*length[:, None]*np.clip(rng.normal(1, .17, (count, 1)), .57, 1.4)
-        pos = np.stack([root-half*across, root+half*across, tip-half*across, tip+half*across], axis=1)
+        reach = length[:, None]*np.clip(rng.normal(1, .17, (count, 1)), .57, 1.4)
+        tip = root+direction*reach
+        end = half*across
+        if guide is not None:
+            # Long tufts share a curved parting. Follow the next section
+            # of the guide and gather the fibres as the section narrows.
+            # The occasional loose hair softens the outline. Retain four
+            # vertices so the same skinning and density ranges still work.
+            v = uv[:, 1]
+            speed = np.linalg.norm(guide(v, 1), axis=1).clip(min=1)
+            next_v = v+reach[:, 0]/speed
+            centre = guide(np.minimum(next_v, 1))
+            centre += np.maximum(next_v-1, 0)[:, None]*guide(1, 1)
+            gather = (.22+.54*ease(.28, 1.25, next_v))[:, None]
+            lock = centre+(p-guide(v))*(1-gather)
+            # Neighbouring fibres form smaller locks with loose hairs
+            # between them. Avoid pulling every tip into a single point.
+            curl = np.cos(10*np.pi*uv[:, 0]+1.3*v)[:, None]
+            weight = .22+.29*ease(-.15,.11,lean)+.13*curl
+            tip = tip*(1-weight)+lock*weight
+            end = end*(1-.39*gather)
+        pos = np.stack([root-half*across, root+half*across, tip-end, tip+end], axis=1)
         # Use comb normals, not the normals of individual card triangles.
         n = unit(normal+.05*tangent+.048*rng.normal(size=normal.shape))
         norm = unit(n[:, None]+across[:, None]*np.array([-.13, .13, -.09, .09])[None, :, None])
         tint = paint(p, *uv.T)
         tint = np.broadcast_to(tint, p.shape) * rng.uniform(.92, 1.05, (count, 1))
-        tint = tint[:, None]*np.array([.76, .76, 1.09, 1.09])[None, :, None]
+        root_tone = .88 if group in ("Crown", "Chin", "Whisker") else .76
+        tint = tint[:, None]*np.array([root_tone, root_tone, 1.09, 1.09])[None, :, None]
         tex = np.array([[.006, .004], [.994, .004], [.006, .996], [.994, .996]])
         tile = rng.integers([0, 0], [4, 2], (count, 1, 2))
-        tex = (tile+tex)/[4, 2]
+        if group != "Pelt":
+            tile[..., 1] += 2
+        tex = (tile+tex)/4
         tri = 4*np.arange(count)[:, None]+[0, 1, 2, 1, 3, 2]
         strand = SimpleNamespace(p=pos.reshape(-1, 3), n=norm.reshape(-1, 3),
                                  uv=tex.reshape(-1, 2), tri=tri.reshape(-1, 3))

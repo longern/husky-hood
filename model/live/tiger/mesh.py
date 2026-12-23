@@ -66,7 +66,11 @@ class Grid:
         self.normals()
 
     def normals(self):
-        p = self.p.reshape(self.rows+1, self.cols+1, 3)
+        self.n = self.normals_at(self.p)
+        return self
+
+    def normals_at(self, points):
+        p = points.reshape(self.rows+1, self.cols+1, 3)
         dv, du = np.gradient(p, axis=(0, 1))
         if self.wrap:
             du[:, -1] = du[:, 0] = .5*(p[:, 1]-p[:, -2])
@@ -80,8 +84,7 @@ class Grid:
         for k in (0, -1):
             if self.wrap and np.max(np.ptp(p[k], axis=0)) < 1:
                 n[k] = unit(np.mean(n[1 if k == 0 else -2], axis=0))
-        self.n = n.reshape(-1, 3) * (-1 if self.flip else 1)
-        return self
+        return n.reshape(-1, 3) * (-1 if self.flip else 1)
 
 
 def sphere(centre, radius, cols=32, rows=20, warp=None):

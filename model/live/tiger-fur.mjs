@@ -1,10 +1,9 @@
 // Fiber shading for the tiger's embedded groom. One skinned ribbon per
 // clump, with the same root normal on both sides. No shell copies or
 // geometry updates on the page thread.
-import {DoubleSide,MathUtils,MeshBasicNodeMaterial,MeshPhysicalNodeMaterial,PostProcessing} from 'three/webgpu'
-import {Fn,float,vec3,vec4,uv,texture,vertexColor,normalWorldGeometry,positionWorld,
+import {DoubleSide,MathUtils,MeshBasicNodeMaterial,PostProcessing} from 'three/webgpu'
+import {Fn,vec3,vec4,uv,texture,vertexColor,normalWorldGeometry,positionWorld,
         cameraPosition,vertexStage,pass,renderOutput} from 'three/tsl'
-import {cornealReflection} from './eye-optics.mjs'
 import room from './studio-bake.json' with {type:'json'}
 
 export const tigerName='S18 White Tiger • Live'
@@ -50,16 +49,8 @@ function guardHair(base) {
 export function fitTiger(root) {
  const fitted=new Map(),patches=[]
  root.traverse(o=>{
-  if(o.isMesh&&o.material?.name==='Tiger • Amber iris'&&o.material.map){
-   const base=o.material
-   const eye=new MeshPhysicalNodeMaterial({map:base.map,roughness:.26,specularIntensity:.55,vertexColors:true})
-   // Both lids are opaque meshes in front of the print. Their geometry
-   // masks the moving reflection as each eye closes.
-   cornealReflection(eye,float(1))
-   eye.name=base.name
-   o.material=eye
-   base.dispose()
-  }
+  // The portable eye material carries its own dome normals and roughness.
+  // Only the coat needs a custom pass for translucent fibres.
   if(!o.isMesh||o.material?.name!=='Tiger • Guard hair'||!o.material.map)return
   const base=o.material
   if(!fitted.has(base))fitted.set(base,guardHair(base))
