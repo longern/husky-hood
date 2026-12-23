@@ -62,7 +62,9 @@ def validate_vrm(path, version, name="S18 Husky • Live"):
     vrm = doc["extensions"]["VRM" if version == 0 else "VRMC_vrm"]
     if vrm["meta"]["title" if version == 0 else "name"] != name:
         raise ValueError(f"Unexpected avatar in {path}")
-    if len(vrm["humanoid"]["humanBones"]) != 52 or len(doc["skins"][0]["joints"]) != (89 if version else 59):
+    tiger = name == "S18 White Tiger • Live"
+    joints = 89 if version and not tiger else 59
+    if len(vrm["humanoid"]["humanBones"]) != 52 or len(doc["skins"][0]["joints"]) != joints:
         raise ValueError(f"Unexpected humanoid rig in {path}")
     faces = (vrm["blendShapeMaster"]["blendShapeGroups"] if version == 0
              else vrm["expressions"]["preset"])
@@ -73,6 +75,21 @@ def validate_vrm(path, version, name="S18 Husky • Live"):
     meshes = {m["name"]: m for m in doc["meshes"]}
     if not channels.issubset(meshes["Tongue"]["extras"]["targetNames"]):
         raise ValueError(f"Missing tongue articulation in {path}")
+    if tiger:
+        for part, required in {
+            "Eyes": {"lookLeft", "lookRight", "lookUp", "lookDown"},
+            "Eyelids": {"blinkLeft", "blinkRight"},
+            "Eyeliner": {"blinkLeft", "blinkRight"},
+            "Mouth": {"open"}, "Chin": {"open"}, "Tongue": {"open"}
+        }.items():
+            if not required.issubset(meshes[part]["extras"]["targetNames"]):
+                raise ValueError(f"Missing movement on {part} in {path}")
+        for part in ("Crown fringe", "Pelt fringe"):
+            primitive = meshes[part]["primitives"][0]
+            material = doc["materials"][primitive["material"]]
+            if material.get("alphaMode") != "MASK" or "WEIGHTS_0" not in primitive["attributes"]:
+                raise ValueError(f"Missing skinned fur on {part} in {path}")
+        return data
     for name in ("Hood", "Eyes", "Eyelids"):
         if not {"blinkLeft", "blinkRight"}.issubset(meshes[name]["extras"]["targetNames"]):
             raise ValueError(f"Missing eyelid movement on {name} in {path}")
@@ -92,13 +109,15 @@ def build(check):
     validate_vrm(LIVE / "S18-Live.vrm", 0)
     avatar = validate_vrm(LIVE / "S18-Live-1.0.vrm", 1)
     shiba = validate_vrm(LIVE / "S18-Shiba-1.0.vrm", 1, "S18 Shiba • Live")
+    tiger = validate_vrm(LIVE / "S18-Tiger-1.0.vrm", 1, "S18 White Tiger • Live")
     def bundle(entry):
         return subprocess.run(
             ["npx", "--no-install", "esbuild", entry, "--format=esm", "--bundle",
              "--minify", "--legal-comments=inline"],
             cwd=HERE, stdout=subprocess.PIPE, check=True,
         ).stdout
-    assets = {"avatar": avatar, "shiba": shiba, "loader": bundle("avatar-worker.mjs"), "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
+    assets = {"avatar": avatar, "shiba": shiba, "tiger": tiger,
+              "loader": bundle("avatar-worker.mjs"), "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
               "track": bundle("track.js"), "hmr": bundle("hmr-worker.mjs"),
               "glr": bundle("glr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}

@@ -47,7 +47,7 @@ function irisTexture(shiba) {
  return tex
 }
 
-function cornealReflection(material,openness){
+export function cornealReflection(material,openness){
  const base=T.MeshPhysicalNodeMaterial.prototype.setupLightingModel
  material.setupLightingModel=function(builder){
    const model=base.call(this,builder),rect=model.directRectArea

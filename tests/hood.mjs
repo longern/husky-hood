@@ -83,5 +83,7 @@ test('the asset catalog matches every published file, including the deferred pla
   assert.equal(assets.avatar.name, '../live/S18-Live-1.0.vrm')
   assert.equal(assets.shiba.name, '../live/S18-Shiba-1.0.vrm')
   assert.equal(assets.shiba.sha256.length, 64)
+  assert.equal(assets.tiger.name, '../live/S18-Tiger-1.0.vrm')
+  assert.equal(assets.tiger.sha256.length, 64)
   assert.doesNotMatch(html, /rel="(?:module)?preload"[^>]+(?:mocap|Live-|\.vrm)/)
 })

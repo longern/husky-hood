@@ -40,7 +40,8 @@ export function createTabletop(rig){
  const {bone,setArm}=rig
  const hips=bone('hips'),v=new Vector3(),q=new Quaternion(),target=new Quaternion(),e=new Euler()
  const rest=hips.position.clone(),prior=new Vector3(),pose=[]
- const support=footSupport(true,toeCap),feet=sides.map(([side])=>bone(side+'Foot'))
+ const support=rig.tigerSole?footSupport(true,[],rig.tigerSole):footSupport(true,toeCap)
+ const feet=sides.map(([side])=>bone(side+'Foot'))
  const joints=Object.values(rig.vrm.humanoid.normalizedHumanBones).map(({node})=>[node,new Quaternion()])
  return (t,head)=>{
   const blend=smoothstep(t,0,transferEnd)
@@ -50,8 +51,13 @@ export function createTabletop(rig){
   }
   for(const [node] of joints)node.quaternion.identity()
   sample(t,pose)
-  const [,thigh,knee,,pelvis,chest,down,reach,bend,plant]=pose
-  const foot=Math.max(0,pose[3])
+  const [,thigh,knee,,pelvis,angle,down,reach,bend,plant]=pose
+  // Transfer weight from the much longer tiger boot onto the front
+  // pads. Roll the toes further and let the shoulder stay higher to
+  // account for the thicker fur and carpal pad.
+  const padded=rig.tigerSole?smoothstep(t,.67,1):0
+  const foot=Math.max(0,pose[3])+.337*padded
+  const chest=angle-.132*padded
   hips.position.copy(rest)
   hips.rotation.x=pelvis
   const arch=smoothstep(t,.48,1)
@@ -70,11 +76,11 @@ export function createTabletop(rig){
    const wrist=bone(side+'Hand')
    // Keep the heel under the elbow. Let the digits, not a pitched
    // palm, take up the remaining height of their pads.
-   target.setFromEuler(e.set(0,-s*1.49,-s*.063,'YXZ'))
+   target.setFromEuler(e.set(0,-s*1.49,-s*(.063+.08*padded),'YXZ'))
    target.premultiply(wrist.parent.getWorldQuaternion(q).invert())
    wrist.quaternion.slerp(target,plant)
    for(const [digit,fan,flex] of fingers){
-    bone(side+digit+'Proximal').rotation.set(0,-s*fan,-s*flex)
+    bone(side+digit+'Proximal').rotation.set(0,-s*fan,-s*(flex+.046*padded))
    }
    bone(side+'ThumbMetacarpal').rotation.set(0,-s*.19,s*.005)
   }

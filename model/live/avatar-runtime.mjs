@@ -3,13 +3,24 @@ import {Box3, LoadingManager, Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MToonNodeMaterial} from '@pixiv/three-vrm-materials-mtoon/nodes'
 import {VRMLoaderPlugin, VRMUtils, VRMRequiredHumanBoneName, MToonMaterialLoaderPlugin,
-        VRMLookAtBoneApplier} from './vendor/three-vrm.module.min.js'
+        VRMLookAtBoneApplier,VRMSpringBoneCollider,VRMSpringBoneColliderShapePlane} from './vendor/three-vrm.module.min.js'
 import {poseArm, axillaWeight, createArmDriver} from './elbow.js'
 import {fitStudioMaterials} from './studio.mjs'
+import {fitTiger,tigerName} from './tiger-fur.mjs'
 import {flexDriver, legDriver} from './flex.mjs'
 import {jawDriver} from './face-motion.mjs'
 
 const shibaName='S18 Shiba • Live'
+
+// Padded tiger sleeves have more clearance than the fitted suit. The
+// volumes are in the moving bone frame, in metres, including the cheeks.
+const tigerProfile={
+ torso:[['upperChest',.298],['chest',.271],['spine',.262],['hips',.287]],
+ thigh:.227,hand:[.087,.092,.078,.099],highSwing:1.35,separation:.14,
+ head:[[0,.076,-.002,.210],[0,.018,.130,.117],[0,-.030,.202,.077],
+       [-.135,.036,.004,.121],[.135,.036,.004,.121],
+       [-.164,.253,-.014,.094],[.164,.253,-.014,.094]]
+}
 
 const required = Object.values(VRMRequiredHumanBoneName)
 export function inspectVRM(bytes) {
@@ -61,13 +72,22 @@ export function createFaceOutput(vrm) {
  }
 }
 
-function frameFor(vrm,bone) {
+function frameFor(vrm,bone,bindBounds=false) {
  const head=bone('head').getWorldPosition(new Vector3())
  const foot=Math.min(...['leftFoot','rightFoot'].map(k=>bone(k).getWorldPosition(new Vector3()).y))
  const span=head.y-foot
  if (!(span>0 && Number.isFinite(span))) throw Error('Invalid humanoid scale')
  // Keep long weapons, tails and helper meshes from shrinking the whole character.
- const box=new Box3().setFromObject(vrm.scene,true)
+ const box=new Box3()
+ if(bindBounds){
+  // This groom has hundreds of thousands of skinned vertices, already
+  // exported in scene space with tight accessor bounds at rest.
+  const part=new Box3()
+  vrm.scene.traverse(o=>{
+   if(o.isMesh&&o.geometry.boundingBox)box.union(part.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld))
+  })
+ }
+ if(box.isEmpty())box.setFromObject(vrm.scene,true)
  const top=Math.min(head.y+span*.65, Math.max(head.y+span*.11,box.max.y))
  const bottom=Math.max(foot-span*.22,Math.min(foot,box.min.y))
  const height=top-bottom
@@ -104,10 +124,10 @@ function makeRig(vrm,version) {
  if (!required.every(bone)) throw Error('Missing required bone')
  const mesh=vrm.scene.getObjectByName('Suit')
  const name=vrm.meta.name??vrm.meta.title
- const isS18=(name==='S18 Husky • Live'||name===shibaName) &&
-  mesh?.morphTargetDictionary?.leftAxilla!==undefined &&
-  ['chest','upperChest','neck',...['left','right'].flatMap(side=>
-   ['Shoulder','ThumbMetacarpal','ThumbDistal',...['Index','Middle','Ring','Little'].flatMap(d=>[d+'Intermediate',d+'Distal'])].map(x=>side+x))].every(bone)
+ const complete=['chest','upperChest','neck',...['left','right'].flatMap(side=>
+   ['Shoulder','ThumbMetacarpal','ThumbDistal',...['Index','Middle','Ring','Little'].flatMap(d=>[d+'Proximal',d+'Intermediate',d+'Distal'])].map(x=>side+x))].every(bone)
+ const isS18=complete&&(name==='S18 Husky • Live'||name===shibaName) &&
+  mesh?.morphTargetDictionary?.leftAxilla!==undefined
  const suit=isS18 ? poseChannels(vrm,mesh) : null
  const updateStudio=isS18?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone,name===shibaName):null
  vrm.scene.traverse(o=>{
@@ -119,26 +139,45 @@ function makeRig(vrm,version) {
   }
   if(o.isMesh && !o.material?.isMToonMaterial)o.castShadow=o.receiveShadow=true
  })
- const frame=isS18?null:frameFor(vrm,bone)
+ const groom=complete&&name===tigerName&&fitTiger(vrm.scene)
+ const hasFur=!!groom
+ const tigerSole=hasFur?vrm.humanoid.getRawBoneNode('leftFoot').userData.tigerSole:undefined
+ if(hasFur&&vrm.springBoneManager){
+  // The room floor belongs to this stage. The moving body colliders,
+  // including both thighs, travel with the exported spring chain.
+  const floor=new VRMSpringBoneCollider(new VRMSpringBoneColliderShapePlane({
+   normal:new Vector3(0,1,0),offset:new Vector3(0,.047,0)
+  }))
+  vrm.scene.add(floor)
+  floor.updateWorldMatrix(true,false)
+  const group={name:'Studio floor',colliders:[floor]}
+  for(const j of vrm.springBoneManager.joints)j.colliderGroups=[...j.colliderGroups,group]
+ }
+ const frame=isS18?null:frameFor(vrm,bone,hasFur)
  const driveFace=createFaceOutput(vrm)
  const expr=(name,val)=>vrm.expressionManager?.setValue(name,val)
  const correct=flexDriver(suit,bone)
  const sampleJaw=isS18 ? jawDriver(vrm.scene) : null
- const setLegs=legDriver(bone,!!isS18)
- const setArm=(side,sign,down,forward,...args)=>{
-  poseArm(bone,side,sign,down,forward,...args)
+ const setLegs=legDriver(bone,isS18||!!tigerSole,tigerSole)
+ const setArm=(side,sign,down,forward,bend,plane,up,...args)=>{
+  poseArm(bone,side,sign,down,forward,bend,plane,up,...args)
+  if(hasFur){
+   // In the tiger bind pose the paw pads face down. Keep the wrists
+   // neutral at rest and let an explicit wave or tracked hand take over.
+   bone(side+'Hand').rotateX(1.41*(1-up))
+  }
   const index=suit?.morphTargetDictionary[side+'Axilla']
   if(index!==undefined)suit.morphTargetInfluences[index]=axillaWeight(down,forward)
  }
- // The collision volumes, rest-axis offsets and sleeve samples are measured
- // on S18. Other humanoids must be usable without fingers or a chest chain.
- const fitArm=isS18 ? createArmDriver(bone,setArm) :
+ // Only use measured contact volumes for their matching body. Other
+ // humanoids must be usable without fingers or a chest chain.
+ const fitArm=isS18||hasFur ? createArmDriver(bone,setArm,hasFur?tigerProfile:undefined) :
   (side,s,down,forward,bend,plane,up,wave,rest,turn,wrist,clavicles)=>{
    setArm(side,s,down,forward,bend,plane,up,wave,rest,turn,clavicles)
    wrist?.()
   }
  const rig={
-  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,
+  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,tigerSole,
   name:vrm.meta.name || vrm.meta.title || 'VRM',
   canCorrect:!!isS18, enhanced:!!isS18,
   reset(){

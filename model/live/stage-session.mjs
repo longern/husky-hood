@@ -6,7 +6,7 @@ import {bindStage} from './stage-ui.mjs'
 export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,onReady}){
  const $=id=>root.querySelector('#'+id)
  const ui=bindStage(root,$,signal)
- ui.loadShiba=progress=>loadAvatar(signal,progress,'shiba')
+ ui.loadBreed=(key,progress)=>loadAvatar(signal,progress,key)
  const capture=createCameraSession(root,$,ui,readTracking,signal)
  const save=$('downloadVRM'),note=$('downloadStatus'),retry=$('liveRetry')
  const label=$('loadLabel'),progress=$('loadProgress')
@@ -51,11 +51,11 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
   save.disabled=true
   note.textContent=blob?'':'正在准备下载 · '+percent+'%'
   try{
-   const shiba=ui.shibaFile
-   const data=shiba??blob??await avatar()
+   const selected=ui.selectedFile
+   const data=selected?.data??blob??await avatar()
    const link=document.createElement('a')
    link.href=URL.createObjectURL(data)
-   link.download=shiba?'S18-Shiba-1.0.vrm':'S18-Live-1.0.vrm'
+   link.download=selected?.filename??'S18-Live-1.0.vrm'
    link.click()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
    note.textContent=''

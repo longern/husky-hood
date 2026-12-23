@@ -1,6 +1,25 @@
 # S18 直播角色
 
-仓库根目录的 `live/` 是静态发布目录。网页提供哈士奇和柴犬两份独立 VRM 1.0 角色。哈士奇另附 VRM 0.x、可编辑 Blender 工程和三视图。头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
+仓库根目录的 `live/` 是静态发布目录。网页提供哈士奇、柴犬和白虎三个独立的 VRM 1.0 角色。哈士奇另附 VRM 0.x、可编辑 Blender 工程和三视图。哈士奇头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
+
+### 白虎
+
+[白虎 VRM 1.0](../../live/S18-Tiger-1.0.vrm) 以两张正面和斜前方照片为造型参考。背部条纹与尾部由可见的两侧纹路延伸。眼窝、印花虹膜、上下眼皮、眉、吻垫、口腔和毛束随表情形变。手爪沿用人形的五指链，脚掌有四个趾垫。尾部使用标准 `VRMC_springBone`，包含躯干和大腿碰撞体。地面接触由网页播放器处理。
+
+从仓库根目录运行下列命令。生成器需要 Python、NumPy、SciPy 和 Pillow。保留 `live/S18-Live-1.0.vrm`，生成器从中读取人形骨架层级和表情通道名。白虎的身体、蒙皮、贴图和毛发由 [tiger/](tiger/) 生成。
+
+```sh
+python3 model/live/tiger/build.py
+npm run build
+python3 model/live/pack.py
+python3 model/live/pack.py --check
+node --test tests/live-tiger.mjs
+```
+
+- 修改脸型和表情时，使用 `python3 model/live/tiger/build.py --portrait --output /tmp/tiger-head.vrm` 单独检查头部。头部的尺寸以毫米计。眼眶开口由 `head.py` 和 `eyes.py` 共用，口腔内壁与上、下唇共用采样行。
+- `body.py` 和 `paws.py` 控制填充轮廓、虎纹、足爪着地采样和理毛方向。`coat.py` 使用固定随机种子，让底绒和毛束遵循同一毛流。调试时可用 `--density 0` 只看底层网格，请另指定输出路径。
+- 下载的 VRM 使用 glTF 双面裁切材质。网页的 [tiger-fur.mjs](tiger-fur.mjs) 会从纹理坐标求毛束切向，计算各向异性高光。远景只画交错排列后的部分索引，近景恢复完整密度。第三方软件可直接使用文件里的蒙皮毛束，不依赖这段着色逻辑。
+- 白虎的胸围、掌宽和头部轮廓与乳胶服不同。它使用单独的手臂避让范围和四点支撑落点，不应用乳胶服的局部挤压形态键。圣诞帽可用，量身制作的硅胶束带只适配哈士奇和柴犬。
 
 ### 播放器与跨软件交付
 
@@ -139,7 +158,7 @@ node --test tests/live-*.mjs
 | 打开首页 | 只获取基础界面，头套和动捕模型均未加载 |
 | 点「加载模型」 | 加载头模和头套，无动捕资源 |
 | 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和角色菜单，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
-| 选择「角色 → 柴犬」 | 首次选择时下载 `live/S18-Shiba-1.0.vrm`，后续从 Cache Storage 校验读取。切回哈士奇复用本次会话的初始文件 |
+| 选择「角色 → 柴犬」或「角色 → 白虎」 | 首次选择时只下载选中的 `live/S18-Shiba-1.0.vrm` 或 `live/S18-Tiger-1.0.vrm`，后续从 Cache Storage 校验读取。切回哈士奇复用本次会话的初始文件 |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 2.56 MB，含 WebGPU 推理代码、人脸框定位和共享人体检测器 |
 | 同时加载所选姿态模型 | 默认 `docs/Live-Full.bin` 约 6.00 MB，选 Pose Lite 时改用 `docs/Live-Lite.bin` 约 2.60 MB |
 | 摄像头就绪且选中 MediaPipe | `docs/Live-Face.bin` 约 3.12 MB，含 478 点人脸和表情模型 |

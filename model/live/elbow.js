@@ -83,17 +83,18 @@ export function poseArm(bone,side,sign,down,forward,angle,plane,up,wave,rest=0,m
 // Test a swept forearm and palm against the moving chest, waist, hip and thigh
 // sections. Radii include the thickness of the S17b sleeve, in metres.
 // The solver is stateless: no accumulated offsets when tracking resumes.
-export function createArmDriver(bone,setArm){
- const sections=[['upperChest',.218],['chest',.196],['spine',.194],['hips',.229]]
+export function createArmDriver(bone,setArm,profile={}){
+ const sections=(profile.torso??[['upperChest',.218],['chest',.196],['spine',.194],['hips',.229]])
   .map(([name,r])=>({joint:bone(name),r,centre:new T.Vector3()}))
- const thigh=[.18,.38,.61,.82].map(t=>({t,centre:new T.Vector3(),r:.179}))
+ const thigh=[.18,.38,.61,.82].map(t=>({t,centre:new T.Vector3(),r:profile.thigh??.179}))
  const envelope=sections.concat(thigh)
  // Head-local swept volumes cover the skull, snout and both ear tips.
- const hood=[[0,.068,-.004,.124],[0,.002,.115,.09],[0,.005,.184,.062],
+ const hood=(profile.head??[[0,.068,-.004,.124],[0,.002,.115,.09],[0,.005,.184,.062],
              [-.062,.184,-.018,.063],[.062,.184,-.018,.063],
-             [-.076,.241,-.026,.043],[.076,.241,-.026,.043]]
+             [-.076,.241,-.026,.043],[.076,.241,-.026,.043]])
   .map(([x,y,z,r])=>({point:new T.Vector3(x,y,z),centre:new T.Vector3(),r}))
  const tips=['Thumb','Index','Middle','Ring','Little']
+ const [carpus,sleeve,tip,glove]=profile.hand??[.054,.055,.052,.066]
  const fingers=new T.Vector3(),mid=new T.Vector3()
  const elbow=new T.Vector3(),arm=new T.Vector3(),offset=new T.Vector3()
  const wrist=new T.Vector3(),palm=new T.Vector3()
@@ -147,7 +148,7 @@ export function createArmDriver(bone,setArm){
    if(turn<0)turn=Math.min(0,turn+step)
    apply()
   }
-  if(bend<.55 || down>.44)return
+  if(bend<.55 || down>(profile.highSwing??.44))return
   const head=bone('head')
   head.updateWorldMatrix(true,false)
   for(const h of hood)h.centre.copy(h.point).applyMatrix4(head.matrixWorld)
@@ -156,10 +157,10 @@ export function createArmDriver(bone,setArm){
   for(let pass=0;pass<10;pass++){
    bone(side+'Hand').getWorldPosition(wrist)
    bone(side+'LowerArm').getWorldPosition(elbow)
-   let gap=Math.min(reachLimit(wrist,.054),reachLimit(mid.lerpVectors(elbow,wrist,.63),.055))
+   let gap=Math.min(reachLimit(wrist,carpus),reachLimit(mid.lerpVectors(elbow,wrist,.63),sleeve))
    for(const digit of tips){
     bone(side+digit+'Distal').getWorldPosition(fingers)
-    gap=Math.min(gap,reachLimit(fingers,.052),reachLimit(mid.lerpVectors(wrist,fingers,.53),.066))
+    gap=Math.min(gap,reachLimit(fingers,tip),reachLimit(mid.lerpVectors(wrist,fingers,.53),glove))
    }
    if(gap>=0)break
    const angle=bone(side+'LowerArm').rotation.y
@@ -190,7 +191,7 @@ export function createArmDriver(bone,setArm){
    let press=0
    for(const a of localHands[0])for(const b of localHands[1]){
     const overlap=1-smoothstep(Math.hypot(a.y-b.y,a.z-b.z),.045,.125)
-    press=Math.max(press,overlap*(.078+b.x-a.x))
+    press=Math.max(press,overlap*((profile.separation??.078)+b.x-a.x))
    }
    if(press<.0005)break
    for(let i=0;i<2;i++){

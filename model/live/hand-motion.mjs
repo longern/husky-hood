@@ -18,6 +18,19 @@ export function relaxDigits(bone,side,s,rest){
  }
 }
 
+// The distal claws of the padded tiger paw reach the palm well before
+// an ungloved fingertip. Share a smooth limit across the flexion chain,
+// leaving spread, thumb opposition and the tracked wrist independent.
+export function limitPawFlexion(bone,side){
+ for(const finger of fingers){
+  const digits=joints.map(joint=>bone(side+finger+joint))
+  const angle=digits.reduce((a,digit)=>a+Math.abs(digit.rotation.z),0)
+  if(angle<=1.86)continue
+  const factor=(1.86+.86*Math.tanh((angle-1.86)/.86))/angle
+  for(const digit of digits)digit.rotation.z*=factor
+ }
+}
+
 // The video itself is unmirrored. The S17b selfie convention maps Pose
 // wrist 16 (the user's right) to the avatar's left. Prefer the corresponding
 // body wrist when visible and use handedness and continuity in close-ups.

@@ -136,15 +136,16 @@ export function flexDriver(suit,bone){
  }
 }
 
-// Project the S18 outsole (and toe cap for kneeling) onto world up.
-export function footSupport(fitted=true,extra=[]){
- const points=sole.concat(extra)
+// Project the boot's support points onto world up. The tiger's samples
+// include the claws and the rolling toe cap, relative to its own ankle.
+export function footSupport(fitted=true,extra=[],samples=sole){
+ const points=samples.concat(extra)
  const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
  return (foot,i)=>{
   foot.getWorldPosition(p)
   if(!fitted)return p.y
   foot.getWorldQuaternion(q)
-  // Support points of the S18 outsole relative to the ankle, in mm.
+  // Support points relative to the ankle, in mm.
   // Mirror the offset (not the slope) for the other boot.
   const n=localUp.set(0,1,0).applyQuaternion(q.invert())
   let h=Infinity
@@ -155,13 +156,13 @@ export function footSupport(fitted=true,extra=[]){
 
 // Keep the soles at floor level as the knees bend. Use the same normalized
 // skeleton as the pose driver so that tracking does not drift between frames.
-export function legDriver(bone, fitted=true){
+export function legDriver(bone, fitted=true,samples){
  const root=bone('hips')
  const feet=sides.map(([side])=>bone(side+'Foot'))
  const restX=root.position.x,restZ=root.position.z
  const ankles=feet.map(foot=>foot.getWorldPosition(new Vector3()))
  const centreZ=(ankles[0].z+ankles[1].z)*.5-restZ
- const height=footSupport(fitted),q=new Quaternion()
+ const height=footSupport(fitted,[],samples),q=new Quaternion()
  const floor=Math.min(...feet.map(height))
  const counter=new Quaternion(),vertical=new Vector3(0,1,0)
  return (legs,yaw=0)=>{

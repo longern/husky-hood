@@ -26,19 +26,21 @@
 
 手机底栏从左到右依次为**角色、配件、摄像头、动作、视角**。「视角」可切换半身、全身或面部，调节缩放、回正或进入全屏。打开「动作」可以暂停或继续演示，开启摄像头且追踪就绪后，同一位置可校准。
 
-「角色」可切换哈士奇和柴犬、打开本机 VRM、下载当前内置角色或隐藏控件。[哈士奇](live/S18-Live-1.0.vrm)和[柴犬](live/S18-Shiba-1.0.vrm)分别是独立的 VRM 1.0 文件。在线版默认加载哈士奇，首次选中柴犬时才下载并缓存它。柴犬保留原有骨架和表情，调整了耳朵、脸颊、吻部和口腔。金黄与奶白的分区参考[赤柴实拍](https://commons.wikimedia.org/wiki/File:Redshibaurajiro.jpg)。
+在「角色」里选择[哈士奇](live/S18-Live-1.0.vrm)、[柴犬](live/S18-Shiba-1.0.vrm)或[白虎](live/S18-Tiger-1.0.vrm)。每个角色都有独立的 VRM 1.0 文件。在线版默认加载哈士奇，柴犬和白虎在首次选中时才下载并缓存。柴犬保留原有骨架和表情，调整了耳朵、脸颊、吻部和口腔。金黄与奶白的分区参考[赤柴实拍](https://commons.wikimedia.org/wiki/File:Redshibaurajiro.jpg)。
 
-「配件」里的硅胶束带和圣诞帽可以单独佩戴，也可以叠加。再点一次可取下单件，选「无配件」可全部取下。两只内置角色共用佩戴状态，切换到「视角 → 全身」可查看腿带。配件和菜单动作只在播放器里生效，不写入下载的 VRM。
+白虎有独立的头身、毛皮、爪垫和带弹簧骨的尾巴。白虎的 VRM 包含底绒贴图和随骨骼运动的毛束。网页还会根据毛流计算柔光反射，按屏幕上的角色大小调整毛发密度。其他 VRM 播放器可用标准材质显示毛束，光泽和边缘细节会有差异。
+
+三只角色都能戴圣诞帽。硅胶束带按哈士奇和柴犬的身形制作，可以和圣诞帽叠加，切换到白虎时会自动取下。再点一次可取下单件，选「无配件」可全部取下。切换到「视角 → 全身」可查看腿带。配件和菜单动作只在播放器里生效，不写入下载的 VRM。
 
 「动作」里的挥手、欢呼来自 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations) 的 Waving 和 Cheering，点头来自 [Quaternius 的 RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive) 的 Yes。三段均为 CC0，已按 S18 的关节和臂长重新适配。点击播放一次，结束后自动回到演示、静止或实时追踪。动作期间可以继续眨眼、说话。
 
-内置哈士奇和柴犬还可以选择「动作 → 四点支撑」。角色用双手和双膝着地，镜头自动切到斜侧面全身。保持姿势时仍可转头、眨眼和说话。再点一次即可起身，选择其他动作会先起身再播放。
+三个内置角色还可以选择「动作 → 四点支撑」。角色用双手和双膝着地，镜头自动切到斜侧面全身。保持姿势时仍可转头、眨眼和说话。再点一次即可起身，选择其他动作会先起身再播放。
 
 手机上点右上角齿轮或从屏幕底边上滑打开设置，向下拖动标题栏或轻点面板外即可收起。横竖屏下设置都从底部展开，角色取景保持不变。桌面端的设置默认在预览右侧，点底栏「设置」可收起。两端都支持拖动旋转、滚轮或双指缩放，默认使用白棚背景，可在「设置 → 画面」切换为深色或绿幕。
 
 角色加载时即可调整追踪、动作和画面，也可以点击下载。预览和下载共用同一份 VRM 数据。首次下载需要等文件传完，预览失败仍可保存文件。从首页直接点「动捕」或打开[独立动捕页](https://husky-hood.pupplay.men/live/)，都可以跳过静态头套和假人模型的加载。如果已经加载了头套，切入动捕会释放头套渲染器及其 GPU 资源，返回后用本页保留的模型文件恢复视角和配件。
 
-打开角色菜单即可导入或下载模型。可以导入本机的 VRM 0.x 或 1.0 文件，桌面也可直接拖入。换模保留已开启的摄像头，文件只在本机解析。内置角色可点「下载 S18」保存播放器正在使用的 VRM 1.0，换模后可一键恢复。
+打开角色菜单即可导入或下载模型。可以导入本机的 VRM 0.x 或 1.0 文件，桌面也可直接拖入。换模保留已开启的摄像头，文件只在本机解析。选择内置角色后可点相应的下载按钮保存播放器正在使用的 VRM 1.0，换模后可一键恢复。
 
 「关节与吻部修正」默认开启。S18 的蒙皮、30 个骨骼约束、尾巴弹簧骨和 83 个动态修正通道都在 VRM 1.0 文件里。网页将动作映射到这些通道。关闭修正可对比只使用基础绑定和常规表情的效果。第三方软件是否自动应用额外修正，取决于它能否根据关节角度与手掌接地状态驱动自定义表情。[查看同姿势渲染对照](review/S18-VRM.png) · [绑定与导入说明](model/live/README.md)
 
@@ -73,7 +75,7 @@
 
 在线动捕页和首页动捕窗口共用 Cache Storage。内置角色、基础追踪和手部识别包来自本站，增强模型的权重来自 Hugging Face。缓存有效时复用已校验的文件，无需 Service Worker。浏览器禁用缓存或存储空间不足时仍可联网使用。
 
-[离线网页源文件](live/offline.html)内嵌两个独立角色、MediaPipe 人脸模型和两档 Pose 模型。首次使用时如果没有网络，请先把面部追踪切换到 MediaPipe。GLR-Small 和 InstantHMR 首次使用需要连接 Hugging Face 与 jsDelivr。浏览器允许时，两者会把校验过的资源存入 Cache Storage。GLR-Small 通过 LiteRT.js 调度 WebGPU。InstantHMR 通过 ONNX Runtime Web 调度 WebGPU，禁止模型算子回退到 CPU。参见 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) 和 [SAM License](docs/InstantHMR-SAM.txt)。页面开发和模型重建见[动捕说明](model/live/README.md)。
+[离线网页源文件](live/offline.html)内嵌三个独立角色、MediaPipe 人脸模型和两档 Pose 模型。首次使用时如果没有网络，请先把面部追踪切换到 MediaPipe。GLR-Small 和 InstantHMR 首次使用需要连接 Hugging Face 与 jsDelivr。浏览器允许时，两者会把校验过的资源存入 Cache Storage。GLR-Small 通过 LiteRT.js 调度 WebGPU。InstantHMR 通过 ONNX Runtime Web 调度 WebGPU，禁止模型算子回退到 CPU。参见 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) 和 [SAM License](docs/InstantHMR-SAM.txt)。页面开发和模型重建见[动捕说明](model/live/README.md)。
 
 ## S18 单片式 PVC 眼片
 

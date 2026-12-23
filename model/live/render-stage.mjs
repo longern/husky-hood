@@ -5,11 +5,12 @@ import {createStudio} from './studio.mjs'
 import {prepareSuit} from './suit-morph.mjs'
 import {yieldPreview,warmPreview,measureStudioQueue} from './preview-setup.mjs'
 import {loadRig} from './avatar-runtime.mjs'
-import {createHandDriver,relaxDigits,gestureHand} from './hand-motion.mjs'
+import {createHandDriver,relaxDigits,gestureHand,limitPawFlexion} from './hand-motion.mjs'
 import {poseHead} from './face-motion.mjs'
 import {createTabletop,transferEnd} from './quadruped.mjs'
 import {headwear} from './santa-hat.mjs'
 import {createHarness,harnessClearance} from './harness.mjs'
+import {createFurOutput} from './tiger-fur.mjs'
 
 function surface(size){
  if(typeof OffscreenCanvas!=='undefined')return new OffscreenCanvas(size,size)
@@ -51,7 +52,7 @@ export async function createStage(canvas,width,signal,report,lost){
  const point=new T.Vector3(),size=new T.Vector3(),stamp=new T.Matrix4()
  const flat=ground.quaternion,orientation=new T.Quaternion(),axis=new T.Vector3(0,1,0)
  function floorShadows(){
-  contacts.visible=ground.visible&&rig.canCorrect
+  contacts.visible=ground.visible&&(rig.canCorrect||rig.hasFur)
   if(!contacts.visible)return
   const hip=rig.bone('hips').getWorldPosition(point)
   const chest=rig.bone('upperChest').getWorldPosition(size)
@@ -73,6 +74,13 @@ export async function createStage(canvas,width,signal,report,lost){
    contacts.setMatrixAt(count++,stamp)
   }
   for(const side of ['left','right']){
+   if(rig.hasFur){
+    pad(side+'MiddleProximal',.063,.35,.39,side+'Hand')
+    pad(side+'LowerLeg',.174,.44,.44)
+    pad(side+'Foot',.108,.49,.57)
+    pad(side+'Toes',.058,.49,.56,side+'Foot')
+    continue
+   }
    pad(side+'MiddleProximal',.028,.27,.41,side+'Hand')
    pad(side+'LowerLeg',.069,.34,.34)
    pad(side+'Foot',.078,.25,.25)
@@ -81,11 +89,12 @@ export async function createStage(canvas,width,signal,report,lost){
   contacts.count=count
   contacts.instanceMatrix.needsUpdate=true
  }
- let studio,rig,portraitHat
+ let studio,rig,portraitHat,furOutput
  const hand=createHandDriver(name=>rig.bone(name))
  renderer.onDeviceLost=lost
  function dispose(){
   renderer.onDeviceLost=()=>{}
+  furOutput?.dispose()
   VRMUtils.deepDispose(scene)
   studio?.dispose()
   renderer.dispose()
@@ -136,8 +145,12 @@ export async function createStage(canvas,width,signal,report,lost){
     relaxDigits(bone,side,s,.19-.155*up)
     const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
     const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
+    if(rig.hasFur)limitPawFlexion(bone,side)
     const swing=harness?harnessClearance(down,1.25):down
-    fitArm(side,s,swing,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders,harness ? .021 : 0)
+    // Open the elbow arc of the library gestures around the larger head.
+    // Camera arm measurements still pass through unchanged.
+    const wide=rig.hasFur&&glove?glove.weight:0
+    fitArm(side,s,swing,forward-.31*wide,bend-.12*wide,plane,up,wave,rest,turn+.31*wide,wrist,joints?.shoulders,harness ? .021 : 0)
    }
    fitArm.separate?.()
   }
@@ -208,7 +221,7 @@ export async function createStage(canvas,width,signal,report,lost){
    previous?.vrm.scene.removeFromParent()
    rig=next
    rig.wear=headwear(rig)
-   if(fittedS18)rig.tabletop=createTabletop(rig)
+   if(fittedS18||rig.tigerSole)rig.tabletop=createTabletop(rig)
    scene.add(rig.vrm.scene)
    pose()
    camera.position.set(0,1.42,4.3)
@@ -217,10 +230,14 @@ export async function createStage(canvas,width,signal,report,lost){
    await warmPreview(renderer,scene,camera,signal,{remote,queueMs})
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
-   const info={name,version,enhanced,canCorrect,canWearHarness:fittedS18,canTabletop:!!rig.tabletop,frame,webgpu,shoulders:shoulders(),
+   const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,canWearHarness:fittedS18,canTabletop:!!rig.tabletop,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined
    hand.reset()
+   if(furOutput&&!next.hasFur){
+    furOutput.dispose()
+    furOutput=null
+   }
    previous?.dispose()
    return info
   }catch(error){
@@ -250,7 +267,12 @@ export async function createStage(canvas,width,signal,report,lost){
   else if(mode!==undefined)pose(mode,0,harness)
   floorShadows()
   rig.fitHarness(harness)
-  renderer.render(scene,camera)
+  if(rig.hasFur){
+   const distance=camera.position.distanceTo(rig.bone('head').getWorldPosition(point))
+   rig.groom(.5*canvas.height*camera.projectionMatrix.elements[5]/Math.max(.1,distance))
+   furOutput??=createFurOutput(renderer,scene,camera)
+   furOutput.draw()
+  }else renderer.render(scene,camera)
   const thumbnail=portraitHat!==hat&&!motion?.tabletop?portrait():null
   if(thumbnail)portraitHat=hat
   await backend.device?.queue.onSubmittedWorkDone()

@@ -86,6 +86,15 @@ function framing(i=shot,preserve=false){
   span=full?model.height*1.035:face?Math.max(.26*model.height,2.2*(model.top-head.y)):.57*model.height
   focus=full?(model.top+model.bottom)/2:model.top-span*.5
   across=model.height*(full?.61:face?.24:.4)
+  if(view.rig.hasFur){
+   // Leave space for both ears and the cheek ruff on a tall screen.
+   across=full?1.28:face?.595:.742
+   if(face){
+    span=.674
+    focus=model.top-span*.5+.012
+    cz=.084
+   }
+  }
  }else{
   span=full?1.965:face?.57:1.04
   focus=full?.946:1.93-span*.5
@@ -114,12 +123,14 @@ function framing(i=shot,preserve=false){
   const {lerp,smoothstep}=T.MathUtils
   const enter=smoothstep(tabletop,0,.58),lower=smoothstep(tabletop,.31,1)
   const wide=poseShot===1,close=poseShot===2
-  const extra=ui.hat==='santa'?.105:0
-  const size=wide?1.32:close?.59:.93
+  const tiger=view.rig.hasFur
+  const extra=ui.hat==='santa'?(tiger?.23:.105):0
+  const size=tiger?(wide?1.42:close?.764:1.16):(wide?1.32:close?.59:.93)
   const fit=Math.max((size+extra)*height/Math.max(height*.48,height-top-(wide?bottom:0)),
-    (wide?(portrait?1.235:1.55):close?.47:.92)/aspect)
-  const targetY=(wide?.46:close?.731:.60)+extra*.5+(top-(wide?bottom:0))*.5*fit/height
-  const centreZ=wide?.9:close?1.424:1.22
+    (tiger?(wide?1.66:close?.72:1.07):wide?(portrait?1.235:1.55):close?.47:.92)/aspect)
+  const centreY=tiger?(wide?.51:close?.848:.64):(wide?.46:close?.731:.60)
+  const targetY=centreY+extra*.5+(top-(wide?bottom:0))*.5*fit/height
+  const centreZ=tiger?(wide?.807:close?1.382:1.18):(wide?.9:close?1.424:1.22)
   const standH=Math.max(2.03*height/Math.max(height*.48,height-top-bottom),1.17/aspect)
   h=lerp(lerp(h,standH,enter),fit,lower)
   cy=lerp(lerp(cy,.95+(top-bottom)*.5*standH/height,enter),targetY,lower)
@@ -425,7 +436,7 @@ function draw(){
   // Ignore one or two dropped arm detections before relaxing the hand.
   const last=arms[side]
   const fresh=b&&$('arms').checked&&last&&(last.time>lastDraw||bodyFresh(now,last.time))
-  const a=fresh?trackedArm(last.pose,rig.canCorrect):null,go=s===1?wave:0
+  const a=fresh?trackedArm(last.pose,rig.canCorrect||rig.hasFur):null,go=s===1?wave:0
   const down=mix('down'+side,a?a.swing:T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
   const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
   const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)

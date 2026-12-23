@@ -1019,3 +1019,58 @@ test('mobile accessories and cues survive swaps between two independent VRMs', {
     await browser.close()
   }
 })
+
+test('the white tiger loads on selection, renders its own portrait and downloads the same cached VRM', {timeout:240000}, async () => {
+  const browser = await openBrowser()
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+    const requests=[], errors=[]
+    page.setDefaultTimeout(90000)
+    page.on('pageerror', e=>errors.push(e.message))
+    page.on('console', msg=>{
+      if(msg.type()==='error' && /WebGPU|WGSL|Shader Error|GPUValidationError/.test(msg.text()))errors.push(msg.text())
+    })
+    page.on('request', r=>{ if(new URL(r.url()).pathname.endsWith('.vrm')) requests.push(r.url()) })
+    await page.goto(process.env.SITE_URL || 'http://127.0.0.1:3000/')
+    await page.tap('#liveOpen')
+    await page.waitForSelector('.studio[data-phase=ready]')
+    await page.tap('#gestureToggle')
+    await page.tap('#motion')
+    await page.tap('#accessoryToggle')
+    await page.tap('#harness')
+    await page.tap('#avatarToggle')
+    assert.deepEqual(await page.locator('.breeds span').allTextContents(), ['哈士奇','柴犬','白虎'])
+    assert.deepEqual(requests.map(r=>new URL(r).pathname), ['/live/S18-Live-1.0.vrm'])
+    const selectTiger = async () => {
+      await page.tap('#tiger')
+      await page.waitForSelector('.studio[data-breed=tiger]')
+      await page.waitForFunction(()=>{
+        const canvas=document.querySelector('#liveHost').shadowRoot.querySelector('#portrait')
+        const data=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+        let orange=0
+        for(let i=0;i<data.length;i+=4){
+          if(data[i]>190&&data[i+1]>90&&data[i+2]<85)orange++
+        }
+        return orange>55
+      })
+      assert.equal(await page.getAttribute('#tiger','aria-pressed'),'true')
+      assert.equal(await page.isDisabled('#harness'),true)
+      assert.equal(await page.getAttribute('#harness','aria-pressed'),'false')
+    }
+    await selectTiger()
+    await page.tap('#avatarToggle')
+    const [file]=await Promise.all([page.waitForEvent('download'),page.tap('#downloadVRM')])
+    assert.equal(file.suggestedFilename(),'S18-Tiger-1.0.vrm')
+    assert.ok(readFileSync(await file.path()).equals(readFileSync('live/S18-Tiger-1.0.vrm')))
+    await page.tap('#restore')
+    await page.waitForSelector('.studio[data-breed=husky]')
+    assert.equal(await page.isDisabled('#harness'),false)
+    await page.tap('#avatarToggle')
+    await selectTiger()
+    assert.deepEqual(requests.map(r=>new URL(r).pathname), ['/live/S18-Live-1.0.vrm','/live/S18-Tiger-1.0.vrm'])
+    assert.equal(await page.evaluate(async url=>!!await (await caches.open('husky-motion-v1')).match(url),requests[1]),true)
+    assert.deepEqual(errors, [])
+  } finally {
+    await browser.close()
+  }
+})

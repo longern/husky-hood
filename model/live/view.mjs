@@ -49,21 +49,25 @@ view={ui,camera,controls,shadow:true,webgpu:rig.webgpu,get rig(){return rig},get
  get switching(){return switching},setview,render,renderOnce:()=>render()}
 const file=$('vrmFile'),status=$('modelStatus'),enhanced=$('enhanced')
 const breeds=root.querySelectorAll('[data-breed]')
+const optionalBreeds={
+ shiba:{label:'柴犬',filename:'S18-Shiba-1.0.vrm'},
+ tiger:{label:'白虎',filename:'S18-Tiger-1.0.vrm'}
+}
 function describe(breed,initial=false,data=null){
- const shiba=breed==='shiba'
+ const selected=optionalBreeds[breed]
  root.dataset.breed=breed
  ui.allowHarness(rig.canWearHarness)
  ui.allowTabletop(rig.canTabletop)
  for(const button of breeds)button.setAttribute('aria-pressed',String(button.dataset.breed===breed))
  const download=$('downloadVRM')
- ui.shibaFile=shiba?data:null
- const title=shiba?'下载柴犬':'下载哈士奇'
+ ui.selectedFile=selected?{filename:selected.filename,data}:null
+ const title='下载'+(selected?.label??'哈士奇')
  download.setAttribute('aria-label',title)
  download.title=download.querySelector('span').textContent=title+' · VRM 1.0'
  $('modelName').textContent=rig.name
  $('modelVersion').textContent='VRM '+rig.version
  download.hidden=breed==='local'
- root.querySelector('.brand b').textContent=rig.canCorrect?'S18 动捕':'VRM 动捕'
+ root.querySelector('.brand b').textContent=rig.canCorrect||rig.hasFur?'S18 动捕':'VRM 动捕'
  $('enhanceRow').hidden=!rig.canCorrect
  if(!initial)enhanced.checked=rig.enhanced
  updateCorrection()
@@ -89,11 +93,12 @@ async function replace(local,breed='local'){
  for(const button of breeds)button.disabled=true
  $('importVRM').disabled=true
  status.classList.remove('error')
- status.textContent=breed==='shiba'?'正在准备柴犬…':'正在载入角色…'
+ const selected=optionalBreeds[breed]
+ status.textContent=selected?'正在准备'+selected.label+'…':'正在载入角色…'
  try{
   // Keep rendering the current avatar while the selected file is in flight.
-  const data=local??await (breed==='shiba'?ui.loadShiba((n,hit)=>{
-   if(!signal.aborted)status.textContent=(hit?'正在读取柴犬缓存':'正在下载柴犬')+' · '+n+'%'
+  const data=local??await (selected?ui.loadBreed(breed,(n,hit)=>{
+   if(!signal.aborted)status.textContent=(hit?'正在读取'+selected.label+'缓存':'正在下载'+selected.label)+' · '+n+'%'
   }):loading)
   if(signal.aborted)return
   switching=true
