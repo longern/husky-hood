@@ -204,17 +204,18 @@ npm run dev
 
 ### 构建与验证
 
-```sh
-npm run build
-npm test
-npm start
-# 在另一个终端运行
-npm run test:browser
-```
+按改动范围选择验证。浏览器检查使用已构建的站点，先运行 `npm start`，再在另一个终端执行对应命令。
+
+| 改动 | 验证 |
+| --- | --- |
+| 颜色、尺寸、描边等样式 | `npm run build` 后查看相关视图，布局变化时再看窄屏和横屏 |
+| 动捕菜单、设置抽屉、全屏 | `npm run test:ui` 用触摸和键盘操作界面，拦截角色和渲染器下载 |
+| 状态、模型装配、绑定和动捕算法 | `npm test`，也可单跑相关文件，如 `node --test tests/live-glr.mjs` |
+| 摄像头、渲染、资源加载或发布验收 | `npm run test:browser` 包含轻量界面检查、头套查看器、真实 WebGPU 渲染、识别包和模拟摄像头 |
 
 `npm run build` 先检查 TypeScript，再生成带有初始界面和下载链接的静态页面。修改源码、下载文件或补面后重新构建。发布时一起提交根目录 `index.html`、`live/index.html`、`docs/index.html`、`docs/studio.js`、`docs/viewer.css`、`docs/app.js`、`docs/mocap.js`、`docs/chunks/` 和实际变动的资源。GitHub Pages 从 `main` 根目录直接发布。以上页面、脚本和样式由构建生成，`docs/chunks/` 专供分包文件，构建只清理该目录中过期的散列文件。
 
-`npm test` 检查状态、资源对应关系、模型装配数据、绑定和动捕算法。浏览器回归用 Chromium 测试工具栏、按需加载、眼网导出、失败重试和模拟摄像头释放。默认浏览器为 `/usr/bin/chromium`，可用 `CHROMIUM` 指定路径。测试其他已构建的本地站点时将 `SITE_URL` 设为带末尾斜杠的站点根地址。
+浏览器测试默认使用 `/usr/bin/chromium`，可用 `CHROMIUM` 指定路径。测试其他已构建的本地站点时将 `SITE_URL` 设为带末尾斜杠的站点根地址。
 
 `python model/zipper_preview.py` 从 S18 生成无拉链补面 `docs/Back-S18.bin`。`python model/crown_preview.py` 生成去耳补面。两者依赖 S18 的顶点顺序。替换网格后需要重新检查补面范围及头模间隙。
 

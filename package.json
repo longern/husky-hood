@@ -9,7 +9,8 @@
     "build": "npm run typecheck && node scripts/build.mjs",
     "start": "python3 serve.py",
     "test": "node --test tests/hood.mjs tests/state.test.ts tests/live-*.mjs",
-    "test:browser": "node --test --test-concurrency=1 tests/viewer.mjs tests/motion.mjs"
+    "test:ui": "node --test tests/motion-ui.mjs",
+    "test:browser": "node --test --test-concurrency=1 tests/viewer.mjs tests/motion-ui.mjs tests/motion.mjs"
   },
   "dependencies": {
     "@litertjs/core": "2.6.0",

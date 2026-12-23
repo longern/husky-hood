@@ -179,7 +179,7 @@ npm run build
 npm start
 ```
 
-访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，可在另一终端运行 `node --test tests/motion.mjs` 验证延迟加载、失败重试和摄像头关闭。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
+访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，在另一终端运行 `npm run test:ui` 检查菜单、全屏和抽屉交互，或运行 `npm run test:browser` 做完整回归。可用 `node --test --test-name-pattern="camera denial" tests/motion.mjs` 单独检查权限异常和摄像头释放。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
 `npm run build` 生成轻量在线入口 `live/index.html`。`pack.py` 生成可离线打开的 `live/offline.html` 和在线版按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Full.bin`、`docs/Live-Lite.bin`、`docs/Live-Face.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌两档 Pose 和 MediaPipe 人脸与手部模型，按选择解压。离线页内嵌 GLR-Small 和 InstantHMR 的加载与推理代码，以及 GNM 拟合数据。这两种识别模型首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
 
@@ -237,7 +237,7 @@ npm start
 - `hmr-worker.mjs` 固定全部五个外部文件的地址、长度与 SHA-256，逐个读取校验，尽可能缓存原文件。仅请求公开静态资源，浏览器会连接上述服务。视频帧和姿态数据均在设备本地处理。升级权重需同时复核校验值、接口、裁剪参数、关节顺序和许可。
 - `track.js` 只在新 Worker 空闲时转交同一帧图像和当前 Pose 关键点。复用原模型定位单人及判断可见性，避免另行下载检测器。`hmr-pose.mjs` 从入镜点构造人体框，按 Fit 1 规则生成 288 × 288 RGB 图、角度条件、像素裁剪框和相机参数。用模型的二维点、解码的三维点和深度有效性校验解算姿势。取 MHR70 中驱动身体的肩、髋、四肢等点，映射至同一套 VRM 骨骼和镜头拟合。眨眼、口型和手指仍分别由专用模型控制。
 - `mhr-torso.mjs` 还读取同次推理返回的 204 维 `mhr_params`。按上述版本 `mhr-body.onnx` 的稀疏旋转矩阵、关节静置方向和 ZYX 顺序恢复骨盆、四段脊柱和双侧锁骨。去掉静置旋转后转成镜像的 VRM 坐标，合并腰部两段，提取相对于均匀弯曲的偏差。锁骨取抬升和前伸两个分量，抬臂时逐渐交给原有肩臂联动。升级解码器时需对照新图复核关节编号、旋转基和 `tests/live-torso.mjs` 中的参考值。
-- 用 `node --test --test-isolation=none tests/live-*.mjs` 检查关节映射、转精度、缓存包组成、追踪和取消流程。启动本地网站后用 `node tests/motion.mjs` 检查网页分阶段加载、下载失败与退出。高精度逐设备验收时，先用 Pose Full 启动，再切换并确认状态显示 WebGPU 和实际精度，复测半身、全身、镜头匹配、重新校准及切回 Pose。手机实时帧率须在目标设备上单独测量。
+- 用 `node --test --test-isolation=none tests/live-*.mjs` 检查关节映射、转精度、缓存包组成、追踪和取消流程。启动本地网站后用 `node --test --test-name-pattern="trackers" tests/motion.mjs` 检查识别包并行加载和网络失败时的回退。高精度逐设备验收时，先用 Pose Full 启动，再切换并确认状态显示 WebGPU 和实际精度，复测半身、全身、镜头匹配、重新校准及切回 Pose。手机实时帧率须在目标设备上单独测量。
 
 ### WebGPU 动捕
 
@@ -267,7 +267,7 @@ python3 model/live/pack.py
 
 乳胶按非金属材质处理，折射率取估计值 1.52。连体服的 UV 横轴选择颜料，纵轴表示烘焙的环境可见度。网页单独采样原色和环境遮蔽，只用后者减弱间接光。胸腹粗糙度在绑定姿态的坐标中平滑过渡，随蒙皮运动。调整身体比例时可在 `latex` 中同步修改胸前区域的米制坐标。
 
-Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯提供深度，PCF 过滤后的可见度通过 TSL 阴影节点只作用于主灯。此处用单一视点近似柔光箱的遮挡，无法精确模拟半影随遮挡距离的变化。进入动捕时，视口宽度小于 720 像素采用 512² 阴影贴图，其余采用 768²。调整布光时同步移动阴影相机。乳胶法线按变形后的曲面和第二套 UV 重建切线方向，避开 r180 蒙皮切线退化的问题。升级 Three.js 后运行 `tests/motion.mjs` 检查 WebGPU 着色器与摄像头启停，再检查低头、抬臂时的投影。
+Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯提供深度，PCF 过滤后的可见度通过 TSL 阴影节点只作用于主灯。此处用单一视点近似柔光箱的遮挡，无法精确模拟半影随遮挡距离的变化。进入动捕时，视口宽度小于 720 像素采用 512² 阴影贴图，其余采用 768²。调整布光时同步移动阴影相机。乳胶法线按变形后的曲面和第二套 UV 重建切线方向，避开 r180 蒙皮切线退化的问题。升级 Three.js 后运行 `npm run test:browser` 检查 WebGPU 着色器与摄像头启停，再检查低头、抬臂时的投影。仅调整虹膜着色时可单跑 `node --test --test-name-pattern="iris" tests/motion.mjs`。
 
 ## 动作和表情
 
@@ -287,7 +287,7 @@ python3 model/live/gesture_tracks.py Rig_Medium_Simulation.glb RobotExpressive.g
 
 `hand-motion.mjs` 用姿态模型的腕点、左右手标签和上一次的位置分配双手。在手掌坐标系里结合世界坐标和画面坐标，估计指节弯曲和张开角度。屈指时拇指绕开食指，再根据中指位置向掌心靠拢。两组带深度的关键点都显示拇指与食指靠近时，按指尖间距相对掌宽的比例混入针对 S18 拟合的捏合角度，其余三指仍独立跟踪。启用手臂跟踪并有对应姿态时才驱动手腕。单手丢失约 290 毫秒后逐渐回到食指较直、小指较弯的休息姿态。单目摄像头看不到的指尖需要估计，手指交叠、手背朝向镜头或快速翻腕时可能有误差。
 
-`node tests/live-hands.mjs` 检查双手分配、手指屈伸、丢帧与取消下载。启动本地服务后，`node tests/motion.mjs` 用模拟摄像头检查加载和退出。设置环境变量 `HAND_FIXTURE` 为一张单手 JPEG 的本地路径还能验证实际识别结果。
+`node tests/live-hands.mjs` 检查双手分配、手指屈伸、丢帧与取消下载。启动本地服务后，`node --test --test-name-pattern="camera hands" tests/motion.mjs` 用模拟摄像头检查加载和退出。设置环境变量 `HAND_FIXTURE` 为一张单手 JPEG 的本地路径还能验证实际识别结果。
 
 `landmarks.mjs` 按图像宽高比换算特征点，在眼角连线和它的垂线上测量视线。镜头位置改变后，应重新正视镜头，睁眼、轻闭嘴、放松双肩，再点「动作 → 校准」。丢失面部时表情逐渐回到中性，头部随仍可见的肩膀转动。
 
