@@ -30,7 +30,10 @@ function render(motion,mode){
  if(signal.aborted||switching)return
  const {width,height,ratio}=view
  const current=rig
- activeDraw=preview.draw({width,height,ratio,position:camera.position.toArray(),
+ // A distant full-body shot needs enough depth precision to separate
+ // thin face layers. A matched webcam has no orbit target.
+ const near=controls.enabled?Math.max(camera.near,Math.min(1,controls.getDistance()*.05)):camera.near
+ activeDraw=preview.draw({width,height,ratio,near,position:camera.position.toArray(),
   rotation:camera.quaternion.toArray(),fov:camera.fov,shadow:view.shadow,
   enhanced:rig.enhanced,motion,mode,hat:ui.hat,harness:ui.harness}).then(({shoulders,image})=>{
    current.shoulders=shoulders

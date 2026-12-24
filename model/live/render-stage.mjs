@@ -252,13 +252,14 @@ export async function createStage(canvas,width,signal,report,lost){
   }
  }
 
- async function draw({width,height,ratio,position,rotation,fov,shadow,enhanced,motion,mode,hat='none',harness=false}){
+ async function draw({width,height,ratio,position,rotation,fov,near=.01,shadow,enhanced,motion,mode,hat='none',harness=false}){
   if(canvas.width!==Math.floor(width*ratio)||canvas.height!==Math.floor(height*ratio)){
    renderer.setDrawingBufferSize(width,height,ratio)
   }
   camera.position.fromArray(position)
   camera.quaternion.fromArray(rotation)
   camera.fov=fov
+  camera.near=near
   camera.aspect=width/height
   camera.updateProjectionMatrix()
   const {frame}=rig
