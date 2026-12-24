@@ -53,14 +53,6 @@ def mandible(u,v):
     return world(640+241*t,y,z)
 
 
-def jaw(p):
-    _,y,z=p.T
-    a=.457
-    dy=y-(EYE-30)
-    dz=z-98
-    return v3(0,dy*(np.cos(a)-1)-dz*np.sin(a),dy*np.sin(a)+dz*(np.cos(a)-1))
-
-
 def opening(p):
     x,y,z=p.T
     a=abs(x)/UNIT
@@ -108,24 +100,71 @@ def nose(m):
     m.add("Philtrum","Ink",ribbon(points,3.0,rows=16))
 
 
+def palate(m):
+    # Trace the floor, back and roof from one lip to the other. Give the
+    # tongue an actual pocket behind the seam, including at rest.
+    section=profile([[0,-.55,1.1],[.08,-13,16],[.22,-25,40],[.35,-24,67],
+                     [.49,-5,78],[.63,21,72],[.8,29,42],[.94,14,14],[1,.55,1.1]])
+    def cavity(u,v):
+        p=pad(u,np.zeros_like(u))
+        y,d=section(v).T
+        span=smooth(157,85,abs(p[:,0])/UNIT)
+        return p+v3(0,y*span+1.1*(v-.5)*(1-span),-1-(d-1)*span)
+    hollow=Patch(72,30,cavity,closed=False)
+    def interior(u,v):
+        return mix(INK,rgb("572432"),smooth(0,.048,v))
+    p=hollow.p
+    travel=opening(p)*smooth(.72,.21,hollow.v)[:,None]
+    m.panel(hollow,interior,(276,121),"head","Mouth",ink=False,targets={
+        "open":travel,**change(p)})
+
+
+def tongue(m):
+    # Rounded cross sections from the root to a sealed tip. The three
+    # absolute poses share the same rings so that interpolation preserves
+    # the underside as it passes over the lower lip.
+    def ray(u,v):
+        t=(1-np.cos(PI*v))*.5
+        r=np.sqrt(np.maximum(0,1-(2*t-1)**4))
+        a=TAU*u
+        return t,r*np.sin(a),r*np.cos(a)
+
+    def stowed(u,v):
+        t,x,h=ray(u,v)
+        y=1526+18*smooth(.33,.96,t)+2*np.sin(PI*t)**2
+        return v3(23*x,y+1.7*h-4*x*x,165+44*t)
+
+    blade=Patch(32,30,stowed,reverse=True).poles()
+    t,x,h=ray(blade.u,blade.v)
+    bend=smooth(.32,1.04,t)
+    tip=smooth(.57,1.05,t)
+    relaxed=v3(31*x,1477+13*smooth(.1,.9,t)+9*h-2.5*x*x,159+31*t)
+    # At 82% jaw opening the lower lip is at z=209.8 mm.
+    lifted=v3(31*x,1490+10*smooth(.08,.91,t)+9.4*h-2.5*x*x,160+50*t)
+    drape=1486+8*smooth(0,.45,t)-39*smooth(.47,1.16,t)
+    extended=v3(33*x,drape+11*h-2.5*x*x,160+114*t+6*tip*h)
+    # Keep the root planted. Tilt the section through each curl so
+    # the blade stays round in profile instead of flattening at the tip.
+    targets={
+        "open":relaxed-blade.p,"tongueOut":extended-blade.p,
+        "tongueUp":v3(0,19*bend,-3*bend-2*tip*h),
+        "tongueDown":v3(0,-15*tip**1.5,4*tip+1.4*tip*h),
+        "tongueLift":lifted-blade.p,
+        "tongueLeft":v3(27*bend,0,0),"tongueRight":v3(-27*bend,0,0),
+        "tongueCurlUp":v3(0,17*t**4,-12*t**4-5*tip*h),
+        "tongueCurlDown":v3(0,-15*t**5,-5*t**5+2*tip*h)}
+    turns=targets.keys()-{"open","tongueLift","tongueOut"}
+    blade.normal_origins=dict.fromkeys(turns,extended)
+    m.add("Tongue","Petal",blade,targets=targets)
+
+
 def mouth(m):
     upper=Patch(72,33,pad,closed=False)
     m.add("Muzzle","Ivory",upper,targets=change(upper.p))
     lower=Patch(72,36,mandible,closed=False)
     motion=opening(lower.p)
     m.add("Jaw","Ivory",lower,targets={"open":motion,**change(lower.p)})
-    def cavity(u,v):
-        p=pad(u,np.zeros_like(u))
-        return p+v3(0,1.2*(v-.5),-1.1-.3*np.sin(PI*v))
-    hollow=Patch(72,18,cavity,closed=False)
-    recess=-46*np.sin(PI*hollow.v)**.86*smooth(160,98,abs(hollow.p[:,0])/UNIT)
-    # The base of the tongue stays attached to the lower lip as it opens.
-    # The articulated blade clears this area on protrusion.
-    def interior(u,v):
-        root=np.hypot((u-.5)*6.3,(v+.115-.135*smooth(.115,0,abs(u-.5)))/.45)
-        c=mix(rgb("572432"),rgb("ef8e88"),smooth(1.02,.97,root))
-        return mix(INK,c,smooth(0,.069,v))
-    m.panel(hollow,interior,(276,121),"head","Mouth",ink=False,targets={"open":opening(hollow.p)*(1-hollow.v)[:,None]+v3(0,0,recess),**change(hollow.p)})
+    palate(m)
     t=np.linspace(0,1,54)
     edge=pad(.5+(t-.5)*.643,t*0)+[0,.1,2.1]
     lipline=ribbon(edge,lambda t:2.76+.26*np.sin(t*PI),ref=(0,0,1),rows=80)
@@ -138,14 +177,4 @@ def mouth(m):
         p=pad(np.array([.5+.218*s]),np.zeros(1))[0]
         tooth=lock(p+[0,8,-7.6],p+[0,4.7,-6.3],p+[0,1,-6.5],5.8,3.9)
         m.add("Teeth","Teeth",tooth,targets={"open":v3(-s*2*tooth.v,-15*tooth.v,6*tooth.v),**change(tooth.p)})
-    def tongue(u,v):
-        a=2*PI*u
-        r=np.maximum(.002,np.sin(PI*v))**.52
-        return v3(34*np.sin(a)*r,EYE-99+10.5*np.cos(a)*r,153+51*v)
-    blade=Patch(32,24,tongue,reverse=True)
-    w=smooth(.2,1,blade.v)
-    lift=jaw(blade.p)*.79+v3(0,-17*w,-28*w)
-    m.add("Tongue","Petal",blade,targets={"open":lift,"tongueOut":v3(0,-32*w,123*w),
-        "tongueUp":v3(0,21*w,2*w),"tongueDown":v3(0,-23*w,0),"tongueLift":v3(0,24*w,-6*w),
-        "tongueLeft":v3(27*w,0,0),"tongueRight":v3(-27*w,0,0),
-        "tongueCurlUp":v3(0,21*w**4,-8*w**4),"tongueCurlDown":v3(0,-18*w**4,-9*w**4)})
+    tongue(m)

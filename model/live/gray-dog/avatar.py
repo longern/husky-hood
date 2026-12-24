@@ -96,6 +96,14 @@ def skeleton():
     return nodes,ext,ids,origins
 
 
+def normal_delta(patch,key,offset):
+    # Secondary bends are additive in VRM. Measure their change in normal
+    # on the pose they deform, which also keeps the MToon silhouette stable.
+    source=getattr(patch,"normal_origins",{}).get(key,patch.p)
+    before=patch.n if source is patch.p else patch.normals(source)
+    return patch.normals(source+offset)-before
+
+
 class Dog:
     def __init__(self):
         nodes,ext,self.bones,origins=skeleton()
@@ -235,8 +243,16 @@ class Dog:
         pad=((0,0),(0,4-order.shape[1]))
         return np.pad(idx,pad),np.pad(values,pad)
 
-    def controls(self,node,key,index):
-        mapping={"open":{"aa":1,"ih":.29,"ee":.53,"oh":.88,"ou":.48},
+    def controls(self,node,part,key,index):
+        vowels={"aa":1,"ih":.29,"ee":.53,"oh":.88,"ou":.48}
+        # Lift and protrusion own the jaw during their part of the stroke.
+        # VRM blends out the vowel contribution by the same weight.
+        opening={**vowels,"tongueLift":.82,"tongueOut":1}
+        hinge={**opening,"tongueDown":.11,"tongueCurlDown":.11}
+        # The tongue has its own absolute lift and out targets. Only the
+        # lower jaw and mouth floor follow the extra downward rotation.
+        amount={"Jaw":hinge,"Mouth":hinge,"Teeth":opening,"Tongue":vowels}
+        mapping={"open":amount.get(part,vowels),
                  "pucker":{"ou":1,"oh":.61,"pucker":1},
                  "wide":{"ee":1,"ih":.61},
                  "blinkLeft":{"blinkLeft":1,"blink":1},"blinkRight":{"blinkRight":1,"blink":1}}
@@ -244,8 +260,10 @@ class Dog:
         for target,value in mapping.get(key,{key:1}).items():
             custom=target.startswith("tongue") or target=="pucker"
             table=expressions["custom" if custom else "preset"]
-            binds=table.setdefault(target,{"morphTargetBinds":[]})["morphTargetBinds"]
-            binds.append({"node":node,"index":index,"weight":value})
+            expr=table.setdefault(target,{"morphTargetBinds":[]})
+            if target in ("tongueLift","tongueOut"):
+                expr["overrideMouth"]="blend"
+            expr["morphTargetBinds"].append({"node":node,"index":index,"weight":value})
 
     def emit(self,group,items):
         name,material,head,keys=group
@@ -276,11 +294,11 @@ class Dog:
             prim["targets"]=[]
             for i,k in enumerate(keys):
                 delta=np.concatenate([t[k] for g,b,t in items])
-                dn=np.concatenate([g.normals(g.p+t[k])-g.n for g,b,t in items])
+                dn=np.concatenate([normal_delta(g,k,t[k]) for g,b,t in items])
                 target={"POSITION":self.access(delta*.001,bounds=True)}
                 if np.abs(dn).max()>.00001:target["NORMAL"]=self.access(dn)
                 prim["targets"].append(target)
-                self.controls(node,k,i)
+                self.controls(node,name,k,i)
 
     def save(self,dst):
         self.atlas()

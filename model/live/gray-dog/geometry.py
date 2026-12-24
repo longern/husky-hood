@@ -73,6 +73,11 @@ class Patch:
         return self
 
     def normals(self,p):
+        # A morph on a capped loft has one point at each end. Restore the
+        # logical grid to evaluate its tangents, then collapse the caps.
+        if self.closed and len(p)==(self.rows-1)*(self.cols+1)+2:
+            n=self.normals(np.pad(p,((self.cols,self.cols),(0,0)),mode='edge'))
+            return n[self.cols:-self.cols]
         p=p.reshape(self.rows+1,self.cols+1,3)
         dv,du=np.gradient(p,axis=(0,1))
         if self.closed:
