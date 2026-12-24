@@ -1,40 +1,39 @@
 """Sculpted head, the asymmetric ears and the gaze/eyelid rig."""
 import numpy as np
 
-from avatar import LIGHT, COAT, BLUE, GOLD, INK, rgb
-from geometry import TAU, PI, profile, smooth, mix, v3, Patch, lock, oval
+from avatar import LIGHT, COAT, GOLD, rgb
+from geometry import TAU, PI, profile, smooth, mix, Patch, oval, norm
 from contours import trace, fillet, inside
-from sculpt import EYE, UNIT, world, mirror, reflected, shell, enamel
+from sculpt import EYE, UNIT, world, mirror, enamel
+from cheeks import cheeks, marking
 
 # Half width in drawing coordinates, anterior and posterior reach in mm.
-skull=profile([[281,1,-16,17],[311,163,32,78],[361,249,60,116],
-    [461,324,108,132],[555,379,148,145],[703,416,177,148],[781,413,175,144],
-    [872,394,165,132],[956,365,155,106],[1020,313,139,62],
-    [1076,221,110,15],[1108,130,93,-16],[1126,1,62,-61]])
+skull=profile([[281,1,-16,17],[311,149,32,68],[361,229,60,95],
+    [461,302,108,112],[555,350,148,123],[690,393,177,127],[748,391,177,123],
+    [800,390,177,114],[854,386,177,106],[897,347,173,99],
+    [952,297,157,82],[1020,249,139,62],
+    [1076,202,110,15],[1108,123,93,-16],[1126,1,62,-61]])
 
 
-def orbit(x,y):
-    radius=np.abs(x-640)
-    shape=(8-36*smooth(87,345,radius))*smooth(403,330,radius)
-    # Recess the upper temples at the two horn sockets. The roots sit
-    # on the sloping forehead rather than on the forward plane of the eyes.
-    brow=-25*smooth(310,418,y)*smooth(585,503,y)*smooth(312,236,radius)*smooth(49,152,radius)
-    brow-=31*smooth(405,498,y)*smooth(617,557,y)*smooth(375,318,radius)*smooth(227,287,radius)
-    return brow+shape*smooth(507,693,y)*smooth(949,856,y)
+orbital=profile([[0,0],[.12,.021],[.25,.059],[.35,.104],[.442,.171],[.53,.253],
+    [.612,.336],[.676,.416],[.749,.546],[.829,.694],[.912,.833],[.97,.929],[1,1]])
 
 
-def facial_plane(x,y,depth,base):
-    radius=abs(x-640)
-    weight=smooth(494,637,y)*smooth(970,858,y)*smooth(381,320,radius)
-    plane=base-.186*(np.hypot(radius,70)-70)
-    return depth+(plane-depth)*weight
+def arch(sine,cosine,y,nose,nape):
+    # A common curved surface for the face, the opening rims and the iris.
+    # The posterior half returns smoothly into the occiput.
+    t=smooth(301,450,y)*smooth(1089,956,y)
+    curve=(np.hypot(1,.16)-np.hypot(sine,.16))/(np.hypot(1,.16)-.16)
+    fullness=smooth(521,695,y)
+    arc=curve+(1-orbital(abs(sine))[...,0]-curve)*fullness+.26*cosine*(1-cosine)**4
+    branch=np.where(cosine>=0,nose*arc,nape*cosine)
+    return (nose-nape)*.5*(1-t)+(nose+nape)*.5*cosine*(1+.23*sine*sine)*(1-t)+t*branch
 
 
 def front(x,y):
     w,f,b=skull(np.clip(y,281,1126)).T
-    r2=np.minimum(.999,((x-640)/w)**2)
-    depth=(f-b)*.5+(f+b)*.5*np.sqrt(1-r2)*(1+.23*r2)+orbit(x,y)
-    return facial_plane(x,y,depth,f)
+    r=np.minimum(.999,abs(x-640)/w)
+    return arch(r,np.sqrt(1-r*r),y,f,b)
 
 
 def opening_at(x):
@@ -53,12 +52,9 @@ def cap(u,v):
     y=latitude(v)[:,0]
     w,f,b=skull(y).T
     x=640+w*np.sin(a)
-    z=(f-b)*.5+(f+b)*.5*np.cos(a)*(1+.23*np.sin(a)**2)
-    facing=smooth(.05,.32,np.cos(a))
-    height=facial_plane(x,y,z+orbit(x,y),f)
-    z=z+facing*(height-z)
+    z=arch(np.sin(a),np.cos(a),y,f,b)
     # The skull turns into the nape high behind the mandible.
-    y-=99*smooth(790,1118,y)*smooth(139,-33,z)
+    y-=97*smooth(843,1118,y)*smooth(114,-40,z)
     return world(x,y,z)
 
 
@@ -67,10 +63,9 @@ def portrait():
     contour as the lids. A sampled depth step causes leaks at oblique views.
     """
     from scipy.spatial import Delaunay, cKDTree
-    from geometry import norm
     p=Patch(164,96,cap)
     x=441-97*np.cos(np.linspace(0,PI,43))
-    top,low,_,e=opening_at(x)
+    top,low,_,_=opening_at(x)
     xx=np.r_[x,x[-2:0:-1]]
     yy=np.r_[top,low[-2:0:-1]]
     # Convert the contour back to the cap's parametric coordinates.
@@ -98,10 +93,9 @@ def mask(u,v):
     x,y,z=cap(u,v).T
     a=np.abs(x)/UNIT
     h=(EYE-y)/UNIT+780
-    edge=805+58*smooth(0,196,a)-78*smooth(205,325,a)+34*smooth(325,381,a)
-    cut=17-63*smooth(890,1024,h)
-    white=smooth(edge-2.3,edge+2.3,h)*smooth(cut-1,cut+1,z)*smooth(413,407,a)
-    return mix(COAT,LIGHT,white)
+    edge=802+61*smooth(0,196,a)-78*smooth(205,325,a)+34*smooth(325,381,a)
+    white=smooth(edge-2.3,edge+2.3,h)*smooth(10,12,z-12*smooth(888,1030,h))
+    return mix(COAT,mix(LIGHT,marking(x,y,z),smooth(92,116,abs(x))*smooth(28,51,z)),white)
 
 
 def ears(m):
@@ -111,12 +105,12 @@ def ears(m):
     feather=trace((270,561),(279,528,306,503,319,497),(298,492),(316,472,343,463),
                   (314,451,309,415),(351,410),(342,391,348,365),
                   (393,368,435,398,456,427),(404,448,333,495,270,561),step=4)
-    enamel(m,"Tassels",fillet(feather,7),lambda x,y:65+.23*(x-373)+.144*(y-402)+7*smooth(471,536,y),
+    enamel(m,"Tassels",fillet(feather,7),lambda x,y:36+.22*(x-373)+.02*(y-402)+12*smooth(471,536,y),
            10,12,31,LIGHT,spacing=4)
     other=trace((826,460),(846,421,900,398,945,411),(925,445),
                 (966,447,985,467),(955,490),(984,520,992,547),
                 (947,530,908,484,875,476),(827,494))
-    enamel(m,"Tassels",other,lambda x,y:76-.245*(x-897)+.19*(y-410)+10*smooth(468,524,y),10,14,32,LIGHT,spacing=6)
+    enamel(m,"Tassels",other,lambda x,y:47-.29*(x-897)+.17*(y-410)+12*smooth(468,524,y),10,14,32,LIGHT,spacing=6)
 
 
 def crest(m):
@@ -133,57 +127,40 @@ def crest(m):
             # Flare the back of the base into the brow. Keep the front
             # silhouette independent of the volume at the socket.
             socket=4*smooth(412,452,y)*smooth(504,487,y)*np.maximum(-np.cos(a),0)**2
-            return world(mirror(x+w*np.sin(a),s),y,z+d*np.cos(a)-socket)
+            return world(mirror(x+w*np.sin(a),s),y,z-40+d*np.cos(a)-socket+7*smooth(422,502,y))
         m.add("Embers","Citrine",Patch(40,32,horn,reverse=s<0).poles())
 
     from crown import crown
     crown(m)
 
 
-def fluff(m,s):
-    # Side fur grows out from the temples and wraps behind the cheeks.
-    edge=trace((304,446),(287,493,248,569,207,574),(137,547),
-        (148,578,169,602,187,623),(132,619),(152,670,186,693,208,706),
-        (159,718),(180,738,206,745,218,749),(139,787),(151,850,194,913,225,945),
-        (309,1012,390,1030),(433,930,427,798,412,650),(386,518,304,446))
-    plane=reflected(edge,s)
-    enamel(m,"Temple fur",plane,lambda x,y:-21+.36*(441-abs(x-640))-.036*(y-630),
-           24,19,85,COAT,spacing=10,resolution=.40,
-           pressure=lambda x,y:smooth(423,465,abs(x-640))*smooth(958,884,y))
-    for a,b,c,w,d in [
-        ((128,52,-28),(153,45,-62),(147,72,-68),22,36),
-        ((126,18,-33),(153,0,-73),(144,25,-81),25,37),
-        ((115,-11,-43),(130,-42,-86),(138,-18,-79),23,36)]:
-        points=[[s*x,EYE+h,z] for x,h,z in (a,b,c)]
-        m.add("Nape","Fur",lock(*points,w,d))
-
-
 def boat(m):
     # The large outline on the design sheet is an enlarged detail. Mount
     # a single sailboat at the outer base of the wearer's right ear.
     m.material("Canvas",rgb("d6d1cf"),6.4)
-    def sail(u,v):
-        a=TAU*(u-.5)
-        # A tapered mast and a cambered sail, seated inside the hull.
-        span=32.4*(1-.997*v)
-        x=211-span*(1-np.sin(a))
-        y=486-118*v+.597*(x-211)
-        return world(x,y,1+.345*(x-210)+6.8*np.cos(a)*(1-.986*v)**.61)
-    m.add("Sail","Canvas",Patch(26,16,sail))
+    sail=trace((148,451),(209,364),(211,477),step=4)
+    enamel(m,"Sail",sail,lambda x,y:9+.53*(x-210),5,4,17,rgb("d6d1cf"),
+           spacing=5,material="Canvas")
     hull=trace((104,448),(122,441,139,444),(162,455,221,464,283,479),
                (265,527,245,544,227,538),(151,536,114,500,104,448),step=5)
-    enamel(m,"Paper boat",hull,lambda x,y:11+.345*(x-210),10,15,35,
+    enamel(m,"Paper boat",hull,lambda x,y:16+.53*(x-210),10,15,35,
            GOLD,spacing=7)
     # A low, recessed fastener connects to the concha without a hanging wire.
-    m.add("Ear stud","Fur",oval(world(216,481,-10),[6.3,5.4,22],18,12))
+    m.add("Ear stud","Smoke",oval(world(195,481,-18),[5.6,5.3,23],18,12))
 
 
 def head(m):
     from eyes import eyes
     base=portrait()
-    m.panel(base,mask,(1152,672),"head","Mask")
+    def border(u,v):
+        x,y,z=cap(u,v).T
+        h=780+(EYE-y)/UNIT
+        brow=smooth(70,112,z)*smooth(835,801,h)*smooth(313,461,h)
+        bottom=smooth(124,-17,abs(x))*smooth(1517,1464,y)
+        return np.maximum.reduce((smooth(-65,-99,z),bottom,brow))
+    m.panel(base,mask,(1152,672),"head","Mask",pressure=border)
     ears(m)
     crest(m)
-    for s in [1,-1]:fluff(m,s)
+    cheeks(m)
     boat(m)
     eyes(m)

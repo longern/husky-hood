@@ -1,11 +1,9 @@
 """Silhouette, continuous coat patterns and skinned paws for 灰犬."""
 import numpy as np
-from scipy.interpolate import CubicSpline
 
-from avatar import BLUE, COAT, LIGHT, GOLD, PINK, TAIL, digits
-from geometry import TAU, PI, smooth, mix, norm, profile, oval, lock, v3, Patch, binding, ribbon
-
-
+from avatar import BLUE, COAT, LIGHT, GOLD
+from geometry import TAU, PI, smooth, mix, profile, oval, lock, v3, Patch, binding
+from mitts import mitt
 from coat import coat
 
 
@@ -82,35 +80,6 @@ def arm(m,s,side):
         m.add("Tapers","Fur",brush,weights(brush.p[:,0]))
 
 
-def mitt(m,s,side):
-    hand=side+"Hand"
-    def pos(x,y,z):return np.array([s*x,1367+y,z])
-    palm=oval(pos(749,-1,0),[100,65,108],32,20)
-    m.add("Gloves","Ivory",palm,hand)
-    def bean(x,y,z):
-        return v3(x+s*(12*np.exp(-(z/26)**2)+8*(z/54)**2),y,z)
-    m.add("Palm","Petal",oval(pos(749,-60,0),[41,14,57],26,14,bean),hand)
-    # Four toes and an inner dewclaw. The individual distal phalanges,
-    # coloured pads and ivory nails travel together when gripping.
-    for finger,root,z in digits():
-        bones=[side+finger+k for k in ("Proximal","Intermediate","Distal")]
-        def bind(p):
-            return binding(abs(p[:,0]),(root-35,hand),(root+3,bones[0]),(root+34,bones[1]),(root+61,bones[2]))
-        end=root+24
-        out=1+.10*(abs(z)/82)
-        size=.91 if abs(z)>50 else 1
-        toe=oval(pos(end,-6,z*out),[57*size,48*size,34*size],23,14)
-        m.add("Fingers","Fur",toe,bind(toe.p))
-        pad=oval(pos(end+11,-48*size,z*out),[29*size,13,23*size],19,12)
-        m.add("Palm","Petal",pad,bind(pad.p))
-        nail=lock(pos(end+37,12,z*out),pos(end+67,12,z*out),pos(end+79,-18,z*out),16,16)
-        m.add("Finger nails","Teeth",nail,bind(nail.p))
-    thumb=oval(pos(759,-28,88),[41,36,32],20,12)
-    joints=[side+'Thumb'+k for k in ('Metacarpal','Proximal','Distal')]
-    m.add("Fingers","Fur",thumb,binding(abs(thumb.p[:,0]),(718,joints[0]),(751,joints[1]),(791,joints[2])))
-    m.add("Palm","Petal",oval(pos(766,-57,91),[22,10,19],18,11),joints[1])
-
-
 def socks(m,s,side):
     shin=side+"LowerLeg"
     # Long triangular blades grow upwards from the rounded hock.
@@ -163,10 +132,20 @@ def feet(m,s,side):
 def foot_support(m):
     # Sample the support function of the actual paw, including the nail tips.
     # The stage mirrors it for the opposite foot. Standard VRM hosts ignore extras.
-    points=np.concatenate([g.p for parts in m.groups.values() for g,b,_ in parts
-                           if "leftFoot" in b or "leftToes" in b])
+    points=[]
+    for parts in m.groups.values():
+        for g,b,_ in parts:
+            # The full leg shares one mesh. Ignore unloaded vertices above
+            # the ankle when projecting the foot past a vertical pitch.
+            weight=b.get("leftFoot",0.)+b.get("leftToes",0.)
+            if np.any(weight>.5):
+                points.append(g.p[np.broadcast_to(weight,len(g.p))>.5])
+    points=np.concatenate(points)
     a,slope=np.meshgrid(np.arange(16)*TAU/16,[0,.075,.25,.5,1,2,5])
     normals=np.stack([np.sin(a)*slope,-np.ones_like(slope),np.cos(a)*slope],axis=2)
+    # Follow the entire toe roll, including poses beyond vertical.
+    pitch=np.linspace(0,2.5,92)
+    normals=np.vstack((normals.reshape(-1,3),v3(0,-np.cos(pitch),np.sin(pitch))))
     support=np.unique(np.argmax(points@normals.reshape(-1,3).T,axis=0))
     ankle=m.doc["nodes"][m.bones["leftFoot"]]
     ankle["extras"]={"footSupport":np.rint(points[support]-[189,121,-29]).astype(int).tolist()}

@@ -7,7 +7,8 @@ import struct
 import numpy as np
 from PIL import Image
 
-from geometry import norm
+from mitts import hand_bones
+
 
 LIVE = (Path(__file__).resolve().parent / "../../../live").resolve()
 NAME = "灰犬"
@@ -51,11 +52,7 @@ def skeleton():
         place("LowerLeg",178,492,41)
         place("Foot",189,121,-29)
         place("Toes",202,68,102)
-        for name,x,z in digits():
-            for i,level in enumerate(("Proximal","Intermediate","Distal")):
-                place(name+level,x+30*i,1361-4*i,z*(.83+.1*i))
-        for i,k in enumerate(("Metacarpal","Proximal","Distal")):
-            place("Thumb"+k,730+28*i,1342-8*i,49+19*i)
+        hand_bones(place)
     for i,p in enumerate(TAIL):
         pos[f"Tail{i:02d}"]=p
     nodes=[{"name":"hips"}]
@@ -73,7 +70,7 @@ def skeleton():
     for side in ("left","right"):
         chain("upperChest",[side+k for k in ("Shoulder","UpperArm","LowerArm","Hand")])
         chain("hips",[side+k for k in ("UpperLeg","LowerLeg","Foot","Toes")])
-        for name,_,_ in digits():
+        for name in ("Index","Middle","Ring","Little"):
             chain(side+"Hand",[side+name+k for k in ("Proximal","Intermediate","Distal")])
         chain(side+"Hand",[side+"Thumb"+k for k in ("Metacarpal","Proximal","Distal")])
     humanoid={"humanBones":{name:{"node":i} for name,i in ids.items()}}
@@ -97,10 +94,6 @@ def skeleton():
         "colliderGroups":[{"name":"Torso","colliders":list(range(len(colliders)))}],
         "springs":[{"name":"Brush","joints":chain,"colliderGroups":[0]}]}
     return nodes,ext,ids,origins
-
-
-def digits():
-    return [("Index",790,74),("Middle",810,24),("Ring",806,-30),("Little",781,-78)]
 
 
 class Dog:
@@ -170,7 +163,7 @@ class Dog:
                                      "extensions":{"VRMC_materials_mtoon":toon}})
         return name
 
-    def panel(self,patch,paint,size,bones,group="Markings",ink=True,targets=None,pressure=None):
+    def panel(self,patch,paint,size,bones,group="Markings",ink=True,targets=None,pressure=None,width=6.9):
         w,h=size
         u,v=np.meshgrid(np.linspace(0,1,w),np.linspace(0,1,h))
         # The green channel scales MToon outline width. It carries no colour
@@ -178,8 +171,10 @@ class Dog:
         if pressure is not None:
             if group not in self.maps:
                 col=paint(u.ravel(),v.ravel()).reshape(h,w,3)
-                self.material(group,[255]*3,6.9,image=col)
-                strength=pressure(u.ravel(),v.ravel()).reshape(h,w)
+                self.material(group,[255]*3,width,image=col)
+                # A precomputed array uses one texel per grid vertex. It
+                # need not match the much denser painted colour panel.
+                strength=pressure(u.ravel(),v.ravel()).reshape(h,w) if callable(pressure) else pressure
                 tex=self.texture(group+" width",np.repeat(strength[:,:,None]*255,3,axis=2))
                 mat=self.doc["materials"][self.maps[group]]
                 mat["extensions"]["VRMC_materials_mtoon"]["outlineWidthMultiplyTexture"]={"index":tex}

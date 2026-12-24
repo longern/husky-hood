@@ -71,15 +71,16 @@ def eye(m,s):
             if upper:
                 line=t+(c-t)*blink+e*(4*happy-6*surprise)
                 w=(12+7.5*e**.69+4*u)*(1-.34*blink)
-                y=line-(v-.146)*w
-                x=x-(1-smooth(.05,.30,u))*19*(1-.8*blink)+smooth(.78,1,u)*9*(1-.66*blink)
-                cap=1-np.sqrt(np.maximum(.0001,1-(2*v-1)**2))
-                x+=cap*(9*smooth(.16,0,u)-9*smooth(.83,1,u))
-                y+=3*smooth(.74,.98,u)
+                # Round the ends by tapering the nib along the lid. Bending
+                # the end columns backwards would fold them over on a blink.
+                x=x-19*(1-smooth(.05,.30,u))*(1-.8*blink)+9*smooth(.78,1,u)*(1-.66*blink)
+                tip=np.maximum(0,1-np.minimum(u,1-u)/.142)
+                radius=np.sqrt(np.maximum(.001,1-tip**2))
+                y=line+((.5-v)*radius-.354)*w+3*smooth(.74,.98,u)
             else:
                 # Roll the lower edge around the canthi, perpendicular to the arc.
                 line=b+(c-b)*blink+e*(-16*happy+4*surprise)
-                x=x+(x-441)*(.182-.063*u)*(.92-v)*(1-.68*blink)
+                x=x+(x-441)*(.147-.026*u)*(.91-v)*(1-.68*blink)
                 y=line+(1-v-.19)*e**.8*(14-3*u)*(1-.57*blink)
             return world(mirror(x,s),y,front(x,y)+1.23+upper*.19)
 
