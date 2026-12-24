@@ -104,8 +104,6 @@ export function bindStage(root,$,signal){
  }
  zero.addEventListener('click',closeFraming,{signal})
  const gestures=root.querySelectorAll('[data-gesture]')
- const tabletop=root.querySelector('[data-gesture=tabletop]')
- ui.allowTabletop=enabled=>{tabletop.hidden=!enabled}
  for(const button of gestures){
   button.onclick=()=>{
    ui.gesture?.(button.dataset.gesture)

@@ -1,7 +1,9 @@
-import {Quaternion,Euler,Vector3,MathUtils} from 'three'
+import {Bone,Quaternion,Euler,Vector3,MathUtils} from 'three'
 import {footSupport} from './flex.mjs'
+import {poseArm} from './elbow.js'
+import {measurePlant,plantViews} from './plant-contacts.mjs'
 
-// S18 in normalized humanoid space, radians. Crouch, roll onto the
+// In normalized humanoid space, radians. Crouch, roll onto the
 // toes, reach forward and transfer weight to both knees and palms.
 // time, thigh (world), knee, foot (world), pelvis, upper chest,
 // upper arm swing, reach, elbow, palm plant
@@ -18,9 +20,6 @@ const keys=[
 const sides=[['left',1],['right',-1]]
 // Digit, spread, flexion. Let the different length fingers share the floor.
 const fingers=[['Index',.105,.164],['Middle',.024,.136],['Ring',-.058,.153],['Little',-.16,.21]]
-// The rounded toe extends beyond the outsole once the heel comes up (mm).
-const toeCap=[[-3.12,-72.67,195.63],[-3.07,-58.78,198.88],[-3.06,-54.77,199.30],
- [-3.06,-48.93,199.37],[-3.11,-41.53,198.70]]
 export const transferEnd=.24
 const {smoothstep,lerp}=MathUtils
 
@@ -36,62 +35,142 @@ function sample(t,out){
  }
 }
 
+// Work in a meter-scale +Z-forward T pose. The VRM root may itself be
+// rotated (notably VRM 0.x); never bake that transform into a joint.
+function stageBones(rig){
+ const inverse=rig.bone('hips').parent.matrixWorld.clone().invert()
+ const pairs=Object.entries(rig.vrm.humanoid.normalizedHumanBones)
+ const copies=new Map(),byName={}
+ for(const [name,{node}] of pairs){
+  const copy=byName[name]=new Bone()
+  node.getWorldPosition(copy.position)
+  copies.set(node,copy)
+ }
+ for(const [node,copy] of copies){
+  const parent=copies.get(node.parent)
+  if(!parent)continue
+  copy.position.sub(node.parent.getWorldPosition(new Vector3()))
+  parent.add(copy)
+ }
+ return {bone:name=>byName[name],joints:[...copies],inverse}
+}
+
 export function createTabletop(rig){
- const {bone,setArm}=rig
+ rig.reset()
+ const {bone,joints,inverse}=stageBones(rig)
  const hips=bone('hips'),v=new Vector3(),q=new Quaternion(),target=new Quaternion(),e=new Euler()
  const rest=hips.position.clone(),prior=new Vector3(),pose=[]
- const support=rig.tigerSole?footSupport(true,[],rig.tigerSole):footSupport(true,toeCap)
  const feet=sides.map(([side])=>bone(side+'Foot'))
- const joints=Object.values(rig.vrm.humanoid.normalizedHumanBones).map(({node})=>[node,new Quaternion()])
- return (t,head)=>{
-  const blend=smoothstep(t,0,transferEnd)
-  if(blend<1){
-   prior.copy(hips.position)
-   for(const [node,rotation] of joints)rotation.copy(node.quaternion)
-  }
-  for(const [node] of joints)node.quaternion.identity()
+ const neck=bone('neck'),chestBone=bone('chest')||bone('spine'),upper=bone('upperChest')||chestBone
+ const wrist=bone('leftHand'),kneeBone=bone('leftLowerLeg')
+ const parent=rig.bone('hips').parent.matrixWorld
+ const headRest=bone('head').getWorldPosition(new Vector3())
+ const neutral={pitch:0,yaw:0,roll:0}
+ let footOffset=0,tilt=0,pitch=.063
+ function apply(t,head){
+  for(const [,copy] of joints)copy.quaternion.identity()
   sample(t,pose)
   const [,thigh,knee,,pelvis,angle,down,reach,bend,plant]=pose
-  // Transfer weight from the much longer tiger boot onto the front
-  // pads. Roll the toes further and let the shoulder stay higher to
-  // account for the thicker fur and carpal pad.
-  const padded=rig.tigerSole?smoothstep(t,.67,1):0
-  const foot=Math.max(0,pose[3])+.337*padded
-  const chest=angle-.132*padded
+  const load=smoothstep(t,.67,1)
+  const foot=Math.max(0,pose[3])+footOffset*load
+  const chest=angle+tilt*load
   hips.position.copy(rest)
   hips.rotation.x=pelvis
   const arch=smoothstep(t,.48,1)
   bone('spine').rotation.x=(chest-pelvis)*.48-.02*arch
-  bone('chest').rotation.x=(chest-pelvis)*.32+.095*arch
-  bone('upperChest').rotation.x=(chest-pelvis)*.20-.075*arch
-  // Share extension along the neck. Leave head and facial capture live.
+  chestBone.rotation.x+=(chest-pelvis)*.32+.095*arch
+  upper.rotation.x+=(chest-pelvis)*.20-.075*arch
   const nod=chest-1.14*Math.tanh(chest/1.14)+head.pitch*.52
-  bone('neck').rotation.set(-.45*chest,head.yaw*.23,head.roll*.18,'YXZ')
-  bone('head').rotation.set(nod-.55*chest-.24*arch,head.yaw*.55,head.roll*.46,'YXZ')
+  neck?.rotation.set(-.45*chest,head.yaw*.23,head.roll*.18,'YXZ')
+  bone('head').rotation.set(nod-(neck?.55:1)*chest-.24*arch,head.yaw*(neck?.55:.78),head.roll*(neck?.46:.64),'YXZ')
   for(const [side,s] of sides){
    bone(side+'UpperLeg').rotation.set(-thigh-pelvis,0,s*.052*smoothstep(t,0,.6),'XZY')
    bone(side+'LowerLeg').rotation.x=knee
    bone(side+'Foot').rotation.x=foot-knee+thigh
-   setArm(side,s,down,reach,bend,0,0,0,1-smoothstep(t,0,.35),0)
-   const wrist=bone(side+'Hand')
-   // Keep the heel under the elbow. Let the digits, not a pitched
-   // palm, take up the remaining height of their pads.
-   target.setFromEuler(e.set(0,-s*1.49,-s*(.063+.08*padded),'YXZ'))
-   target.premultiply(wrist.parent.getWorldQuaternion(q).invert())
-   wrist.quaternion.slerp(target,plant)
+   poseArm(bone,side,s,down,reach+tilt*load,bend,0,0,0,1-smoothstep(t,0,.35),0)
+   const hand=bone(side+'Hand')
+   if(rig.mitt)hand.rotateX(1.41)
+   target.setFromEuler(e.set(0,-s*1.49,-s*lerp(.063,pitch,load),'YXZ'))
+   target.premultiply(hand.parent.getWorldQuaternion(q).invert())
+   hand.quaternion.slerp(target,plant)
    for(const [digit,fan,flex] of fingers){
-    bone(side+digit+'Proximal').rotation.set(0,-s*fan,-s*(flex+.046*padded))
+    bone(side+digit+'Proximal')?.rotation.set(0,-s*fan,-s*flex)
    }
-   bone(side+'ThumbMetacarpal').rotation.set(0,-s*.19,s*.005)
+   bone(side+'ThumbMetacarpal')?.rotation.set(0,-s*.19,s*.005)
   }
-  // Roll around the front of the boot, then solve height AFTER blending
-  // with the incoming pose so the soles stay clear through the squat.
-  feet[0].getWorldPosition(v)
-  hips.position.z+=.183+.075*Math.sin(foot)-.194*Math.cos(foot)-v.z
-  if(blend<1){
-   hips.position.lerp(prior,1-blend)
-   for(const [node,rotation] of joints)node.quaternion.slerp(rotation,1-blend)
-  }
-  hips.position.y+=lerp(.002,.0008,plant)-Math.min(support(feet[0],0),support(feet[1],1))
+  return foot
  }
+ function write(){
+  for(const [node,copy] of joints)node.quaternion.copy(copy.quaternion)
+  rig.bone('hips').position.copy(hips.position).applyMatrix4(inverse)
+ }
+ // Probe the pose at the end of the transfer, then fit the same
+ // normalized motion to the shape of this avatar. Neither the name
+ // of the model nor the presence of optional finger bones is a gate.
+ apply(1,neutral)
+ write()
+ rig.update(0)
+ rig.vrm.scene.updateMatrixWorld(true)
+ const {samples,radius,slope,depth}=measurePlant(rig,bone)
+ const support=footSupport(true,[],samples)
+ const floor=()=>Math.min(support(feet[0],0),support(feet[1],1))
+ const minY=joint=>joint.getWorldPosition(v).y
+ function solve(adjust,error,lo,hi){
+  for(let i=0;i<14;i++){
+   const x=(lo+hi)*.5
+   adjust(x)
+   if(error()>0)lo=x
+   else hi=x
+  }
+ }
+ // With the knee on the floor, roll the ankle until the front of
+ // the boot touches. Lean the trunk until the palm reaches the same
+ // plane, adjusting arm reach to keep the forearm over its support.
+ const kneeFloor=minY(kneeBone)-radius
+ const planted=feet[0].rotation.x
+ solve(x=>feet[0].rotation.x=planted+x,()=>kneeFloor-support(feet[0],0),-.24,.74)
+ footOffset=feet[0].rotation.x-planted
+ pitch=slope
+ // If unusually short boots cannot reach the floor with the knee,
+ // keep the knee above ground rather than lowering it through the floor.
+ const base=()=>Math.min(kneeFloor,floor())
+ solve(x=>{tilt=x;apply(1,neutral)},()=>minY(wrist)-depth-base(),-.45,.28)
+ const top=rig.frame?.top??headRest.y*1.19
+ const length=top-(rig.frame?.bottom??0)
+ const ear=top-headRest.y
+ const head=bone('head').getWorldPosition(new Vector3())
+ const ankle=feet[0].getWorldPosition(new Vector3())
+ const front=Math.max(...samples.map(a=>a[2]))*.001
+ const heel=Math.max(...samples.map(a=>-a[1]))*.001
+ const clearance=Math.min(base(),minY(wrist)-depth)
+ const shift=front+heel*Math.sin(pose[3]+footOffset)-front*Math.cos(pose[3]+footOffset)-ankle.z
+ hips.position.z+=shift
+ hips.position.y-=clearance
+ write()
+ rig.update(0)
+ rig.vrm.scene.updateMatrixWorld(true)
+ rig.vrm.springBoneManager?.reset()
+ const views=plantViews(rig.vrm.scene,(head.z+ankle.z)*.5+shift,length)
+ const frame={height:length,ear,y:head.y-clearance,z:head.z+shift,views}
+ rig.reset()
+ rig.update(0)
+ rig.vrm.scene.updateMatrixWorld(true)
+ rig.vrm.springBoneManager?.reset()
+
+ function play(t,head){
+  const blend=smoothstep(t,0,transferEnd)
+  const foot=apply(t,head)
+  hips.position.z+=front+heel*Math.sin(foot)-front*Math.cos(foot)-feet[0].getWorldPosition(v).z
+  if(blend<1){
+   prior.copy(rig.bone('hips').position).applyMatrix4(parent)
+   hips.position.lerp(prior,1-blend)
+   for(const [node,copy] of joints)copy.quaternion.slerp(node.quaternion,1-blend)
+  }
+  const ground=floor()
+  const contact=Math.min(ground,minY(kneeBone)-radius,minY(wrist)-depth)
+  hips.position.y+=lerp(.002,.00095,pose[9])-lerp(ground,contact,smoothstep(t,.7,1))
+  write()
+ }
+ play.frame=frame
+ return play
 }

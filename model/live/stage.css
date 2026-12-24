@@ -136,7 +136,6 @@ header {
 }
 #accessoryMenu {left:0;width:min(288px,100%);grid-template-columns:repeat(3,1fr);transform-origin:47% bottom}
 #gestureMenu {right:0;width:min(332px,100%);grid-template-columns:repeat(4,minmax(0,1fr));transform-origin:74% bottom}
-#gestureMenu:has([data-gesture=tabletop][hidden]) {width:min(288px,100%);grid-template-columns:repeat(3,1fr)}
 .actions .dockMenu button {
   height:72px;min-width:0;padding:0;flex-direction:column;gap:4px;
   border-radius:15px;font-size:14px;font-weight:550

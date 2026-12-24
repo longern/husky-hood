@@ -85,14 +85,31 @@ test('tabletop holds, reverses in place and stands up before the next gesture',(
  assert.equal(labels.at(-1),null)
 })
 
-test('both S18 rigs plant both knees and palms and allow head motion without sliding',async()=>{
+async function supportRig(file){
  globalThis.self=globalThis
  globalThis.createImageBitmap=async()=>({width:32,height:32,close(){}})
  globalThis.ProgressEvent??=class extends Event {}
+ const src=await readFile(new URL('../live/'+file,import.meta.url))
+ const rig=await loadRig(src.buffer.slice(src.byteOffset,src.byteOffset+src.byteLength))
+ const v=new Vector3()
+ // Classify vertices in the T-pose, measure the skinned surfaces in metres.
+ function lowest(name,include=()=>true){
+  const mesh=rig.vrm.scene.getObjectByName(name),p=mesh.geometry.attributes.position
+  const min=[Infinity,Infinity]
+  for(let i=0;i<p.count;i++){
+   if(!include(Math.abs(p.getX(i)),p.getY(i)))continue
+   const side=+(p.getX(i)>0)
+   min[side]=Math.min(min[side],mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).y)
+  }
+  for(const y of min)assert.ok(y>=-.0001&&y<.003,rig.name+' '+name+' clearance '+y)
+ }
+ return {rig,lowest}
+}
+
+test('both S18 rigs plant both knees and palms and allow head motion without sliding',async()=>{
  const v=new Vector3()
  for(const breed of ['Live','Shiba']){
-  const src=await readFile(new URL('../live/S18-'+breed+'-1.0.vrm',import.meta.url))
-  const rig=await loadRig(src.buffer.slice(src.byteOffset,src.byteOffset+src.byteLength))
+  const {rig,lowest}=await supportRig('S18-'+breed+'-1.0.vrm')
   const pose=createTabletop(rig)
   function apply(t,yaw=0){
    rig.reset()
@@ -100,20 +117,9 @@ test('both S18 rigs plant both knees and palms and allow head motion without sli
    rig.update(1/30)
    rig.vrm.scene.updateMatrixWorld(true)
   }
-  // Classify vertices in the T-pose, measure the skinned surfaces in metres.
-  function lowest(name,include){
-   const mesh=rig.vrm.scene.getObjectByName(name),p=mesh.geometry.attributes.position
-   const min=[Infinity,Infinity]
-   for(let i=0;i<p.count;i++){
-    if(!include(Math.abs(p.getX(i)),p.getY(i)))continue
-    const side=+(p.getX(i)>0)
-    min[side]=Math.min(min[side],mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld).y)
-   }
-   for(const y of min)assert.ok(y>=-.0001&&y<.003,breed+' '+name+' clearance '+y)
-  }
   for(const t of [.16,.25,.5,.68]){
    apply(t)
-   lowest('Outsole',()=>true)
+   lowest('Outsole')
   }
   const suit=rig.vrm.scene.getObjectByName('Suit')
   const pads=rig.vrm.scene.getObjectByName('Paw_pads')
@@ -163,6 +169,18 @@ test('both S18 rigs plant both knees and palms and allow head motion without sli
   joints.forEach((j,i)=>assert.ok(j.getWorldPosition(v).distanceTo(start[i])<1e-6))
   rig.dispose()
  }
+})
+
+test('the four-finger mitts, knees and claws plant without precomputed sole data',async()=>{
+ const {rig,lowest}=await supportRig('GrayDog-1.0.vrm')
+ assert.ok(rig.mitt)
+ rig.sole=undefined
+ const pose=createTabletop(rig)
+ pose(1,{yaw:.3,pitch:0,roll:0})
+ rig.update(1/30)
+ rig.vrm.scene.updateMatrixWorld(true)
+ for(const name of ['Palm','Coat','Toe_nails'])lowest(name)
+ rig.dispose()
 })
 
 test('a glove cue crossfades from already tracked fingers and wrist',()=>{

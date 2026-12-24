@@ -40,9 +40,9 @@ node --test tests/live-tiger.mjs
 - 鼻根弧度由 `head.py` 的 `fill_bridge` 控制。[inset.py](tiger/inset.py) 将粉色鼻头嵌入吻垫，[cheeks.py](tiger/cheeks.py) 连接眼下、吻垫与下巴。各材质在接缝处共用顶点位置和法线，过渡面随 VRM 口型一起变形。
 - `body.py` 和 `paws.py` 控制填充轮廓、虎纹、足爪着地采样和理毛方向。`coat.py` 使用固定随机种子，让底绒和毛束遵循同一毛流。调试时可用 `--density 0` 只看底层网格，请另指定输出路径。
 - [mitts.py](tiger/mitts.py) 用同一圈顶点位置和蒙皮权重连接白绒与粉色肉垫。掌心按填充短绒布估材质，基础颜色、粗糙度和绒面纹理都嵌在 VRM 里。支持 `KHR_materials_sheen` 的播放器还会显示织物反光。
-- 食指、中指和外侧指套的爪尖采用中节和末节各一半的权重，让厚指套在握拳时保留弧度。无名指和小指共用外侧指套。标准 VRM 以无名指为主驱动，避免两指反向弯曲时压扁指套。网页读取手骨上的 `tigerMitt` 标记，先混合两指的关节旋转，再限制相邻指套的靠拢幅度。旧版白虎与其他角色不使用这个联动。
+- 食指、中指和外侧指套的爪尖采用中节和末节各一半的权重，让厚指套在握拳时保留弧度。无名指和小指共用外侧指套。标准 VRM 以无名指为主驱动，避免两指反向弯曲时压扁指套。网页读取手骨上的 `fingerPockets: 4` 标记，兼容白虎的 `tigerMitt` 字段。具有完整手指映射和四指套标记的角色会混合两指的关节旋转，再限制相邻指套的靠拢幅度。
 - 下载的 VRM 使用 glTF 双面裁切材质。网页的 [tiger-fur.mjs](tiger-fur.mjs) 会从纹理坐标求毛束切向，计算各向异性高光。远景只画交错排列后的部分索引，近景恢复完整密度。第三方软件可直接使用文件里的蒙皮毛束，不依赖这段着色逻辑。
-- 白虎的胸围、掌宽和头部轮廓与乳胶服不同。它使用单独的手臂避让范围和四点支撑落点，不应用乳胶服的局部挤压形态键。圣诞帽可用，量身制作的硅胶束带只适配哈士奇和柴犬。
+- 白虎的胸围、掌宽和头部轮廓与乳胶服不同。它使用单独的手臂避让范围，不应用乳胶服的局部挤压形态键。圣诞帽可用，量身制作的硅胶束带只适配哈士奇和柴犬。
 
 ### 播放器与跨软件交付
 
@@ -296,7 +296,7 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 
 手机底栏的「动作」提供挥手、点头、欢呼。播放器按 15 Hz 采样曲线插值，复用直播角色的手臂解算和手指绑定。动作只在播放期间混入当前姿势，不会重启摄像头或改动 VRM 文件。校准、暂停演示和继续演示也在这个菜单里。
 
-内置 S18 哈士奇与柴犬另有可保持的「四点支撑」。`quadruped.mjs` 在归一化骨架上插值下蹲、前伸和落地的关键姿势，按鞋底和鞋头接触点修正骨盆高度。保持时四肢由姿势控制，头部和表情保留实时输入，播放器暂时停用镜头匹配。再次点选会从当前进度反向起身，恢复站姿取景。手腕角度、手指展开和鞋头轮廓按这两套模型的尺寸设置。
+「四点支撑」对所有通过 Humanoid 骨架检查的角色开放。`quadruped.mjs` 在归一化骨架上插值同一组下蹲、前伸和落地关键姿势。加载时，`plant-contacts.mjs` 在蒙皮数据上传到 GPU 前测量膝盖、掌垫和脚底，优先复用模型提供的鞋底采样点。播放器据此调整脚踝、手腕、躯干倾角和取景。左右对称的模型适配最好，缺少可测表面时按骨长估算。头部和表情保留实时输入，镜头匹配暂时停用。再次点选会从当前进度反向起身，恢复站姿取景。动作由播放器驱动，下载的 VRM 只包含角色本身。
 
 动作数据采用 CC0。挥手和欢呼取自 Kay Lousberg 的 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations)，点头取自 Tomás Laulhé（Quaternius）的 [RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive)，由 Don McCurdy 转换。要重新生成曲线，请取回 [Rig_Medium_Simulation.glb](https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/character-animations-1.1/Animations/gltf/Rig_Medium/Rig_Medium_Simulation.glb) 和 [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/RobotExpressive/RobotExpressive.glb)，安装 NumPy、SciPy，从仓库根目录运行以下命令。脚本会核对源文件的 SHA-256。
 

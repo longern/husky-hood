@@ -134,19 +134,23 @@ function framing(i=shot,preserve=false){
   const {lerp,smoothstep}=T.MathUtils
   const enter=smoothstep(tabletop,0,.58),lower=smoothstep(tabletop,.31,1)
   const wide=poseShot===1,close=poseShot===2
-  const tiger=view.rig.hasFur
-  const extra=ui.hat==='santa'?(tiger?.23:.105):0
-  const size=tiger?(wide?1.42:close?.764:1.16):(wide?1.32:close?.59:.93)
-  const fit=Math.max((size+extra)*height/Math.max(height*.48,height-top-(wide?bottom:0)),
-    (tiger?(wide?1.66:close?.72:1.07):wide?(portrait?1.235:1.55):close?.47:.92)/aspect)
-  const centreY=tiger?(wide?.51:close?.848:.64):(wide?.46:close?.731:.60)
+  // Frame the measured end pose. A long boot moves the ankle and
+  // the face forward; ear height determines the headroom.
+  const {height:stature,ear,y,z,views}=view.rig.tabletopFrame
+  const whole=views[portrait?0:1]
+  const extra=ui.hat==='santa'?ear*.55:0
+  const size=wide?y+ear+stature*.16:close?ear*2.1:ear*2.9+stature*.06
+  const extent=wide?whole.width:close?ear*1.86:ear*2.91
+  const fit=Math.max((size+extra)*height/Math.max(height*.48,height-top-(wide?bottom:0)),extent/aspect)
+  const centreY=wide?(y+ear)*.47:close?y+.21*ear:y-.26*ear
   const targetY=centreY+extra*.5+(top-(wide?bottom:0))*.5*fit/height
-  const centreZ=tiger?(wide?.807:close?1.382:1.18):(wide?.9:close?1.424:1.22)
-  const standH=Math.max(2.03*height/Math.max(height*.48,height-top-bottom),1.17/aspect)
+  const centreZ=wide?whole.z:close?z+ear*.21:z-ear*.54
+  const standH=Math.max(stature*1.07*height/Math.max(height*.48,height-top-bottom),whole.width/aspect)
   h=lerp(lerp(h,standH,enter),fit,lower)
-  cy=lerp(lerp(cy,.95+(top-bottom)*.5*standH/height,enter),targetY,lower)
+  cx=lerp(cx,wide?whole.x:0,enter)
+  cy=lerp(lerp(cy,stature*.5+(top-bottom)*.5*standH/height,enter),targetY,lower)
   cz=lerp(cz,centreZ,smoothstep(tabletop,.13,1))
-  yaw=(close?0:wide?(portrait?.51:.79):.48)*enter
+  yaw=(close?0:wide?whole.yaw:.48)*enter
   pitch=(close?.05:portrait?.19:.15)*lower
  }
  const distance=h/(2*Math.tan(camera.fov*Math.PI/360))
@@ -160,13 +164,14 @@ function framing(i=shot,preserve=false){
    orbit.phi+=preserve.pitch-pitch
    delta.setFromSpherical(orbit.makeSafe())
   }
+  controls.target.x+=cx-preserve.cx
   controls.target.z+=cz-preserve.cz
   controls.target.y+=cy-preserve.cy
   camera.position.copy(controls.target).add(delta)
   controls.update()
  }else setview(yaw*180/Math.PI,cy,h,'stand',pitch,cx,cz,false)
  homeDistance=distance
- previousFrame={cy,cz,yaw,pitch}
+ previousFrame={cx,cy,cz,yaw,pitch}
  zoomLabel()
 }
 let previousFrame

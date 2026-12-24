@@ -336,6 +336,7 @@ for (const [breed, filename, harness] of [
         return data.some((v,i) => i%4 === 3 && v) && canvas.toDataURL() !== original
       }, {canvas:portrait, original})
       assert.equal(await page.getAttribute('#' + breed, 'aria-pressed'), 'true')
+      assert.equal(await page.getAttribute('button[data-gesture=tabletop]', 'hidden'), null)
       assert.equal(await page.isEnabled('#harness'), harness)
       assert.equal(await page.getAttribute('#harness', 'aria-pressed'), String(harness))
       await page.tap('#avatarToggle')

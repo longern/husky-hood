@@ -58,7 +58,6 @@ function describe(breed,initial=false,data=null){
  const selected=optionalBreeds[breed]
  root.dataset.breed=breed
  ui.allowHarness(rig.canWearHarness)
- ui.allowTabletop(rig.canTabletop)
  for(const button of breeds)button.setAttribute('aria-pressed',String(button.dataset.breed===breed))
  const download=$('downloadVRM')
  ui.selectedFile=selected?{filename:selected.filename,data}:null

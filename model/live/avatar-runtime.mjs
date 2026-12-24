@@ -152,9 +152,14 @@ function makeRig(vrm,version) {
  })
  const groom=complete&&name===tigerName&&fitTiger(vrm.scene)
  const hasFur=!!groom
- const tigerMitt=hasFur&&vrm.humanoid.getRawBoneNode('leftHand').userData.tigerMitt===true
- const tigerSole=hasFur?vrm.humanoid.getRawBoneNode('leftFoot').userData.tigerSole:undefined
- const sole=illustrated?vrm.humanoid.getRawBoneNode('leftFoot').userData.footSupport:tigerSole
+ // Four visible fingers can share the standard ring and little finger
+ // chains. Older files store the same hints under the original keys.
+ const hand=vrm.humanoid.getRawBoneNode('leftHand').userData
+ const foot=vrm.humanoid.getRawBoneNode('leftFoot').userData
+ const mitt=complete&&(hand.fingerPockets===4||hand.tigerMitt===true)
+ const points=foot.footSupport??foot.tigerSole
+ const sole=Array.isArray(points)&&points.length>0&&points.length<=512&&
+  points.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))?points:undefined
  if(hasFur&&vrm.springBoneManager){
   // The room floor belongs to this stage. The moving body colliders,
   // including both thighs, travel with the exported spring chain.
@@ -174,8 +179,8 @@ function makeRig(vrm,version) {
  const setLegs=legDriver(bone,isS18||!!sole,sole)
  const setArm=(side,sign,down,forward,bend,plane,up,...args)=>{
   poseArm(bone,side,sign,down,forward,bend,plane,up,...args)
-  if(hasFur){
-   // In the tiger bind pose the paw pads face down. Keep the wrists
+  if(mitt){
+   // In the mitten bind pose the paw pads face down. Keep the wrists
    // neutral at rest and let an explicit wave or tracked hand take over.
    bone(side+'Hand').rotateX(1.41*(1-up))
   }
@@ -191,7 +196,7 @@ function makeRig(vrm,version) {
    wrist?.()
   }
  const rig={
-  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,illustrated,tigerSole,tigerMitt,
+  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,illustrated,sole,mitt,
   name:vrm.meta.name || vrm.meta.title || 'VRM',
   canCorrect:!!isS18, enhanced:!!isS18,
   reset(){

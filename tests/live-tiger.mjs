@@ -159,7 +159,7 @@ test('thick paws relax inwards, flex without bottoming out, and plant on both si
   // Simulate the little finger opening inside the shared outer tip.
   const little=bone(side+'LittleDistal').quaternion
   little.identity()
-  limitPawFlexion(bone,side,rig.tigerMitt)
+  limitPawFlexion(bone,side,rig.mitt)
   assert.ok(little.angleTo(bone(side+'RingDistal').quaternion)<1e-6)
   for(const finger of ['Index','Middle','Ring','Little']){
    const bend=joint=>-s*bone(side+finger+joint).rotation.z
