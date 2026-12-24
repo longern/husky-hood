@@ -90,7 +90,6 @@ export async function createStage(canvas,width,signal,report,lost){
   contacts.instanceMatrix.needsUpdate=true
  }
  let studio,rig,portraitHat,furOutput
- const hand=createHandDriver(name=>rig.bone(name))
  renderer.onDeviceLost=lost
  function dispose(){
   renderer.onDeviceLost=()=>{}
@@ -134,7 +133,7 @@ export async function createStage(canvas,width,signal,report,lost){
  }
 
  function animate({tabletop,head,lean,sy,sp,follow,joints,legs,arms,hands,now,dt,ease},harness){
-  const {bone,fitArm}=rig
+  const {bone,fitArm,hand}=rig
   rig.reset()
   if(hands.sample)hand.sample(...hands.sample)
   if(!tabletop||tabletop<transferEnd||!rig.tabletop){
@@ -145,7 +144,7 @@ export async function createStage(canvas,width,signal,report,lost){
     relaxDigits(bone,side,s,.19-.155*up)
     const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
     const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
-    if(rig.hasFur)limitPawFlexion(bone,side)
+    if(rig.hasFur)limitPawFlexion(bone,side,rig.tigerMitt)
     const swing=harness?harnessClearance(down,1.25):down
     // Open the elbow arc of the library gestures around the larger head.
     // Camera arm measurements still pass through unchanged.
@@ -220,6 +219,7 @@ export async function createStage(canvas,width,signal,report,lost){
    report('正在准备预览材质…')
    previous?.vrm.scene.removeFromParent()
    rig=next
+   rig.hand=createHandDriver(rig.bone,rig.tigerMitt)
    rig.wear=headwear(rig)
    if(fittedS18||rig.tigerSole)rig.tabletop=createTabletop(rig)
    scene.add(rig.vrm.scene)
@@ -233,7 +233,6 @@ export async function createStage(canvas,width,signal,report,lost){
    const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,canWearHarness:fittedS18,canTabletop:!!rig.tabletop,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined
-   hand.reset()
    if(furOutput&&!next.hasFur){
     furOutput.dispose()
     furOutput=null

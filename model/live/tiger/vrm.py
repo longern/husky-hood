@@ -9,6 +9,7 @@ from PIL import Image
 
 from mesh import colors
 from coat import velvet_map
+from mitts import finger_origins
 
 LIVE = Path(__file__).resolve().parents[3] / "live"
 NAME = "S18 White Tiger • Live"
@@ -75,6 +76,7 @@ class Avatar:
                 "Foot": [201, 108, -26], "Toes": [234, 58, 129]
             }.items():
                 absolute[side+name] = np.array(p)*[s, 1, 1]
+            absolute.update(finger_origins(side, s, absolute[side+"Hand"]))
         tail = spring["springs"][0]
         tail.update(name="Tiger tail", colliderGroups=[0])
         # Keep the spring chain outside the padded suit. Sphere and
@@ -165,8 +167,19 @@ class Avatar:
         targets = targets or {}
         # Only recompute geometric normals on folding surfaces. The
         # optical dome and fur ribbons use separately authored normals.
-        dn = {key: grid.normals_at(grid.p+delta)-grid.n for key, delta in targets.items()} if deform_normals else {}
+        if hasattr(grid, "fitted"):
+            dn = grid.fitted
+        else:
+            dn = {key: grid.normals_at(grid.p+delta)-grid.n for key, delta in targets.items()} if deform_normals else {}
         part = (grid.p, grid.n, grid.uv, *jw, color, grid.tri, targets, dn)
+        if hasattr(grid, "fitted") or hasattr(grid, "collar"):
+            # Discard the unreferenced vertices of the original panels.
+            # Sorting maintains lip order through the expression export.
+            keep, reindex = np.unique(grid.tri, return_inverse=True)
+            attributes = tuple(p[keep] if p is not None else None for p in part[:6])
+            part = (*attributes, reindex.reshape(-1, 3),
+                    {key: d[keep] for key, d in targets.items()},
+                    {key: d[keep] for key, d in dn.items()})
         self.groups.setdefault((name, mat), []).append(part)
 
     def emit(self, name, mat, parts):

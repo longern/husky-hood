@@ -11,6 +11,10 @@ const sides=['left','right']
 // flex less than the middle joints. Use the same pose on tracking loss.
 const relaxed=[[.66,.76,.47],[.79,.91,.57],[.96,1,.67],[1.14,1.22,.78]]
 const contact=[1.074,1.099,.734]
+// Thumb base orientation at pad contact, before mirroring to the other
+// hand. Roll the padded mitt further so the fur meets before the claws.
+const fittedThumb=[.223,.458,.893]
+const mittThumb=[.38,.33,.69]
 
 export function relaxDigits(bone,side,s,rest){
  for(let j=0;j<4;j++)for(let k=0;k<3;k++){
@@ -20,15 +24,38 @@ export function relaxDigits(bone,side,s,rest){
 
 // The distal claws of the padded tiger paw reach the palm well before
 // an ungloved fingertip. Share a smooth limit across the flexion chain,
-// leaving spread, thumb opposition and the tracked wrist independent.
-export function limitPawFlexion(bone,side){
+// preserving independent fingers on the original five-finger glove.
+export function limitPawFlexion(bone,side,mitt=false){
  for(const finger of fingers){
   const digits=joints.map(joint=>bone(side+finger+joint))
-  const angle=digits.reduce((a,digit)=>a+Math.abs(digit.rotation.z),0)
+  // In the four-pocket mitt, the tip is skinned equally to the last two
+  // phalanges. Count half the final bend when limiting the visible arc.
+  const angle=digits.reduce((a,digit,k)=>a+Math.abs(digit.rotation.z)*(mitt&&k===2 ? .5 : 1),0)
   if(angle<=1.86)continue
   const factor=(1.86+.86*Math.tanh((angle-1.86)/.86))/angle
   for(const digit of digits)digit.rotation.z*=factor
  }
+ if(!mitt)return
+ // Two fingers share one padded pocket. Blend joint rotations before
+ // skinning so opposite curls do not flatten the outer pad or its claw.
+ for(const joint of joints){
+  const ring=bone(side+'Ring'+joint).quaternion
+  const little=bone(side+'Little'+joint).quaternion
+  ring.slerp(little,.5)
+  little.copy(ring)
+ }
+ // Leave 2° and 3° of clearance either side of the centre pocket.
+ // The thumb spreads less in the mitt but can still oppose for a pinch.
+ const s=side==='left'?1:-1
+ const centre=bone(side+'MiddleProximal').rotation.y
+ const index=bone(side+'IndexProximal').rotation
+ const ring=bone(side+'RingProximal').rotation
+ index.y=centre-s*Math.max(.035,s*(centre-index.y))
+ ring.y=centre+s*Math.max(.055,s*(ring.y-centre))
+ bone(side+'LittleProximal').rotation.y=ring.y
+ const thumb=bone(side+'ThumbMetacarpal').rotation
+ const opening=.07+.13*Math.tanh(-s*thumb.y/.25)
+ thumb.y=lerp(-s*opening,thumb.y,smoothstep(Math.abs(thumb.z),0,.80))
 }
 
 // The video itself is unmirrored. The S17b selfie convention maps Pose
@@ -107,7 +134,7 @@ export function measureHand(item,s,aspect){
  return {digits,fold,opening,pinch,rotation:image.rotation.slerp(metric.rotation,.32)}
 }
 
-function poseDigits(bone,side,s,pose,rest,mix){
+function poseDigits(bone,side,s,pose,rest,mix,thumbContact=fittedThumb){
  const pinch=pose.pinch*mix
  for(let j=0;j<4;j++){
   const d=pose.digits[j]
@@ -126,11 +153,12 @@ function poseDigits(bone,side,s,pose,rest,mix){
  const cross=free(0)*(.06+.94*free(1))*f
  const spread=pose.opening*mix*(1-f)+.39*f+.36*arc-.21*cross
  const bend=1.08*f*(2-f)-.36*cross+.035*f*(1-free(0))
- // Oppose the fitted S18 tips at contact without snapping the other
+ // Oppose the tips at contact without snapping the other
  // three digits to a canned gesture or translating any joint.
  const oppose=(v,target)=>lerp(v,target,pinch)
  const sweep=.22*pinch*(1-pinch)
- bone(side+'Thumb'+thumb[0])?.rotation.set(oppose(.22*f+.08*cross,.223),-s*oppose(spread,.458),-s*(oppose(bend,.893)+sweep),'XYZ')
+ const [roll,fan,flex]=thumbContact
+ bone(side+'Thumb'+thumb[0])?.rotation.set(oppose(.22*f+.08*cross,roll),-s*oppose(spread,fan),-s*(oppose(bend,flex)+sweep),'XYZ')
  bone(side+'Thumb'+thumb[1])?.rotation.set(oppose(.22*f,.167),s*oppose(.31*f-.21*arc+.13*cross,.201),-s*oppose(.04*f,.031),'XYZ')
  // Roll the thumb pad toward the fingers along the fitted distal axis.
  const tip=bone(side+'Thumb'+thumb[2])
@@ -173,7 +201,8 @@ export function gestureHand(bone,side,s,glove,up,tracked){
  }
 }
 
-export function createHandDriver(bone){
+export function createHandDriver(bone,mitt=false){
+ const thumbContact=mitt?mittThumb:fittedThumb
  let state={}
  function sample(items,aspect,wrists,now){
   const previous={}
@@ -201,7 +230,7 @@ export function createHandDriver(bone){
   pose.rotation.slerp(goal.rotation,rate)
   for(const k of ['fold','opening','pinch'])pose[k]=lerp(pose[k],goal[k],rate)
   for(let i=0;i<4;i++)for(const k of ['a','b','c','fan'])pose.digits[i][k]=lerp(pose.digits[i][k],goal.digits[i][k],rate)
-  poseDigits(bone,side,s,pose,.19-.155*up,st.mix)
+  poseDigits(bone,side,s,pose,.19-.155*up,st.mix,thumbContact)
   st.aim=lerp(st.aim??0,Number(!!arm&&active),rate)
   if(st.aim<.002)return
   // Called after the arm pose, including each clearance correction.

@@ -186,14 +186,18 @@ def sleeve(coat, s, side):
             width = r*ease(-.95, .58, outer)**.32
             col = mix(col, INK, ease(width+4, width-4, abs(x-centre))*ease(-1, -.42, outer))
         gold = 626-.27*(y-1406)-.085*(z-26)
-        col = mix(col, INK, ease(53, 47, abs(x-gold+8))*ease(-.89, .05, outer))
-        col = mix(col, GOLD, ease(45, 38, abs(x-gold-4))*ease(-.83, -.4, outer))
+        # The warm stripe wraps over the back of the wrist. Leave the
+        # palm-facing side of the cuff white, as on the raised paw.
+        back = ease(-.41, .08, outer)
+        col = mix(col, INK, ease(53, 47, abs(x-gold+8))*back)
+        col = mix(col, GOLD, ease(45, 38, abs(x-gold-4))*back)
         return col
 
     def groom(p, u, v):
         x, y, z = p.T
         outer = ease(1325, 1430, y)
-        pad = ease(670, 726, abs(x))*ease(1421, 1378, y)
+        # Taper the white cuff into the mitt behind its main pad.
+        pad = ease(694, 746, abs(x))*ease(1421, 1378, y)
         return xyz(s, -.24+.15*np.sin(x/38), -.16), (28+18*outer)*(1-pad), .44, 24+4*outer
 
     g = Grid(48, 54, surface, flip=s>0)
@@ -223,13 +227,17 @@ def tail(model, coat):
 
 
 def body(model, coat):
-    from paws import foot, hand
+    from paws import foot
+    from mitts import hand, pad_material
     trunk(coat)
     tail(model, coat)
     claws = model.material("Tiger • Onyx claw", "15141a", .47)
     pads = model.material("Tiger • Pads", "75534b", .77)
+    blush = pad_material(model)
     for s, side in ((1, "left"), (-1, "right")):
         sleeve(coat, s, side)
         leg(coat, s, side)
         foot(model, coat, s, side, claws, pads)
-        hand(model, coat, s, side, claws, pads)
+    for s, side in ((1, "left"), (-1, "right")):
+        coat.rng = np.random.default_rng(895+s)
+        hand(model, coat, s, side, claws, blush)

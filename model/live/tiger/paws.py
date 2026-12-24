@@ -1,8 +1,8 @@
-"""Oversized, padded feet and articulated mitts, with curved claws."""
+"""Oversized padded feet with curved claws."""
 import numpy as np
 
 from coat import WHITE
-from mesh import Grid, PI, colors, curve, ease, mix, skin, sphere, tube, xyz
+from mesh import ease, skin, sphere, tube, xyz
 
 
 def claw(model, material, bone, root, span, bow, size):
@@ -69,37 +69,3 @@ def foot(model, coat, s, side, nails, leather):
                 break
             keep.append(support[:, error.argmax()].argmin())
         model.nodes[model.ids[foot]]["extras"] = {"tigerSole": np.round(p[keep], 2).tolist()}
-
-
-def hand(model, coat, s, side, nails, leather):
-    palm = side+"Hand"
-    def paint(p, u, v):
-        return WHITE*(.84+.16*ease(1338, 1408, p[:,1]))[:,None]
-
-    def comb(p, u, v):
-        return xyz(s, .17, -.12), 31*ease(1356,1390,p[:,1]), .47, 18
-
-    g = sphere([s*772, 1405, 16], [96, 74, 110], 34, 24)
-    weights = skin([(669, side+"LowerArm"), (752, palm)], np.abs(g.p[:,0]))
-    coat.patch(g, weights, paint, comb, (172, 144), 1.13)
-    def bean(x,y,z):
-        return xyz(x*(1-.19*z*z)+s*(.125*np.cos(6*z)-.17*z*z), y, z*(1+s*.24*x))
-    model.add("Paw pads", leather, sphere([s*774, 1333, 13], [49, 18, 74], 32, 20, bean), palm)
-
-    for j, name in enumerate(["Index", "Middle", "Ring", "Little", "Thumb"]):
-        start, middle, end = [side+name+key for key in ("Proximal", "Intermediate", "Distal")]
-        base, bend, tip = [model.origin[node] for node in (start, middle, end)]
-        axis = tip-bend
-        last = tip + axis*(1.36 if j < 4 else 1.1)
-        knots = [[0, *(base-.45*axis)], [.25, *base], [.55, *bend], [.78, *tip], [1, *last]]
-        def radius(v):
-            d = np.maximum(.00001, 1-(2*v-1)**4)**.5
-            return (41-1.3*j)*d, (40-1.*j)*d
-        g = tube(knots, 19, 21, radius, (0,1,0))
-        weights = skin([(.04, palm), (.31, start), (.6, middle), (.82, end)], g.v)
-        def digit(p, u, v):
-            return axis, 20*ease(tip[1]-26,tip[1]-8,p[:,1]), .44, 13
-        coat.patch(g, weights, paint, digit, (67, 64), 1)
-        model.add("Paw pads", leather, sphere(tip+[0,-31,0], [25, 13, 20], 18, 12), end)
-        claw(model, nails, end, tip+.52*axis+[0, 14, 0],
-             axis*(1.55 if j < 4 else 1.31)+[0, -24, 0], [0, 8, 0], 14)

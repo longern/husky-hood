@@ -141,6 +141,7 @@ function makeRig(vrm,version) {
  })
  const groom=complete&&name===tigerName&&fitTiger(vrm.scene)
  const hasFur=!!groom
+ const tigerMitt=hasFur&&vrm.humanoid.getRawBoneNode('leftHand').userData.tigerMitt===true
  const tigerSole=hasFur?vrm.humanoid.getRawBoneNode('leftFoot').userData.tigerSole:undefined
  if(hasFur&&vrm.springBoneManager){
   // The room floor belongs to this stage. The moving body colliders,
@@ -177,7 +178,7 @@ function makeRig(vrm,version) {
    wrist?.()
   }
  const rig={
-  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,tigerSole,
+  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,tigerSole,tigerMitt,
   name:vrm.meta.name || vrm.meta.title || 'VRM',
   canCorrect:!!isS18, enhanced:!!isS18,
   reset(){

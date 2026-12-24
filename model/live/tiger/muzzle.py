@@ -1,7 +1,7 @@
 """Connected whisker pads, soft nose leather, lips, inner cheeks and mandible."""
 import numpy as np
 
-from head import H, skull_z
+from head import H, skull_z, fill_bridge
 from mesh import Grid, xyz, ease, mix, colors, sphere, curve, PI
 from coat import WHITE, velvet_uv
 
@@ -14,17 +14,18 @@ def lip(x):
     # The tiny central split gives way to two round pads. Lift the
     # outer thirds only, preserving the channel between the canines.
     cleft = np.exp(-.64*(a/18.1)**2-.36*(a/18.1)**4)
-    return -114.4+11.4*cleft+23.4*(a/HALF)**3.87+4.9*ease(36,68,a)
+    return -114.4+10.4*cleft+13.3*(a/HALF)**3.25+14.8*ease(35,68,a)
 
 
 def lip_z(x):
-    return 237-75*(np.abs(x)/HALF)**2.6
+    a = np.abs(x)
+    return 237-75*(a/HALF)**2.6-4.5*ease(35,64,a)*ease(83,72,a)
 
 
 def chin_edge(x):
     a = np.abs(x)
-    seam = 4.7*np.exp(-(x/14.0)**2)+.045*ease(HALF, 62, a)
-    return lip(x)-seam*ease(HALF, 70, a)
+    seam = 3.75*np.exp(-(x/11.00)**2-.22*(x/11.6)**4)+.045*ease(58, 50, a)
+    return lip(x)-seam*ease(58, 53, a)
 
 
 def pads(u, v):
@@ -35,14 +36,15 @@ def pads(u, v):
     y = lower+(upper-lower)*v
     base = skull_z(x, y)
     slope = ease(.92, .27, v)
-    plump = (17+18.7*np.exp(-((a-39)/33)**2))*np.abs(np.sin(v*PI))**.54*ease(.87, .37, v)
-    groove = np.exp(-(a/10)**2)*(6+3.7*v)*ease(.51, .20, v)
+    plump = (12.1+16.6*np.exp(-((a-24)/25)**2))*np.abs(np.sin(v*PI))**.54*ease(.87, .37, v)
+    groove = np.exp(-(a/10.7)**2)*(5.6-1.8*v)*ease(.42, .05, v)
     z = (base-1)*(1-slope)+lip_z(x)*slope+plump-groove*slope
     # Round the bridge up behind the leather. Recess the pads where they
     # wrap underneath it, leaving the lower outline of the nose intact.
-    z += 17*np.exp(-(x/35)**2-((y+48)/16)**2)
-    z -= 12.5*np.exp(-(x/24)**2-((y+74)/14)**2)
-    z = base-1+(z-base+1)*ease(HALF+16*v, 74+14*v, a)
+    z += 20.7*np.exp(-(x/41)**2-((y+49.0)/16)**2)
+    z += 10.2*np.exp(-((a-31.0)/13.8)**2-((y+56.7)/11.3)**2)
+    z -= 7.45*np.exp(-(x/23)**2-((y+72.5)/11)**2)
+    z = base-1+(z-base+1)*ease(HALF+15*v, 43+18*v, a)
     return xyz(x, y+H, z)
 
 
@@ -152,64 +154,109 @@ def tooth_warp(tooth):
 
 def mouth(model, coat):
     plush = model.velvet
-    salmon = model.material("Tiger • Rose nose", roughness=.81)
+    salmon = model.material("Tiger • Rose nose", roughness=.33)
     materials = model.doc["materials"]
     materials[salmon]["pbrMetallicRoughness"]["baseColorTexture"] = (
         materials[plush]["pbrMetallicRoughness"]["baseColorTexture"])
+    materials[salmon]["extensions"] = {"KHR_materials_sheen": {
+        "sheenColorFactor": [.30,.16,.14], "sheenRoughnessFactor": .47}}
     ivory = model.material("Tiger • Milk teeth", "fffaf1", .47)
     cavity = model.material("Tiger • Inner mouth")
     pink = model.material("Tiger • Tongue", roughness=.49)
-    upper = Grid(LIP_STEPS, 34, pads, wrap=False)
+    from types import SimpleNamespace
+    from inset import panel, closest
+    upper, cap = panel(LIP_STEPS)
+    upper.groom_rest = upper.p.copy()
+    fill_bridge(upper.p)
     x, y, z = upper.p.T
     whiskers = np.ones(len(upper.p))
     for px, py in [(37,-92), (48,-90), (59,-89), (44,-100), (55,-99), (62,-106)]:
-        whiskers -= .33*np.exp(-((abs(x)-px)/2.25)**2-((y-H-py)/2.3)**2)
+        whiskers -= .07*np.exp(-((abs(x)-px)/2.25)**2-((y-H-py)/2.3)**2)
     # Contact shades at the nose, centre groove and rolled edge of the lip.
-    shade = (.42+.58*ease(0, .21, upper.v))*whiskers
-    shade -= .45*np.exp(-((y-H+81)/13)**2-(x/34)**2)
-    shade -= .095*np.exp(-(x/7.4)**2-((y-H+94)/12)**2)
+    shade = (1-.32*ease(.12,0,upper.v)*ease(60,33,abs(x)))*whiskers
+    shade -= .16*np.exp(-((y-H+78)/9)**2-(x/26)**2)
+    shade -= .025*np.exp(-(x/6.5)**2-((y-H+98)/7)**2)
     pad_targets = {"open": pad_delta(upper.u, upper.v), **lip_warp(upper.p)}
-    model.add("Whisker pads", plush, velvet_uv(upper), color=WHITE*shade[:, None],
+    falloff = ease(.75,16,upper.dist)
+    pad_targets = {key:delta*falloff[:,None] for key,delta in pad_targets.items()}
+    from cheeks import sew, comb_cheek
+    lower=Grid(LIP_STEPS,42,lower_jaw,wrap=False)
+    chin_targets={"open":lower_delta(lower),**lip_warp(lower.p)}
+    sew(model,coat,upper,lower,pad_targets,chin_targets)
+    def thread(points):
+        return mix(colors("efaa9d"),colors("ffe8dd"),ease(-75,-52,points[:,1]-H))
+    colour = mix(thread(upper.p),WHITE*shade[:,None],ease(0,.50,upper.dist))
+    model.add("Whisker pads", plush, velvet_uv(upper), color=colour,
               targets=pad_targets, deform_normals=True)
     def pad_flow(p, u, v):
         x, y, z = p.T
-        outside = ease(15, 35, abs(x))*ease(104, 80, abs(x))
-        length = (8+7*outside)*ease(-.069, .18, v)*ease(.91, .53, v)
-        length *= 1-.18*ease(36,63,abs(x))*ease(.34,0,v)
-        length *= 1-.93*ease(44,17,abs(x))*ease(-91,-75,y-H)
-        length *= ease(3, 19, abs(x))+.19
-        return xyz(np.sign(x)*.83, -.74+.41*ease(31,78,abs(x)), -.24), length, .57, 7.8
+        a = abs(x)
+        length = (6.7+3.35*ease(36,69,a))*ease(-.123,.117,v)*ease(.97,.58,v)
+        length *= ease(91,73,a)*(1-.97*ease(47,20,a)*ease(.145,.007,v))
+        _, normal, delta = closest(x,y-H)
+        # Short nap feathers onto the pink inset. Hairs outside the seam
+        # keep their predominantly downward flow and brush past it.
+        tuck = ease(7.5,0,delta)
+        length = length*ease(0,12,delta)+3.12*ease(12,0,delta)
+        old = comb_cheek(p)
+        comb = mix(old,xyz(-normal[:,0],-normal[:,1]-.15,.15),tuck)
+        return comb, length, .61, 6.1-2.85*tuck
 
     def pad_tone(p, u, v):
-        shade = (.68+.33*ease(.015,.25,v))-.32*np.exp(-((p[:,1]-H+81)/14)**2-(p[:,0]/33)**2)
+        shade = (.94+.08*ease(.006,.14,v))-.17*np.exp(-((p[:,1]-H+76)/10)**2-(p[:,0]/25)**2)
         return WHITE*shade[:,None]
-    coat.grow(upper, model.weights("head", len(upper.p)), pad_tone, pad_flow, 15,
-              "Whisker", pad_targets)
+    coat.grow(upper, model.weights("head", len(upper.p)), pad_tone, pad_flow, 18.8,
+              "Whisker", pad_targets, plush=True)
 
-    def nose(x, y, z):
-        # Keep a broad base under the pink nose, including the underside
-        # where the leather sits on top of the short vertical groove.
-        wing = x*(1+.58*y+.13*y*y)
-        return xyz(wing, y+.085-.048*x*x+.094*z, z-.33*y*y-.07*y+.13*x*x)
-    g = sphere([0, H-65.0, 253.6], [28.4, 14.4, 17.5], 60, 40, nose)
-    x, y, z = g.p.T
-    tint = mix(colors("cd6f66"), colors("ffcbc6"), ease(H-79, H-48, y))
+    # Short nap emerging from the white edge. Use the pad's own skin and
+    # lip deltas so this seam cannot swim independently of the face.
+    rim = SimpleNamespace(p=upper.p,n=upper.n,u=upper.u,v=upper.v,
+                          tri=upper.tri[upper.dist[upper.tri].max(axis=1)<2.45])
+    def lip_flock(p,u,v):
+        x,y,z = p.T
+        _, normal, gap = closest(x,y-H)
+        a,b = normal.T
+        swirl = .19*np.sin(.43*x+.8*y)+.13*np.sin(x-.25*y)
+        tangent = xyz(-a+b*swirl,-b-a*swirl-.12,.42)
+        reach = (2.23+.72*gap)*(.94+.13*b+.09*np.sin(x*.31+y*.23))
+        return tangent,reach,.48,2.73
+    state = coat.rng
+    coat.rng = np.random.default_rng(12834)
+    coat.grow(rim,model.weights("head",len(rim.p)),lambda *_: WHITE*.985,
+              lip_flock,71,"Whisker",pad_targets,plush=True)
+    coat.rng = state
+
+    g = cap
+    x,y,z = g.p.T
+    _,_,d = closest(x,y-H)
+    def pink_nap(p):
+        a, b, d = p.T
+        blush = mix(colors("ee867c"), colors("ffc5bd"), ease(H-80, H-49, b))
+        # A short pale roll around the seam, not a uniform specular rim.
+        roll = .80*ease(H-64,H-51,b) + .08*ease(17,33,abs(a))
+        return mix(blush,colors("ffe9df"),roll)
+    tint = pink_nap(g.p)
     nares = np.exp(-((abs(x)-19.2)/6.8)**2-((y-H+65-.28*(abs(x)-20))/3.5)**2)*ease(244, 254, z)
-    g.p[:, 2] -= 1.8*nares
-    g.uv = .5+(g.p[:,:2]-[0,H-66.5])*[.009, -.014]
-    g.normals()
+    tint = mix(thread(g.p),tint,ease(0,.86,-d))
+    g.uv = .5+(g.p[:,:2]-[0,H-66.5])*[.010, -.020]
     seam = np.exp(-(x/2.4)**2)*ease(H-63, H-80, y)
-    model.add("Nose", salmon, g, color=tint*(1-.16*nares-.10*seam)[:,None])
+    model.add("Nose", salmon, g, color=tint*(1-.045*nares-.046*seam)[:,None])
 
-    g = Grid(LIP_STEPS, 42, lower_jaw, wrap=False)
-    tint = WHITE*(.99-.47*ease(.71, 1., g.v)-.10*ease(.52,.18,g.v))[:, None]
+    def flock(p,u,v):
+        a,b,d = p.T
+        reach = 1.18*ease(.08,1.68,-closest(a,b-H)[2])*(1-.39*ease(261,268,d))
+        return xyz(.36*np.tanh(a/11),-1.,-.09),reach,.64,1.65
+    coat.grow(g,model.weights("head",len(g.p)),lambda p,*_:pink_nap(p),flock,12,
+              "Crown",plush=True)
+
+    g = lower
+    tint = WHITE*(.99-.24*ease(.85, 1., g.v)*ease(60,33,abs(g.p[:,0]))-.08*ease(.52,.18,g.v))[:, None]
     # Follow the curved section rather than projecting from the front.
     g.uv = .5*g.uv+.25
-    chin_targets = {"open": lower_delta(g), **lip_warp(g.p)}
     model.add("Chin", plush, g, color=tint, targets=chin_targets, deform_normals=True)
     def chin_flow(p, u, v):
-        return xyz(.54*np.tanh(p[:,0]/23),-1,-.26), 19*ease(.98, .74, v), .52, 10
-    coat.grow(g, model.weights("head", len(g.p)), lambda *_: WHITE*.95, chin_flow, 9, "Chin", chin_targets)
+        return xyz(.54*np.tanh(p[:,0]/23),-1,-.26), 14.5*ease(1.07, .76, v), .47, 8.2
+    coat.grow(g, model.weights("head", len(g.p)), lambda *_: WHITE*.996, chin_flow, 11, "Chin", chin_targets, plush=True)
 
     # The two boundary rows share their samples and all displacements
     # with the lips. Turn in immediately behind the lower lip so that
@@ -217,7 +264,7 @@ def mouth(model, coat):
     def interior(u, v, opened=False):
         low = lower_jaw(u, np.ones_like(v))
         high = pads(u, np.zeros_like(v))
-        x = high[:,0]
+        x = high[:,0].copy()
         if opened:
             jaw, pads_open = speech_delta(u)
             low += jaw
@@ -227,15 +274,49 @@ def mouth(model, coat):
         # pulled out from the seam would reverse its normals as the jaw
         # opens. The two lines of stitching stay fixed on their lips.
         depth = np.where((v > 0) & (v < 1), np.sin(v*PI), 0)
-        span = ease(62 if opened else HALF, 32, abs(x))
-        pos[:, 2] -= (55 if opened else 27)*depth**.53*span
-        pos[:, 1] -= 6.5*np.sin(v*2*PI)*span
+        # An oval back wall keeps a little room at the sides even in
+        # the closed pose. Unfold the lining as the jaw rotates down.
+        span=np.maximum(0.,1.-(x/58.)**2)
+        corner=184. if opened else pads(np.array([.5+29/LIP_STEPS]),np.array([0.]))[0,2]
+        back=172. if opened else 204.
+        bend=1. if opened else 13.
+        roll=3.2 if opened else 18.
+        wall=corner+(back-corner)*span-bend*(1.-span)*np.sqrt(span)
+        pos[:,2]-=(pos[:,2]-wall)*depth**.94
+        pos[:,1]-=(roll+(6.5-roll)*ease(53,30,abs(x)))*np.sin(2*PI*v)*span**.54
         return pos
-    g = Grid(LIP_STEPS, 36, interior, wrap=False)
+    # The contact strips end at a shared point on each side. Distribute
+    # interior samples across a slightly narrower row, closing it at the
+    # corner with a fan instead of stacking an entire column at the tip.
+    from inset import topology_normals
+    g = Grid(58,36,lambda u,v:interior(.5+(u-.5)*58/LIP_STEPS,v),wrap=False)
+    g.u=.5+(g.u-.5)*np.where((g.v==0)|(g.v==1),58.,55.75)/LIP_STEPS
+    g.p=interior(g.u,g.v)
+    rows=np.arange(len(g.u)).reshape(37,59)
+    strip=g.tri.reshape(36,58,2,3)
+    middle=strip[1:-1].reshape(-1,3)
+    end=strip[[0,-1]].reshape(-1,3)
+    faces=[end,middle]
+    for side in (0,-1):
+        for start,stop,tip in [(1,18,0),(18,35,-1)]:
+            # Traverse the sides in the opposite direction to the patch.
+            left=rows[start:stop,side]
+            right=rows[start+1:stop+1,side]
+            cap=np.column_stack([np.full(len(left),rows[tip,side]),left,right])
+            faces.append(cap[:,::(-1 if side==-1 else 1)])
+    g.tri=np.vstack(faces)
+    g.normals_at=lambda p,t=g.tri:topology_normals(p,t)
+    g.n=g.normals_at(g.p)
     tint = mix(colors("8b3e4c"), colors("351722"), ease(.015, .49, g.v))
     tint *= (.53+.46*ease(1, .36, abs(2*g.u-1)))[:,None]
+    # The lips draw the lining sideways only at its two edges. Let the
+    # middle of the pocket lag behind so it cannot cut through the chin
+    # when a wide vowel and a fully open jaw are combined.
+    lining = lip_warp(g.p)
+    slack = .25 * ease(24., 49., abs(g.p[:, 0])) * np.sin(PI * g.v)
+    lining["spread"][:, 0] *= 1 - slack
     model.add("Mouth", cavity, g, color=tint, deform_normals=True,
-              targets={"open": interior(g.u, g.v, True)-g.p, **lip_warp(g.p)})
+              targets={"open": interior(g.u, g.v, True)-g.p, **lining})
 
     for s in (-1, 1):
         # The canines emerge just below the inside of each pad. Curve

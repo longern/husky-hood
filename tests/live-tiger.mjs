@@ -32,7 +32,7 @@ test('white tiger is a self-contained articulated VRM, including its groom and t
  for(const key of ['blinkLeft','blinkRight'])assert.deepEqual(binds(key).sort(),['Eyelids','Eyeliner','Lid fringe'])
  for(const key of ['lookLeft','lookRight','lookUp','lookDown'])assert.ok(binds(key).includes('Eyes'))
  for(const key of ['aa','ih','ee','oh','ou']){
-  for(const name of ['Whisker pads','Whisker fringe','Chin','Chin fringe','Tongue','Mouth'])assert.ok(binds(key).includes(name))
+  for(const name of ['Whisker pads','Whisker fringe','Cheeks','Chin','Chin fringe','Tongue','Mouth'])assert.ok(binds(key).includes(name))
  }
  const joints=doc.skins[0].joints
  for(const {mesh} of doc.nodes.filter(n=>n.extras?.tigerGroom)){
@@ -156,9 +156,14 @@ test('thick paws relax inwards, flex without bottoming out, and plant on both si
   point.set(0,-1,0).applyQuaternion(bone(side+'Hand').getWorldQuaternion(new Quaternion()))
   assert.ok(s*point.x<-.84)
   gestureHand(bone,side,s,{weight:1,roll:0,fan:.15,fold:1},1)()
-  limitPawFlexion(bone,side)
+  // Simulate the little finger opening inside the shared outer tip.
+  const little=bone(side+'LittleDistal').quaternion
+  little.identity()
+  limitPawFlexion(bone,side,rig.tigerMitt)
+  assert.ok(little.angleTo(bone(side+'RingDistal').quaternion)<1e-6)
   for(const finger of ['Index','Middle','Ring','Little']){
-   const curl=['Proximal','Intermediate','Distal'].reduce((a,k)=>a-s*bone(side+finger+k).rotation.z,0)
+   const bend=joint=>-s*bone(side+finger+joint).rotation.z
+   const curl=bend('Proximal')+bend('Intermediate')+.5*bend('Distal')
    assert.ok(curl>2&&curl<2.73)
   }
  }

@@ -25,6 +25,17 @@ def oval(x):
     return np.sqrt(np.maximum(.0001, 1-x*x))*(1+.18*x*x)
 
 
+def fill_bridge(p):
+    """Round the white stop into the forehead, clear of the eye inserts and rose panel."""
+    x, y, z = p.T
+    y = y-H
+    # Allow the bridge to fan out past the ends of the nose, below the eye line.
+    radius = 43.7+21*ease(-32, -55, y)
+    falloff = np.maximum(0., 1-(x/radius)**2)**2.18
+    depth = ease(-47.5, -25, y)*ease(64, -4, y)
+    p[:, 2] += 18.5*falloff*depth*ease(115, 175, z)
+
+
 def orbital_contour(x, y):
     # The two inserts turn away from one another. Blend the bridge into
     # the temples across the whole face, including the sewn socket loops.
@@ -122,6 +133,8 @@ def head_grid():
     live, remap = np.unique(grid.tri, return_inverse=True)
     grid.tri = remap.reshape(-1,3)
     grid.p = np.vstack([grid.p,rim])[live]
+    grid.groom_rest = grid.p.copy()
+    fill_bridge(grid.p)
     grid.uv = np.vstack([grid.uv,uv])[live]
     grid.u, grid.v = grid.uv.T
     a, b, c = grid.p[grid.tri].transpose(1,0,2)
@@ -202,7 +215,7 @@ def head_paint(p, u, v):
     # swept black cheek field should never draw a line around the chin.
     side *= 1-ease(-69,-109,y)*ease(161,113,x)
     # The short, down-turned cheek marks narrow to a point above the jaw.
-    for x0, y0, length, width, angle in [(92,-70,66,13.4,.36),(75,-96,48,10.6,.28)]:
+    for x0, y0, length, width, angle in [(91,-71,66,12.6,.38),(73,-100,42,5.6,.40)]:
         t = (y0-y)/length
         w = width*ease(-.07,.27,t)**.63*ease(1.04,.23,t)**.84
         offset = x-x0-angle*(y0-y)+3.2*np.sin(PI*t)+.37*fuzz

@@ -4,20 +4,23 @@
 
 ### 白虎
 
-[白虎 VRM 1.0](../../live/S18-Tiger-1.0.vrm) 以两张正面和斜前方照片为造型参考。背部条纹与尾部由可见的两侧纹路延伸。眼窝、印花虹膜、上下眼皮、眉、吻垫、口腔和毛束随表情形变。手爪沿用人形的五指链，脚掌有四个趾垫。尾部使用标准 `VRMC_springBone`，包含躯干和大腿碰撞体。地面接触由网页播放器处理。
+[白虎 VRM 1.0](../../live/S18-Tiger-1.0.vrm) 以实物正面、侧面和抬掌照片为造型参考。背部条纹与尾部由可见的两侧纹路延伸。眼窝、印花虹膜、上下眼皮、眉、吻垫、口腔和毛束随表情形变。手爪有四个指套和一块中央掌垫，保留人形五指骨骼。脚底仍为深色。尾部使用标准 `VRMC_springBone`，包含躯干和大腿碰撞体。地面接触由网页播放器处理。
 
 从仓库根目录运行下列命令。生成器需要 Python、NumPy、SciPy 和 Pillow。保留 `live/S18-Live-1.0.vrm`，生成器从中读取人形骨架层级和表情通道名。白虎的身体、蒙皮、贴图和毛发由 [tiger/](tiger/) 生成。
 
 ```sh
 python3 model/live/tiger/build.py
-npm run build
 python3 model/live/pack.py
 python3 model/live/pack.py --check
+npm run build
 node --test tests/live-tiger.mjs
 ```
 
 - 修改脸型和表情时，使用 `python3 model/live/tiger/build.py --portrait --output /tmp/tiger-head.vrm` 单独检查头部。头部的尺寸以毫米计。眼眶开口由 `head.py` 和 `eyes.py` 共用，口腔内壁与上、下唇共用采样行。
+- 鼻根弧度由 `head.py` 的 `fill_bridge` 控制。[inset.py](tiger/inset.py) 将粉色鼻头嵌入吻垫，[cheeks.py](tiger/cheeks.py) 连接眼下、吻垫与下巴。各材质在接缝处共用顶点位置和法线，过渡面随 VRM 口型一起变形。
 - `body.py` 和 `paws.py` 控制填充轮廓、虎纹、足爪着地采样和理毛方向。`coat.py` 使用固定随机种子，让底绒和毛束遵循同一毛流。调试时可用 `--density 0` 只看底层网格，请另指定输出路径。
+- [mitts.py](tiger/mitts.py) 用同一圈顶点位置和蒙皮权重连接白绒与粉色肉垫。掌心按填充短绒布估材质，基础颜色、粗糙度和绒面纹理都嵌在 VRM 里。支持 `KHR_materials_sheen` 的播放器还会显示织物反光。
+- 食指、中指和外侧指套的爪尖采用中节和末节各一半的权重，让厚指套在握拳时保留弧度。无名指和小指共用外侧指套。标准 VRM 以无名指为主驱动，避免两指反向弯曲时压扁指套。网页读取手骨上的 `tigerMitt` 标记，先混合两指的关节旋转，再限制相邻指套的靠拢幅度。旧版白虎与其他角色不使用这个联动。
 - 下载的 VRM 使用 glTF 双面裁切材质。网页的 [tiger-fur.mjs](tiger-fur.mjs) 会从纹理坐标求毛束切向，计算各向异性高光。远景只画交错排列后的部分索引，近景恢复完整密度。第三方软件可直接使用文件里的蒙皮毛束，不依赖这段着色逻辑。
 - 白虎的胸围、掌宽和头部轮廓与乳胶服不同。它使用单独的手臂避让范围和四点支撑落点，不应用乳胶服的局部挤压形态键。圣诞帽可用，量身制作的硅胶束带只适配哈士奇和柴犬。
 

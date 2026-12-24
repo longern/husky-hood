@@ -89,7 +89,7 @@ class Coat:
         self.fibers = model.material("Tiger • Guard hair", image=fiber_atlas(), cutout=True)
         self.count = 0
 
-    def patch(self, grid, bone, paint, groom, size, density, group="Pelt"):
+    def patch(self, grid, bone, paint, groom, size, density, group="Pelt", *, plush=False):
         """Size in texels. Density is clusters per square centimetre."""
         rng = self.rng
         w, h = size
@@ -103,6 +103,10 @@ class Coat:
         d = direction.reshape(h, w, 3)
         axis = unit(xyz((unit(du)*d).sum(-1), (unit(dv)*d).sum(-1), 0))
         grain = grain_field(rng, h, w, axis[..., 0], axis[..., 1])
+        if plush:
+            # Short nap on the rounded mitts. Avoid streaks where the
+            # UVs converge behind a bent fingertip.
+            grain *= .33+.51*ease(.05, .53, v)
         jitter = np.minimum(np.asarray(length).reshape(-1, 1)*.48, 18)
         points = p.reshape(-1, 3)-unit(direction)*jitter*np.clip(.45-2*grain.reshape(-1, 1), -.25, 1.25)
         c = paint(points, u.ravel(), v.ravel())
@@ -111,11 +115,15 @@ class Coat:
         skin = self.model.weights(bone, len(grid.p))
         self.patches.append((group, grid, skin, image))
         if self.scale > 0:
-            self.grow(grid, skin, paint, groom, density, group)
+            self.grow(grid, skin, paint, groom, density, group, plush=plush)
 
-    def grow(self, grid, skin, paint, groom, density, group, targets=None, guide=None):
+    def grow(self, grid, skin, paint, groom, density, group, targets=None, guide=None, *, plush=False):
         rng = self.rng
-        a, b, c = grid.p[grid.tri].swapaxes(0, 1)
+        # Scatter in the original surface area, then attach the same barycentric
+        # samples to the sculpted surface. This leaves the ears and crown alone
+        # when the fullness between the eyes is adjusted.
+        rest = getattr(grid, "groom_rest", grid.p)
+        a, b, c = rest[grid.tri].swapaxes(0, 1)
         area = .5*np.linalg.norm(np.cross(b-a, c-a), axis=1)
         count = round(area.sum()*.01*density*self.scale)
         face = grid.tri[rng.choice(len(area), count, p=area/area.sum())]
@@ -187,10 +195,12 @@ class Coat:
         tint = paint(p, *uv.T)
         tint = np.broadcast_to(tint, p.shape) * rng.uniform(.92, 1.05, (count, 1))
         root_tone = .88 if group in ("Crown", "Chin", "Whisker") else .76
+        if plush:
+            root_tone = .96
         tint = tint[:, None]*np.array([root_tone, root_tone, 1.09, 1.09])[None, :, None]
         tex = np.array([[.006, .004], [.994, .004], [.006, .996], [.994, .996]])
         tile = rng.integers([0, 0], [4, 2], (count, 1, 2))
-        if group != "Pelt":
+        if plush or group != "Pelt":
             tile[..., 1] += 2
         tex = (tile+tex)/4
         tri = 4*np.arange(count)[:, None]+[0, 1, 2, 1, 3, 2]
@@ -219,6 +229,9 @@ class Coat:
             shelf[0] += w+8
             grid.uv = (grid.uv*[w-1, h-1]+[x+4.5, y+4.5])
             entries.append((group, grid, skin, image, x, y))
+            if hasattr(grid,"collar"):
+                collar=grid.collar
+                collar.uv=collar.uv*[w-1,h-1]+[x+4.5,y+4.5]
         atlas = np.zeros((height, width, 3), dtype="u1")
         for _, grid, _, image, x, y in entries:
             h, w = image.shape[:2]
@@ -227,6 +240,10 @@ class Coat:
         mat = self.model.material("Tiger • Undercoat", image=atlas)
         for group, grid, skin, *_ in entries:
             self.model.add(group, mat, grid, skin)
+            if hasattr(grid,"collar"):
+                collar=grid.collar
+                collar.uv/=[width,height]
+                self.model.add("Cheeks",mat,collar,targets=collar.targets)
         print(f"Groom · {self.count:,} clusters · {width} × {height} undercoat")
 
 
