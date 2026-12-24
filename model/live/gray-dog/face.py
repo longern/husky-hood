@@ -136,31 +136,8 @@ def crest(m):
             return world(mirror(x+w*np.sin(a),s),y,z+d*np.cos(a)-socket)
         m.add("Embers","Citrine",Patch(40,32,horn,reverse=s<0).poles())
 
-    sweep=trace((488,406),(505,327,557,257,646,231),(618,293),
-                (676,242,724,237,755,241),(697,315),(748,300,803,328,816,351),
-                (734,359),(778,385,791,438,779,475),(718,430),
-                (753,480,743,544,726,568),(715,539),(701,599,673,618),
-                (651,575,607,540,590,484),(594,528),(552,505,537,444,535,395),
-                (526,415,525,443),(511,427,488,406),step=5)
-    fore=profile([[210,19],[255,46],[308,86],[366,119],[415,136],[448,149],
-                  [493,160],[546,170],[581,178],[635,186]])
-    def height(x,y):
-        a=abs(x-638)
-        shell=fore(y)[:,0]-5*(a/151)**2-45*smooth(62,178,a)*smooth(327,446,y)
-        return np.maximum(shell,front(x,y)+20)
-    enamel(m,"Forelock",fillet(sweep,10.4),height,15,25,54,LIGHT,spacing=5,resolution=1.02)
-    m.add("Top tuft","Snow tuft",oval([0,EYE+177,12],[58,44,87],44,24))
-    back=trace((529,342),(548,295,595,263,658,257),(636,286),
-               (683,276,738,313),(717,322),(768,340,778,387),(746,367),
-               (752,402,717,461,670,531),(657,474),(605,451,588,397),
-               (562,424),(525,396,529,360),(504,372))
-    def behind(x,y):
-        w,f,b=skull(np.maximum(y,281)).T
-        t=np.minimum(.99,((x-640)/w)**2)
-        z=(f-b)*.5-(f+b)*.5*np.sqrt(1-t)*(1+.23*t)
-        k=smooth(283,342,y)
-        return (-18-1.26*(y-250))*(1-k)+(z-7)*k
-    enamel(m,"Crest",fillet(back,15),behind,60,19,75,LIGHT,spacing=8,resolution=.65)
+    from crown import crown
+    crown(m)
 
 
 def fluff(m,s):

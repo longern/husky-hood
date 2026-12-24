@@ -4,16 +4,19 @@
 
 ### 灰犬
 
-[灰犬 VRM 1.0](../../live/GrayDog-1.0.vrm) 是独立的全身角色。[生成器](gray-dog/) 使用 Python、NumPy、SciPy 和 Pillow。可在仓库根目录重建角色、识别包和网页资源。
+[灰犬 VRM 1.0](../../live/GrayDog-1.0.vrm) 是独立的全身角色。[生成器](gray-dog/) 用 VTK 合并头顶的毛束，网页和 VRM 播放器无需安装 VTK。可在仓库根目录重建角色、识别包和网页资源。
 
 ```sh
+python3 -m pip install numpy scipy pillow vtk==9.3.1
 python3 model/live/gray-dog/build.py
 python3 model/live/pack.py
 python3 model/live/pack.py --check
 npm run build
 ```
 
-单独试模可给第一条命令加 `--output /tmp/GrayDog.vrm`。改造型时，`ears.py` 定义两只耳朵的截面和折向，`face.py` 控制头型、角、额毛和小船，`eyes.py` 和 `muzzle.py` 处理视线、眨眼和口型，`coat.py`、`suit.py` 和 `tail.py` 分别处理躯干、四肢和尾巴。模型正视图左侧是角色的右耳。
+单独试模可给 `build.py` 加 `--output /tmp/GrayDog.vrm`。改造型时，`ears.py` 定义两只耳朵的截面和折向，`face.py` 控制头型、角和小船，`eyes.py` 和 `muzzle.py` 处理视线、眨眼和口型，`coat.py` 和 `suit.py` 分别处理躯干和四肢。模型正视图左侧是角色的右耳。
+
+`crown.py` 定义额前、头顶和后脑的毛束截面，`merge.py` 将毛根融合为闭合网格。调整尾巴时，`tail.py` 中的 `CLUMPS` 控制每簇毛沿尾巴周向的位置、宽度和翘起幅度。尾巴共用一张连续网格，通过三次 B 样条权重跟随七节弹簧骨弯曲。
 
 `avatar.py` 写入 52 个人形骨骼节点、7 节尾链、17 个预设表情和 9 个自定义通道。材质使用 `VRMC_materials_mtoon` 的世界坐标描边，部分毛束以宽度贴图减弱根部的描边。支持 MToon 1.0 的播放器能按视角生成轮廓线。只支持 glTF 基础材质的查看器会丢失这些轮廓。网页会在选择灰犬时调整布光和取景，切回其他角色时恢复白棚。手臂避让和地面接触由播放器计算，独立 VRM 播放器的动作效果会有差异。
 
