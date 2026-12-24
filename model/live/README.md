@@ -1,6 +1,21 @@
 # S18 直播角色
 
-仓库根目录的 `live/` 是静态发布目录。网页提供哈士奇、柴犬和白虎三个独立的 VRM 1.0 角色。哈士奇另附 VRM 0.x、可编辑 Blender 工程和三视图。哈士奇头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
+仓库根目录的 `live/` 是静态发布目录。网页提供哈士奇、柴犬、白虎和灰犬四个独立的 VRM 1.0 角色。哈士奇另附 VRM 0.x、可编辑 Blender 工程和三视图。哈士奇头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
+
+### 灰犬
+
+[灰犬 VRM 1.0](../../live/GrayDog-1.0.vrm) 是独立的全身角色。[生成器](gray-dog/) 使用 Python、NumPy、SciPy 和 Pillow。可在仓库根目录重建角色、识别包和网页资源。
+
+```sh
+python3 model/live/gray-dog/build.py
+python3 model/live/pack.py
+python3 model/live/pack.py --check
+npm run build
+```
+
+单独试模可给第一条命令加 `--output /tmp/GrayDog.vrm`。改造型时，`ears.py` 定义两只耳朵的截面和折向，`face.py` 控制头型、角、额毛和小船，`eyes.py` 和 `muzzle.py` 处理视线、眨眼和口型，`coat.py`、`suit.py` 和 `tail.py` 分别处理躯干、四肢和尾巴。模型正视图左侧是角色的右耳。
+
+`avatar.py` 写入 52 个人形骨骼节点、7 节尾链、17 个预设表情和 9 个自定义通道。材质使用 `VRMC_materials_mtoon` 的世界坐标描边，部分毛束以宽度贴图减弱根部的描边。支持 MToon 1.0 的播放器能按视角生成轮廓线。只支持 glTF 基础材质的查看器会丢失这些轮廓。网页会在选择灰犬时调整布光和取景，切回其他角色时恢复白棚。手臂避让和地面接触由播放器计算，独立 VRM 播放器的动作效果会有差异。
 
 ### 白虎
 
@@ -29,7 +44,7 @@ node --test tests/live-tiger.mjs
 进入动捕页后，在角色菜单里选择「打开本机 VRM」。使用内嵌纹理、骨骼完整的 VRM 0.x 或 1.0 文件。选错文件会保留原角色。开启摄像头后仍可切换、恢复角色，退出时停止采集。只支持 WebGL 的浏览器可以预览和播放演示，实时识别需要 WebGPU。
 
 - `avatar-runtime.mjs` 处理本地读取、模型版本、MToon 材质和人形骨骼适配。没有独立眨眼时使用合并眨眼，没有完整元音时将缺少的开口量合并到 aa。缺少可选骨骼时跳过相应动作，摄像头会按肩宽重新匹配。其他角色保留自己的材质，不套用 S18 的碰撞体和衣服修正。
-- `portable.py` 将 S18 服装的色带和环境遮蔽分开存储为标准 PBR 贴图。网页和离线播放器用同一套棚灯与材质。其他 VRM 引擎使用各自的灯光和着色器。
+- `portable.py` 将 S18 服装的色带和环境遮蔽分开存储为标准 PBR 贴图。首页动捕和独立动捕页共用棚灯与材质。其他 VRM 引擎使用各自的灯光和着色器。
 - `studio.mjs` 和 `studio-light.mjs` 共用固定的白棚布光、曝光和主光阴影范围。S18 头套和连体服按表面的世界坐标与朝向采样棚内反射光。下颌、腋下和近地接触阴影随骨骼运动更新。所有动作和实时跟踪使用同一套照明。
 - `eye-optics.mjs` 为 S18 的双眼生成异色虹膜，用头部方向和视角计算角膜折射与棚灯高光。眼片按头部中线分左右，眼睑按横向位置和高度重建行列，允许 Blender 导出时重新排列顶点。两眼分别从睁眼和闭眼的上睑边缘生成一张共用的 1 KiB 查找表。着色时将移动后的眼片位置投回头部坐标，按到睑缘的距离计算遮光。无法识别眼片或眼睑布局时沿用原材质。
 - `hinge_fit.py` 按左右肘膝的多个屈曲角拟合上段、半角支撑骨与下段的蒙皮权重。使用 glTF 的 `WEIGHTS_0` 稀疏覆盖保留原始密集权重，重烘焙从原权重开始。修正形态键和法线只保留剩余变形，避免与基础支撑重复叠加。
@@ -184,13 +199,13 @@ npm start
 
 访问 <http://localhost:3000/>，独立页位于 <http://localhost:3000/live/>。远程访问摄像头需要 HTTPS。启动本地预览后，在另一终端运行 `npm run test:ui` 检查菜单、全屏和抽屉交互，或运行 `npm run test:browser` 做完整回归。可用 `node --test --test-name-pattern="camera denial" tests/motion.mjs` 单独检查权限异常和摄像头释放。默认使用 `/usr/bin/chromium`，可通过 `CHROMIUM` 指定浏览器路径，通过 `SITE_URL` 指定本地预览地址。测试使用模拟视频流。
 
-`npm run build` 生成轻量在线入口 `live/index.html`。`pack.py` 生成可离线打开的 `live/offline.html` 和在线版按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Full.bin`、`docs/Live-Lite.bin`、`docs/Live-Face.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。离线页内嵌两档 Pose 和 MediaPipe 人脸与手部模型，按选择解压。离线页内嵌 GLR-Small 和 InstantHMR 的加载与推理代码，以及 GNM 拟合数据。这两种识别模型首次选择仍需联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时优先复用离线页中经 SHA-256 校验的 MediaPipe 模型权重。如果原网页不存在，构建脚本会从固定版本的上游地址获取这些文件。校验模式不写文件。
+`npm run build` 生成轻量在线入口 `live/index.html`。`pack.py` 生成按需加载的 `docs/Live-Tracking.bin`、`docs/Live-Full.bin`、`docs/Live-Lite.bin`、`docs/Live-Face.bin`、`docs/Live-Hands.bin`、`docs/Live-HMR.bin`、`docs/Live-GLR.bin`。两档 Pose 和 MediaPipe 人脸与手部模型按选择解压。GLR-Small 和 InstantHMR 首次加载权重时需要联网。页面另附 InstantHMR 的 SAM 协议。首页只在摄像头授权后读取识别包。重建时复用现有识别包中经 SHA-256 校验的 MediaPipe 权重。缺少权重时，脚本从上游下载固定版本并核对摘要。`--check` 只读取本地资源。
 
 ### 预览线程
 
 进入动捕页时，`camera-session.mjs` 绑定摄像头按钮，独立于角色下载和渲染器。用户点击并授权视频后，可在角色加载期间点「查看摄像头」调整机位。视频默认隐藏。视频开始播放后，所选面部识别和基础姿态包并行加载。角色首帧与基础跟踪 Worker 均就绪时才开始提交实时帧，沿用同一条视频流。关闭摄像头、退出动捕、预览失败或回退到 WebGL 时会释放摄像头和识别资源，已取消请求的延迟授权也会立即释放。重试预览不会自动申请权限。
 
-从动捕入口进入时，短期运行的资源 Worker 读取 VRM，校验长度和 SHA-256，并处理 Cache Storage 缓存。离线包用同一 Worker 解码和解压内嵌角色。完成后它返回一个可复用的 Blob 并退出。预览、下载和恢复默认角色共用这个 Blob，页面无需复制模型字节。即使预览失败，已经开始的下载也能完成。
+从动捕入口进入时，短期运行的资源 Worker 读取 VRM，校验长度和 SHA-256，并处理 Cache Storage 缓存。Worker 返回一个可复用的 Blob 并退出。预览、下载和恢复默认角色共用这个 Blob，页面无需复制模型字节。即使预览失败，已经开始的下载也能完成。
 
 渲染模块与角色并行加载。首帧绘制完成后才隐藏加载提示，设置面板头像由该帧裁切。可在浏览器性能面板中分别查看 `Husky avatar` 和 `Husky preview`。检查页面响应时，分别观察主线程长任务、输入事件延迟和第一帧实际显示时间，GPU 合成延迟也会影响点击反馈。
 
@@ -255,7 +270,7 @@ npm start
 
 ### 实时棚光
 
-首页动捕和离线页共用四盏固定的矩形灯。左前方的高位柔光箱照亮脸部和躯干，右前方的大面积补光箱提亮蓝眼一侧，左右后方的竖直条形灯勾勒肩臂轮廓。Three.js 通过 LTC 计算面光源直射，输出采用 Neutral 色调映射。VRM 和角色 Blender 文件不包含这套网页灯光，导入其他软件后需在当地场景中布光。
+首页动捕和独立动捕页共用同一套灯光。白棚使用四盏固定的矩形灯。左前方的高位柔光箱照亮脸部和躯干，右前方的大面积补光箱提亮蓝眼一侧，左右后方的竖直条形灯勾勒肩臂轮廓。Three.js 通过 LTC 计算面光源直射，输出采用 Neutral 色调映射。VRM 和角色 Blender 文件不包含这套网页灯光，导入其他软件后需在当地场景中布光。
 
 `bake_studio.py` 在 Blender Cycles 中搭建白墙、白地、顶棚和黑色遮光板，使用最多五次漫反射反弹烘焙空棚。四块发光板对相机射线不可见，避免与实时直射重复计光。75 个探针各存储 9 个二阶球谐系数。网页将系数打包到一张 3 × 5 × 15 的 RGBA16F 体纹理中，在相邻探针之间做三线性插值。镜面反射使用同一空棚的全景图，按粗糙度预过滤。角色移动时会改变接收到的光，棚壁上的反射光不会因角色的遮挡重新烘焙。
 

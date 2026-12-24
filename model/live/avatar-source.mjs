@@ -4,13 +4,7 @@ import {readMotionAsset} from './remote-assets.mjs'
 // page thread. It also stays available for download and for restoring S18.
 export async function readAvatar(source,signal,progress){
  signal.throwIfAborted()
- let bytes
- if(typeof source==='string'){
-  // Embedded, gzip-compressed package in the offline player.
-  const packed=Uint8Array.fromBase64?Uint8Array.fromBase64(source):Uint8Array.from(atob(source),c=>c.charCodeAt(0))
-  const stream=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
-  bytes=await new Response(stream).arrayBuffer()
- }else bytes=await readMotionAsset(source,signal,progress)
+ const bytes=await readMotionAsset(source,signal,progress)
  signal.throwIfAborted()
  return new Blob([bytes],{type:'model/gltf-binary'})
 }

@@ -244,7 +244,30 @@ export function createStudio(renderer, scene, width = globalThis.innerWidth) {
   key.castShadow = true
   key.shadow = shadow.shadow
   key.shadow.shadowNode = shadowNode(shadow)
+  // MToon consumes directional and ambient light. Its contours and flat
+  // colours are authored in the VRM. Restore the room when swapping out.
+  const lamps = scene.children.filter(n=>n.isLight)
+  const {environment} = scene
+  const {toneMapping,toneMappingExposure} = renderer
+  const ink = new T.Group()
+  let active = false
   return {
+    illustration(enabled){
+      if (enabled === active) return
+      if (enabled && !ink.children.length) {
+        const sun = new T.DirectionalLight(0xffffff,2.28)
+        sun.position.set(-2,4,3)
+        ink.add(sun,new T.AmbientLight(0xffffff,.84))
+        scene.add(ink)
+      }
+      for (const lamp of lamps) lamp.visible = !enabled
+      ink.visible = enabled
+      scene.environment = enabled ? null : environment
+      renderer.toneMapping = enabled ? T.NoToneMapping : toneMapping
+      renderer.toneMappingExposure = enabled ? 1 : toneMappingExposure
+      renderer.shadowMap.enabled = !enabled
+      active = enabled
+    },
     dispose(){
       shadow.dispose()
       disposeRoom()

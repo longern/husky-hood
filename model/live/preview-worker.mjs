@@ -1,8 +1,7 @@
 // Keep the WebGPU engine, glTF loader and VRM runtime out of the UI module.
 const loadStage=()=>import('./render-stage.mjs')
 
-// The ESM player is also its own worker entry point, including when the
-// offline player loads it from a blob URL. No second Three bundle is needed.
+// The ESM player doubles as its worker entry point to share the Three bundle.
 if(typeof document==='undefined'&&typeof self!=='undefined'){
  const controller=new AbortController()
  let stage

@@ -52,7 +52,7 @@ export async function createStage(canvas,width,signal,report,lost){
  const point=new T.Vector3(),size=new T.Vector3(),stamp=new T.Matrix4()
  const flat=ground.quaternion,orientation=new T.Quaternion(),axis=new T.Vector3(0,1,0)
  function floorShadows(){
-  contacts.visible=ground.visible&&(rig.canCorrect||rig.hasFur)
+  contacts.visible=ground.visible&&(rig.canCorrect||rig.hasFur||rig.illustrated)
   if(!contacts.visible)return
   const hip=rig.bone('hips').getWorldPosition(point)
   const chest=rig.bone('upperChest').getWorldPosition(size)
@@ -74,7 +74,7 @@ export async function createStage(canvas,width,signal,report,lost){
    contacts.setMatrixAt(count++,stamp)
   }
   for(const side of ['left','right']){
-   if(rig.hasFur){
+   if(rig.hasFur||rig.illustrated){
     pad(side+'MiddleProximal',.063,.35,.39,side+'Hand')
     pad(side+'LowerLeg',.174,.44,.44)
     pad(side+'Foot',.108,.49,.57)
@@ -114,7 +114,8 @@ export async function createStage(canvas,width,signal,report,lost){
  scene.add(ground)
  scene.onBeforeRender=()=>rig.prepareDraw?.()
  function pose(mode='stand',t=0,harness=false){
-  const {bone,expr,setArm}=rig
+  const {bone,expr}=rig
+  const setArm=rig.illustrated?rig.fitArm:rig.setArm
   rig.reset()
   if(mode!=='T'){
    for (const [l,s] of [['left',1],['right',-1]]){
@@ -144,11 +145,11 @@ export async function createStage(canvas,width,signal,report,lost){
     relaxDigits(bone,side,s,.19-.155*up)
     const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
     const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
-    if(rig.hasFur)limitPawFlexion(bone,side,rig.tigerMitt)
+    if(rig.hasFur||rig.illustrated)limitPawFlexion(bone,side,rig.tigerMitt)
     const swing=harness?harnessClearance(down,1.25):down
     // Open the elbow arc of the library gestures around the larger head.
     // Camera arm measurements still pass through unchanged.
-    const wide=rig.hasFur&&glove?glove.weight:0
+    const wide=(rig.hasFur||rig.illustrated)&&glove?glove.weight:0
     fitArm(side,s,swing,forward-.31*wide,bend-.12*wide,plane,up,wave,rest,turn+.31*wide,wrist,joints?.shoulders,harness ? .021 : 0)
    }
    fitArm.separate?.()
@@ -219,6 +220,7 @@ export async function createStage(canvas,width,signal,report,lost){
    report('正在准备预览材质…')
    previous?.vrm.scene.removeFromParent()
    rig=next
+   studio.illustration(rig.illustrated)
    rig.hand=createHandDriver(rig.bone,rig.tigerMitt)
    rig.wear=headwear(rig)
    if(fittedS18||rig.tigerSole)rig.tabletop=createTabletop(rig)
@@ -230,7 +232,8 @@ export async function createStage(canvas,width,signal,report,lost){
    await warmPreview(renderer,scene,camera,signal,{remote,queueMs})
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
-   const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,canWearHarness:fittedS18,canTabletop:!!rig.tabletop,frame,webgpu,shoulders:shoulders(),
+   const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,illustrated:rig.illustrated,
+    canWearHarness:fittedS18,canTabletop:!!rig.tabletop,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined
    if(furOutput&&!next.hasFur){
@@ -242,6 +245,7 @@ export async function createStage(canvas,width,signal,report,lost){
   }catch(error){
    next.dispose()
    rig=previous
+   studio.illustration(!!previous?.illustrated)
    if(rig&&!signal.aborted)scene.add(rig.vrm.scene)
    throw error
   }

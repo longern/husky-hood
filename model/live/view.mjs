@@ -51,7 +51,8 @@ const file=$('vrmFile'),status=$('modelStatus'),enhanced=$('enhanced')
 const breeds=root.querySelectorAll('[data-breed]')
 const optionalBreeds={
  shiba:{label:'柴犬',filename:'S18-Shiba-1.0.vrm'},
- tiger:{label:'白虎',filename:'S18-Tiger-1.0.vrm'}
+ tiger:{label:'白虎',filename:'S18-Tiger-1.0.vrm'},
+ graydog:{label:'灰犬',filename:'GrayDog-1.0.vrm'}
 }
 function describe(breed,initial=false,data=null){
  const selected=optionalBreeds[breed]

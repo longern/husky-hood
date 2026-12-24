@@ -308,7 +308,8 @@ test('each iris responds to its own eyelid and moves into shade on upward gaze',
 
 for (const [breed, filename, harness] of [
   ['shiba', 'S18-Shiba-1.0.vrm', true],
-  ['tiger', 'S18-Tiger-1.0.vrm', false]
+  ['tiger', 'S18-Tiger-1.0.vrm', false],
+  ['graydog', 'GrayDog-1.0.vrm', false]
 ]) {
   test(breed + ' updates its portrait, accessories and cached download on selection',
     {timeout:breed === 'tiger' ? 240000 : 180000}, async t => {

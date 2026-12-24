@@ -1,4 +1,4 @@
-// Load a self-contained VRM into the same scene for the online and offline players.
+// Load a self-contained VRM for the homepage or the standalone motion page.
 import {Box3, LoadingManager, Vector3} from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MToonNodeMaterial} from '@pixiv/three-vrm-materials-mtoon/nodes'
@@ -20,6 +20,16 @@ const tigerProfile={
  head:[[0,.076,-.002,.210],[0,.018,.130,.117],[0,-.030,.202,.077],
        [-.135,.036,.004,.121],[.135,.036,.004,.121],
        [-.164,.253,-.014,.094],[.164,.253,-.014,.094]]
+}
+
+// The gray dog's mitts, tall ears and thigh tufts follow different volumes
+// from the tiger. These are clearances for tracked motion, in bone space.
+const grayDogProfile={
+ torso:[['upperChest',.236],['chest',.22],['spine',.21],['hips',.288]],
+ thigh:.256,hand:[.08,.08,.069,.095],highSwing:1.35,separation:.134,
+ head:[[0,.098,-.005,.197],[0,.015,.121,.126],[0,-.011,.218,.081],
+       [-.155,.049,.015,.098],[.155,.049,.015,.098],
+       [-.148,.272,-.015,.10],[.148,.272,-.015,.10]]
 }
 
 const required = Object.values(VRMRequiredHumanBoneName)
@@ -80,8 +90,7 @@ function frameFor(vrm,bone,bindBounds=false) {
  // Keep long weapons, tails and helper meshes from shrinking the whole character.
  const box=new Box3()
  if(bindBounds){
-  // This groom has hundreds of thousands of skinned vertices, already
-  // exported in scene space with tight accessor bounds at rest.
+  // Our own skinned meshes have tight accessor bounds in scene space at rest.
   const part=new Box3()
   vrm.scene.traverse(o=>{
    if(o.isMesh&&o.geometry.boundingBox)box.union(part.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld))
@@ -130,6 +139,8 @@ function makeRig(vrm,version) {
   mesh?.morphTargetDictionary?.leftAxilla!==undefined
  const suit=isS18 ? poseChannels(vrm,mesh) : null
  const updateStudio=isS18?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone,name===shibaName):null
+ const illustrated=complete&&name==='灰犬'&&[vrm.scene.getObjectByName('Embers')?.material].flat()
+  .some(m=>m?.isMToonNodeMaterial||m?.isMToonMaterial)
  vrm.scene.traverse(o=>{
   if(o.isSkinnedMesh){
    o.frustumCulled=false
@@ -137,12 +148,13 @@ function makeRig(vrm,version) {
    // materials let the renderer reconstruct a basis from screen derivatives.
    if(!isS18 && o.geometry.hasAttribute('tangent'))o.geometry.deleteAttribute('tangent')
   }
-  if(o.isMesh && !o.material?.isMToonMaterial)o.castShadow=o.receiveShadow=true
+  if(o.isMesh && !o.material?.isMToonMaterial)o.castShadow=o.receiveShadow=!illustrated
  })
  const groom=complete&&name===tigerName&&fitTiger(vrm.scene)
  const hasFur=!!groom
  const tigerMitt=hasFur&&vrm.humanoid.getRawBoneNode('leftHand').userData.tigerMitt===true
  const tigerSole=hasFur?vrm.humanoid.getRawBoneNode('leftFoot').userData.tigerSole:undefined
+ const sole=illustrated?vrm.humanoid.getRawBoneNode('leftFoot').userData.footSupport:tigerSole
  if(hasFur&&vrm.springBoneManager){
   // The room floor belongs to this stage. The moving body colliders,
   // including both thighs, travel with the exported spring chain.
@@ -154,12 +166,12 @@ function makeRig(vrm,version) {
   const group={name:'Studio floor',colliders:[floor]}
   for(const j of vrm.springBoneManager.joints)j.colliderGroups=[...j.colliderGroups,group]
  }
- const frame=isS18?null:frameFor(vrm,bone,hasFur)
+ const frame=isS18?null:frameFor(vrm,bone,hasFur||illustrated)
  const driveFace=createFaceOutput(vrm)
  const expr=(name,val)=>vrm.expressionManager?.setValue(name,val)
  const correct=flexDriver(suit,bone)
  const sampleJaw=isS18 ? jawDriver(vrm.scene) : null
- const setLegs=legDriver(bone,isS18||!!tigerSole,tigerSole)
+ const setLegs=legDriver(bone,isS18||!!sole,sole)
  const setArm=(side,sign,down,forward,bend,plane,up,...args)=>{
   poseArm(bone,side,sign,down,forward,bend,plane,up,...args)
   if(hasFur){
@@ -172,13 +184,14 @@ function makeRig(vrm,version) {
  }
  // Only use measured contact volumes for their matching body. Other
  // humanoids must be usable without fingers or a chest chain.
- const fitArm=isS18||hasFur ? createArmDriver(bone,setArm,hasFur?tigerProfile:undefined) :
+ const profile=illustrated?grayDogProfile:hasFur?tigerProfile:undefined
+ const fitArm=isS18||profile ? createArmDriver(bone,setArm,profile) :
   (side,s,down,forward,bend,plane,up,wave,rest,turn,wrist,clavicles)=>{
    setArm(side,s,down,forward,bend,plane,up,wave,rest,turn,clavicles)
    wrist?.()
   }
  const rig={
-  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,tigerSole,tigerMitt,
+  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,illustrated,tigerSole,tigerMitt,
   name:vrm.meta.name || vrm.meta.title || 'VRM',
   canCorrect:!!isS18, enhanced:!!isS18,
   reset(){

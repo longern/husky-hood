@@ -3,6 +3,8 @@ import {createReadStream} from 'node:fs'
 import {readFile, stat} from 'node:fs/promises'
 import files from '../src/assets.json' with {type: 'json'}
 
+const liveAssets = ['avatar','shiba','tiger','graydog','tracking','poseFull','poseLite','face','hands','hmr','glr']
+
 // Keep the old cache keys for large binaries, including the longer HMR key.
 export function asset(name, bytes, hash) {
   const length = name === 'Live-HMR.bin' ? 16 : 12
@@ -19,7 +21,7 @@ export async function catalog(dev = false) {
     if (!dev) for await (const chunk of createReadStream(path)) hash.update(chunk)
     const digest = dev ? null : hash.digest('hex')
     result[id] = asset(name, size, digest)
-    if (!dev && ['avatar','shiba','tiger','tracking','poseFull','poseLite','face','hands','hmr','glr'].includes(id)) {
+    if (!dev && liveAssets.includes(id)) {
       Object.assign(result[id], {bytes: size, sha256: digest})
     }
   }
@@ -41,6 +43,6 @@ export async function page(assets, {css, app, markup = '', base = false}) {
 
 export async function livePage(assets) {
   const template = await readFile('src/motion/standalone.html', 'utf8')
-  const references = Object.fromEntries(['studio','motion','avatar','shiba','tiger','tracking','poseFull','poseLite','face','hands','hmr','glr'].map(id => [id, assets[id]]))
+  const references = Object.fromEntries(['studio','motion',...liveAssets].map(id => [id, assets[id]]))
   return template.replace('<!-- assets -->', () => JSON.stringify(references).replaceAll('<', '\\u003c'))
 }

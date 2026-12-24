@@ -1,6 +1,7 @@
 // Rest-space measurements in millimetres on the S18 hood. Sweep closed
 // cross-sections so the silhouette bends over instead of ending in a cone.
-import {BufferGeometry,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Vector3} from 'three'
+import {BackSide,BufferGeometry,Color,Float32BufferAttribute,Group,Mesh,MeshStandardMaterial,Vector3} from 'three'
+import {MToonNodeMaterial} from '@pixiv/three-vrm-materials-mtoon/nodes'
 
 const {sin,cos,PI}=Math
 function section(rows,t){
@@ -10,11 +11,20 @@ function section(rows,t){
  return b.map((p,k)=>p+.5*f*(c[k]-a[k]+f*(2*a[k]-5*p+4*c[k]-d[k]+f*(3*(p-c[k])+d[k]-a[k]))))
 }
 
-export function santaHat(){
+function felt(color){
+ const material=new MToonNodeMaterial({color,shadeColorFactor:new Color(color)})
+ const ink=new MToonNodeMaterial({
+  isOutline:true,side:BackSide,outlineWidthMode:'worldCoordinates',
+  outlineWidthFactor:.0065,outlineColorFactor:new Color(0x21130d),outlineLightingMixFactor:0
+ })
+ return [material,ink]
+}
+
+export function santaHat(illustrated=false){
  const group=new Group()
  group.name='Santa hat'
- const velvet=new MeshStandardMaterial({color:0xc6172d,roughness:.86,vertexColors:true})
- const fleece=new MeshStandardMaterial({color:0xfff8ed,roughness:.98,vertexColors:true})
+ const velvet=illustrated?felt(0xe23542):new MeshStandardMaterial({color:0xc6172d,roughness:.86,vertexColors:true})
+ const fleece=illustrated?felt(0xfffcf6):new MeshStandardMaterial({color:0xfff8ed,roughness:.98,vertexColors:true})
  let seed=85
  const rand=()=>((seed=16807*seed%2147483647)/2147483647)-.5
  function surface(cols,rows,material,point){
@@ -31,9 +41,13 @@ export function santaHat(){
   geo.setAttribute('position',new Float32BufferAttribute(positions,3))
   geo.setAttribute('color',new Float32BufferAttribute(colors,3))
   geo.setIndex(indices)
+  if(illustrated){
+   geo.addGroup(0,indices.length,0)
+   geo.addGroup(0,indices.length,1)
+  }
   geo.computeVertexNormals()
   const mesh=new Mesh(geo,material)
-  mesh.castShadow=mesh.receiveShadow=true
+  mesh.castShadow=mesh.receiveShadow=!illustrated
   group.add(mesh)
  }
  // Left seam (x,y), right seam (x,y), centre depth, half-depth.
@@ -51,7 +65,7 @@ export function santaHat(){
   const [l,h,r,b,z,d]=section(crown,t)
   const f=sin(a*5+4*t)+.53*sin(a*9-8*t)+.25*sin(a*15+2*t)
   const ripple=sin(54*t+2.1*cos(a)+.8*sin(4*a))*Math.exp(-((t-.18)**2)/.019)
-  const k=1+.031*f+.037*ripple
+  const k=illustrated?1:1+.031*f+.037*ripple
   return [(l+r+(r-l)*cos(a)*k)/2,(h+b+(b-h)*cos(a)*k)/2+3*f*(1-t)+20*sin(a)*Math.max(0,1-4*t),
     z+sin(a)*d*k,.91+.043*f+.052*ripple+.045*rand()]
  })
@@ -60,13 +74,13 @@ export function santaHat(){
   [117,142,-4],[116,141,11],[112,137,20],[104,130,24],[92,115,19]]
  surface(216,32,fleece,(a,t)=>{
   const [w,d,v]=section(cuff,t)
-  const nap=1.35*rand()+.7*sin(39*a+7*t)+.62*cos(23*a-5*t)
+  const nap=illustrated?0:1.35*rand()+.7*sin(39*a+7*t)+.62*cos(23*a-5*t)
   return [(w+nap)*cos(a),1766+v+17*sin(a)-5*cos(a)+1.6*cos(4*a)+nap,
     33+(d+nap)*sin(a),.87+.13*rand()+.038*nap]
  })
  surface(96,54,fleece,(a,t)=>{
   const lat=(t-.5)*PI
-  const k=35+2.7*rand()+sin(13*a+17*t)*cos(lat)+1.4*cos(7*a-23*t)*cos(lat)
+  const k=illustrated?35:35+2.7*rand()+sin(13*a+17*t)*cos(lat)+1.4*cos(7*a-23*t)*cos(lat)
   return [148+k*cos(a)*cos(lat),1815+k*sin(lat),80+k*sin(a)*cos(lat),.89+.16*rand()]
  })
  return group
@@ -83,9 +97,14 @@ export function headwear(rig){
  let hat
  return type=>{
   if(!hat&&type==='santa'){
-   hat=santaHat()
-   hat.scale.setScalar(scale)
+   hat=santaHat(rig.illustrated)
+   hat.scale.setScalar(rig.illustrated ? .00090 : scale)
    hat.position.copy(origin)
+   // Seat the cuff between the two ear roots, clear of the brim of the forelock.
+   if(rig.illustrated){
+    hat.position.add(new Vector3(.027,.123,-.023))
+    hat.rotateZ(.19)
+   }
    hat.applyMatrix4(bind)
    head.add(hat)
   }

@@ -1,5 +1,4 @@
 import {loadAvatar,readAvatar} from '../model/live/avatar-source.mjs'
-import {gzipSync} from 'node:zlib'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -113,7 +112,7 @@ test('online entry is lightweight and shares versioned cache metadata with the h
  assert.doesNotMatch(live,/id="pkg-|serviceWorker/)
  const catalog=text=>JSON.parse(text.match(/id="assets">([^<]+)</)[1])
  const common=catalog(read('index.html')),separate=catalog(live)
- for(const kind of ['avatar','shiba','tracking','face','hands','hmr','glr']){
+ for(const kind of ['avatar','shiba','tiger','graydog','tracking','poseFull','poseLite','face','hands','hmr','glr']){
   const resource=common[kind]
   assert.deepEqual(resource,separate[kind])
   const raw=readFileSync(new URL('../docs/'+resource.name,import.meta.url))
@@ -144,13 +143,10 @@ test('a reported VRM verification failure is not retried on the page',async t=>{
  assert.equal(network.mock.callCount(),0)
 })
 
-test('the embedded VRM and a verified HTTP asset both yield reusable download blobs',async t=>{
+test('a verified VRM yields a reusable download blob',async t=>{
  setup(t)
- const signal=new AbortController().signal
- for(const source of [asset,gzipSync(data).toString('base64')]){
-  const blob=await readAvatar(source,signal)
-  assert.equal(blob.type,'model/gltf-binary')
-  assert.deepEqual(new Uint8Array(await structuredClone(blob).arrayBuffer()),data)
-  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),data)
- }
+ const blob=await readAvatar(asset,new AbortController().signal)
+ assert.equal(blob.type,'model/gltf-binary')
+ assert.deepEqual(new Uint8Array(await structuredClone(blob).arrayBuffer()),data)
+ assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),data)
 })

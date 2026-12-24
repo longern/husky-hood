@@ -1,27 +1,28 @@
-"""Rebuild the self-contained camera page. Use --check to verify a release."""
+"""Build the on-demand tracking packages and validate the live VRMs."""
 import argparse
-import base64
 import gzip
 import hashlib
 import json
 from io import BytesIO
 from zipfile import ZipFile
 from pathlib import Path
-import re
 import struct
 import subprocess
 from urllib.request import urlopen
 
 HERE = Path(__file__).resolve().parent
 LIVE = HERE.parents[1] / "live"
-PAGE = LIVE / "offline.html"
-TRACKING = LIVE.parent / "docs" / "Live-Tracking.bin"
-FULL = TRACKING.with_name("Live-Full.bin")
-LITE = TRACKING.with_name("Live-Lite.bin")
-FACE = TRACKING.with_name("Live-Face.bin")
-HANDS = TRACKING.with_name("Live-Hands.bin")
-HMR = TRACKING.with_name("Live-HMR.bin")
-GLR = TRACKING.with_name("Live-GLR.bin")
+DOCS = LIVE.parent / "docs"
+# Order is part of the published binary format and the browser cache key.
+PACKAGES = {
+    "Tracking": ("vision", "track", "locator", "person"),
+    "Full": ("full",),
+    "Lite": ("lite",),
+    "Face": ("facemesh", "blend"),
+    "Hands": ("detector", "hand"),
+    "HMR": ("hmr",),
+    "GLR": ("glr",),
+}
 MODELS = "https://storage.googleapis.com/mediapipe-models/"
 ASSETS = {
     "face": (MODELS + "face_landmarker/face_landmarker/float16/1/face_landmarker.task",
@@ -63,7 +64,8 @@ def validate_vrm(path, version, name="S18 Husky • Live"):
     if vrm["meta"]["title" if version == 0 else "name"] != name:
         raise ValueError(f"Unexpected avatar in {path}")
     tiger = name == "S18 White Tiger • Live"
-    joints = 89 if version and not tiger else 59
+    graydog = name == "灰犬"
+    joints = 89 if version and not (tiger or graydog) else 59
     if len(vrm["humanoid"]["humanBones"]) != 52 or len(doc["skins"][0]["joints"]) != joints:
         raise ValueError(f"Unexpected humanoid rig in {path}")
     faces = (vrm["blendShapeMaster"]["blendShapeGroups"] if version == 0
@@ -75,6 +77,20 @@ def validate_vrm(path, version, name="S18 Husky • Live"):
     meshes = {m["name"]: m for m in doc["meshes"]}
     if not channels.issubset(meshes["Tongue"]["extras"]["targetNames"]):
         raise ValueError(f"Missing tongue articulation in {path}")
+    if graydog:
+        for part, required in {
+            "Eyes": {"lookLeft", "lookRight", "lookUp", "lookDown"},
+            "LidTopR": {"blinkRight"}, "LidTopL": {"blinkLeft"},
+            "Mouth": {"open"}, "Jaw": {"open"}, "Tongue": {"open"}
+        }.items():
+            if not required.issubset(meshes[part]["extras"]["targetNames"]):
+                raise ValueError(f"Missing movement on {part} in {path}")
+        toon = [m["extensions"]["VRMC_materials_mtoon"] for m in doc["materials"]]
+        for part in ("Nose", "Muzzle", "Embers", "Coat", "Brush"):
+            material = meshes[part]["primitives"][0]["material"]
+            if toon[material].get("outlineWidthFactor", 0) <= 0:
+                raise ValueError(f"Missing MToon outline on {part} in {path}")
+        return
     if tiger:
         for part, required in {
             "Eyes": {"lookLeft", "lookRight", "lookUp", "lookDown"},
@@ -89,7 +105,7 @@ def validate_vrm(path, version, name="S18 Husky • Live"):
             material = doc["materials"][primitive["material"]]
             if material.get("alphaMode") != "MASK" or "WEIGHTS_0" not in primitive["attributes"]:
                 raise ValueError(f"Missing skinned fur on {part} in {path}")
-        return data
+        return
     for name in ("Hood", "Eyes", "Eyelids"):
         if not {"blinkLeft", "blinkRight"}.issubset(meshes[name]["extras"]["targetNames"]):
             raise ValueError(f"Missing eyelid movement on {name} in {path}")
@@ -99,27 +115,52 @@ def validate_vrm(path, version, name="S18 Husky • Live"):
         for key in ("jaw25", "jaw50", "jaw75", "open"):
             if key not in keys or "NORMAL" not in targets[keys.index(key)]:
                 raise ValueError(f"Missing {key} movement or normals on {name} in {path}")
-    return data
+
+
+def read_package(path):
+    """Read the same length-prefixed manifest as src/motion/studio.ts."""
+    data = path.read_bytes()
+    size, = struct.unpack_from("<I", data)
+    offset = 4 + size
+    parts = {}
+    for key, length in json.loads(data[4:offset]):
+        if key in parts or length <= 0 or offset + length > len(data):
+            raise ValueError(f"Invalid entry in {path.name}")
+        parts[key] = data[offset:offset + length]
+        offset += length
+    if offset != len(data):
+        raise ValueError(f"Invalid size for {path.name}")
+    return parts
+
+
+def bundle(entry):
+    return subprocess.run(
+        ["npx", "--no-install", "esbuild", entry, "--format=esm", "--bundle",
+         "--minify", "--legal-comments=inline"],
+        cwd=HERE, stdout=subprocess.PIPE, check=True,
+    ).stdout
 
 
 def build(check):
-    old = PAGE.read_text() if PAGE.exists() else ""
-    cached = {key: base64.b64decode(text, validate=True) for key, text in
-              re.findall(r'id="pkg-([a-z]+)">([^<]+)</script>', old)}
     validate_vrm(LIVE / "S18-Live.vrm", 0)
-    avatar = validate_vrm(LIVE / "S18-Live-1.0.vrm", 1)
-    shiba = validate_vrm(LIVE / "S18-Shiba-1.0.vrm", 1, "S18 Shiba • Live")
-    tiger = validate_vrm(LIVE / "S18-Tiger-1.0.vrm", 1, "S18 White Tiger • Live")
-    def bundle(entry):
-        return subprocess.run(
-            ["npx", "--no-install", "esbuild", entry, "--format=esm", "--bundle",
-             "--minify", "--legal-comments=inline"],
-            cwd=HERE, stdout=subprocess.PIPE, check=True,
-        ).stdout
-    assets = {"avatar": avatar, "shiba": shiba, "tiger": tiger,
-              "loader": bundle("avatar-worker.mjs"), "main": bundle("view.mjs"), "vision": bundle("gpu-vision.mjs"),
-              "track": bundle("track.js"), "hmr": bundle("hmr-worker.mjs"),
-              "glr": bundle("glr-worker.mjs"),
+    validate_vrm(LIVE / "S18-Live-1.0.vrm", 1)
+    validate_vrm(LIVE / "S18-Shiba-1.0.vrm", 1, "S18 Shiba • Live")
+    validate_vrm(LIVE / "S18-Tiger-1.0.vrm", 1, "S18 White Tiger • Live")
+    validate_vrm(LIVE / "GrayDog-1.0.vrm", 1, "灰犬")
+
+    # Reuse the pinned weights in the checked-in packages. A normal
+    # checkout needs no network, and --check never downloads anything.
+    packages = {DOCS / f"Live-{name}.bin": keys for name, keys in PACKAGES.items()}
+    cached = {}
+    for path, keys in packages.items():
+        if path.exists():
+            parts = read_package(path)
+            cached.update({k: parts[k] for k in keys if k in parts})
+        elif check:
+            raise ValueError(f"Missing {path.name}")
+
+    assets = {"vision": bundle("gpu-vision.mjs"), "track": bundle("track.js"),
+              "hmr": bundle("hmr-worker.mjs"), "glr": bundle("glr-worker.mjs"),
               "detector": (HERE / "hand-worker.js").read_bytes()}
     for name, (url, digest) in ASSETS.items():
         graphs = FACE_GRAPHS if name == "face" else {
@@ -145,50 +186,23 @@ def build(check):
     for key, (_, digest) in (FACE_GRAPHS | POSE_GRAPHS).items():
         if hashlib.sha256(assets[key]).hexdigest() != digest:
             raise ValueError(f"Invalid {key} graph")
-    tags = []
-    bundles = {TRACKING: {}, FULL: {}, LITE: {}, FACE: {}, HANDS: {}, HMR: {}, GLR: {}}
-    for key, data in assets.items():
-        packed = cached.get(key)
-        if not packed or gzip.decompress(packed) != data:
-            if check:
-                raise ValueError(f"Outdated embedded asset: {key}")
-            packed = gzip.compress(data, compresslevel=6, mtime=0)
-        if key == "glr":
-            bundles[GLR][key] = packed
-        elif key == "hmr":
-            bundles[HMR][key] = packed
-        elif key in ("detector", "hand"):
-            bundles[HANDS][key] = packed
-        elif key in ("facemesh", "blend"):
-            bundles[FACE][key] = packed
-        elif key in ("lite", "full"):
-            bundles[FULL if key == "full" else LITE][key] = packed
-        elif key in ("track", "vision", "locator", "person"):
-            bundles[TRACKING][key] = packed
-        encoded = base64.b64encode(packed).decode("ascii")
-        tags.append(f'<script type="application/octet-stream" id="pkg-{key}">{encoded}</script>')
-    html = (HERE / "shell.html").read_text().replace("<!--asset-->", "\n".join(tags))
-    stage = "<style>\n" + (HERE / "stage.css").read_text() + "</style>\n"
-    html = html.replace("<!--stage-->", stage + (HERE / "stage.html").read_text())
-    bootstrap = bundle("offline.mjs").decode().replace("</script", r"<\/script")
-    html = html.replace("<!--bootstrap-->", bootstrap)
-    license_data = (TRACKING.parent / "InstantHMR-SAM.txt").read_bytes()
-    html = html.replace('href="InstantHMR-SAM.txt"', 'download="InstantHMR-SAM.txt" href="data:text/plain;base64,'
-                        + base64.b64encode(license_data).decode("ascii") + '"')
-    # The homepage loads only the avatar for demo mode. Keep the compressed
-    # tracking assets separate so there is no embedded avatar in this file.
-    for path, files in bundles.items():
+
+    for path, keys in packages.items():
+        files = {}
+        for key in keys:
+            packed = cached.get(key)
+            if not packed or gzip.decompress(packed) != assets[key]:
+                if check:
+                    raise ValueError(f"Outdated {key} in {path.name}")
+                packed = gzip.compress(assets[key], compresslevel=6, mtime=0)
+            files[key] = packed
         sizes = json.dumps([(key, len(data)) for key, data in files.items()]).encode()
-        bundle = struct.pack("<I", len(sizes)) + sizes + b"".join(files.values())
-        if check and (not path.exists() or bundle != path.read_bytes()):
-            raise ValueError(f"{path.name} needs rebuilding")
-        if not check:
-            path.write_bytes(bundle)
-    if check and html != old:
-        raise ValueError("The release HTML needs rebuilding")
-    if not check:
-        PAGE.write_text(html)
-    print(f"{PAGE.name} verified, {len(assets)} embedded files")
+        payload = struct.pack("<I", len(sizes)) + sizes + b"".join(files.values())
+        if not path.exists() or path.read_bytes() != payload:
+            if check:
+                raise ValueError(f"{path.name} needs rebuilding")
+            path.write_bytes(payload)
+    print(f"Verified 5 VRMs and {len(packages)} tracking packages")
 
 
 if __name__ == "__main__":
