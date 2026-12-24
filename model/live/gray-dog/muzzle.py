@@ -9,8 +9,8 @@ from face import front
 smile=profile([[0,991],[34,1003],[74,1012],[103,1011],[126,1003],[144,987],[156,965],[205,954],[245,955]])
 
 
-lip_depth=profile([[0,230],[38,226],[76,211],[118,184],[156,160],
-                   [181,148],[206,136],[222,125],[235,102],[241,81]])
+lip_depth=profile([[0,230], [38,228.8], [76,224.2], [118,209.7], [156,190.5],
+                   [181,174], [206,153.9], [222,135.4], [235,108.5], [241,81]])
 
 
 def lip(a):
@@ -27,12 +27,15 @@ def pad(u,v):
     s=2*u-1
     a=abs(s)*241
     h,z=lip(a)
-    edge=787+98*smooth(0,184,a)-25*smooth(223,295,a)
+    edge=802+83*smooth(0,184,a)-25*smooth(223,295,a)
     upper=front(a+640,edge)-2.6-12*smooth(134,238,a)
     y=(1-v)*h+v*edge
     depth=z*(1-v*v)+upper*v*v+10*np.sin(v*PI)*(1-.91*s*s)
-    plane=bridge(y)[:,0]-.0031*a*a
-    return world(640+241*s,y,depth+(plane-depth)*smooth(127,23,a)*smooth(993,962,y))
+    plane=bridge(y)[:,0]-.001432*a*a
+    # Return the entire top row to the inset on the mask, even where
+    # the arched bridge projects further than the cheek.
+    weight=smooth(127,23,a)*smooth(993,962,y)
+    return world(640+241*s,y,depth+(plane-depth)*weight*smooth(1,.74,v))
 
 
 underjaw=profile([[0,0,0],[.09,.295,.041],[.21,.621,.144],
@@ -43,7 +46,7 @@ underjaw=profile([[0,0,0],[.09,.295,.041],[.21,.621,.144],
 def mandible(u,v):
     t=2*u-1
     h,d=lip(241*abs(t))
-    bottom=1132-69*t*t
+    bottom=1129-66*t*t
     fall,retreat=underjaw(1-v).T
     y=h+(bottom-h)*fall
     z=d-(d-19-22*t*t)*retreat
@@ -83,11 +86,11 @@ def change(p):
 
 def nose(m):
     # Broad upper edge, narrow tip tucked into the top of the muzzle.
-    form=profile([[852,0,223,0,0],[858,32,227,10,1.4],[868,51,231,15,2],
-                  [883,59,232,20,3],[895,58,234,21,3.5],[910,47,239,14,3.3],
-                  [927,26,243,6,1.5],[936,10,244,2,1],[938,0,244,0,0]])
+    form=profile([[866,0,223,0,0],[871,32,227,10,1.4],[880,51,231,15,2],
+                  [893,59,232,20,3],[904,58,234,21,3.5],[917,47,239,14,3.3],
+                  [932,26,243,6,1.5],[940,10,244,2,1],[942,0,244,0,0]])
     def surface(u,v):
-        y=895+43*np.cos(PI*v)
+        y=904+38*np.cos(PI*v)
         w,z,front,back=form(y).T
         a=TAU*(u-.5)
         c=np.cos(a)
@@ -95,10 +98,10 @@ def nose(m):
     def color(u,v):
         x,y,z=surface(u,v).T
         h=780-(y-EYE)/UNIT
-        hole=np.hypot((abs(x)-22)/12,(h-913)/20)+smooth(239,234,z)*2
+        hole=np.hypot((abs(x)-22)/12,(h-919)/18)+smooth(239,234,z)*2
         return mix(rgb('332b29'),INK,smooth(1.1,.95,hole))
     m.panel(Patch(66,40,surface).poles(),color,(216,112),"head","Nose")
-    base=oval(world(640,896,224),[9,17.6,21],32,24)
+    base=oval(world(640,905,224),[9,15.4,21],32,24)
     m.add("Nose root","Ink",base)
     line=np.linspace(0,1,10)
     points=pad(.5+line*0,.014+.33*line)+[0,0,1]

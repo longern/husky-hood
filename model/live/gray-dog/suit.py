@@ -57,7 +57,12 @@ def arm(m,s,side):
         outer=np.sin(angle)
         # Two tapered commas wrapping the outer bicep.
         axial=x-26*np.cos(angle)
-        white=smooth(526,533,x-24*np.cos(angle+.3)-21*outer)
+        # A single rounded charcoal marking runs down the dorsal forearm.
+        # White climbs almost to the elbow on the inside of the wrist.
+        facing=np.cos(angle-.27)
+        inner=414+116*smooth(-.78,.84,outer)
+        edge=inner+(568-inner)*smooth(-.18,.39,facing)+85*np.maximum(facing,0)**1.7
+        white=smooth(-2,2,x-edge)
         c=mix(COAT,LIGHT,white)
         for origin,color in ((318,BLUE),(371,GOLD)):
             centre=origin+14*outer+9*np.cos(2*angle+.58)
@@ -74,10 +79,13 @@ def arm(m,s,side):
             b[k]+=b.pop(k+'__end')
         return b
     m.panel(sleeve,paint,(256,396),weights(sleeve.p[:,0]),"Sleeves")
-    for a in np.linspace(0,TAU,9,endpoint=False):
+    # Place the wrist tufts on the white margins, keeping the arched
+    # middle of the marking uninterrupted through forearm rotation.
+    for a in (1.29,1.94,2.55,3.36,4.15,4.83,5.28):
         def p(x,r):return [s*x,1366+r*np.sin(a),12+r*np.cos(a)]
-        brush=lock(p(511,42),p(554,67),p(611+15*np.cos(3*a),87),22,28)
-        m.add("Tapers","Fur",brush,weights(brush.p[:,0]))
+        end=668+28*np.cos(3*a)
+        brush=lock(p(549,40),p(end-62,70),p(end,87),24,26)
+        m.add("Tapers","Snow tuft",brush,weights(brush.p[:,0]))
 
 
 def socks(m,s,side):

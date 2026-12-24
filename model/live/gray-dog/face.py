@@ -3,8 +3,8 @@ import numpy as np
 
 from avatar import LIGHT, COAT, GOLD, rgb
 from geometry import TAU, PI, profile, smooth, mix, Patch, oval, norm
-from contours import trace, fillet, inside
-from sculpt import EYE, UNIT, world, mirror, enamel
+from contours import trace, fillet
+from sculpt import EYE, UNIT, world, enamel
 from cheeks import cheeks, marking
 
 # Half width in drawing coordinates, anterior and posterior reach in mm.
@@ -15,19 +15,14 @@ skull=profile([[281,1,-16,17],[311,149,32,68],[361,229,60,95],
     [1076,202,110,15],[1108,123,93,-16],[1126,1,62,-61]])
 
 
-orbital=profile([[0,0],[.12,.021],[.25,.059],[.35,.104],[.442,.171],[.53,.253],
-    [.612,.336],[.676,.416],[.749,.546],[.829,.694],[.912,.833],[.97,.929],[1,1]])
-
-
 def arch(sine,cosine,y,nose,nape):
-    # A common curved surface for the face, the opening rims and the iris.
-    # The posterior half returns smoothly into the occiput.
-    t=smooth(301,450,y)*smooth(1089,956,y)
-    curve=(np.hypot(1,.16)-np.hypot(sine,.16))/(np.hypot(1,.16)-.16)
-    fullness=smooth(521,695,y)
-    arc=curve+(1-orbital(abs(sine))[...,0]-curve)*fullness+.26*cosine*(1-cosine)**4
-    branch=np.where(cosine>=0,nose*arc,nape*cosine)
-    return (nose-nape)*.5*(1-t)+(nose+nape)*.5*cosine*(1+.23*sine*sine)*(1-t)+t*branch
+    # An oval whose front sweeps from the bridge to the temples. The
+    # quadratic falloff is shared across the side tangent at both ends.
+    nape=nape+25*smooth(304,590,y)*smooth(1067,902,y)
+    brow,orbit=.06,.14
+    k=brow+(orbit-brow)*smooth(535,731,y)+.055*smooth(831,1007,y)
+    radius=.5*(nose+nape)
+    return nose+radius*(cosine-1-.5*k*(1+cosine)*sine**2)
 
 
 def front(x,y):
@@ -54,13 +49,14 @@ def cap(u,v):
     x=640+w*np.sin(a)
     z=arch(np.sin(a),np.cos(a),y,f,b)
     # The skull turns into the nape high behind the mandible.
-    y-=97*smooth(843,1118,y)*smooth(114,-40,z)
+    y-=97*smooth(843,1118,y)*smooth(114,-40,z)+31*smooth(986,1126,y)*smooth(165,81,z)
     return world(x,y,z)
 
 
 def portrait():
-    """Cut clean apertures for the moving iris panels, with the same
-    contour as the lids. A sampled depth step causes leaks at oblique views.
+    """Seat the animated lenses in a continuous shell. Two support loops
+    follow the lids. Keep the outer normals so the inverted MToon hull
+    flows across the recess at grazing angles.
     """
     from scipy.spatial import Delaunay, cKDTree
     p=Patch(164,96,cap)
@@ -74,18 +70,22 @@ def portrait():
     lon=np.arcsin((640-xx)/skull(yy)[:,0])
     du=np.interp(lon,longitude(t*.5)[:,0],t*.5)
     loops=[np.stack((.5+sign*du,v),axis=1) for sign in (-1,1)]
+    rims=[loop.mean(axis=0)+(loop-loop.mean(axis=0))*.84 for loop in loops]
     keep=np.ones(len(p.uv),bool)
     for loop in loops:
-        keep&=~inside(loop,p.uv)&(cKDTree(loop).query(p.uv)[0]>.002)
-    p.uv=np.vstack([p.uv[keep],*loops])
+        keep&=cKDTree(loop).query(p.uv)[0]>.002
+    p.uv=np.vstack([p.uv[keep],*loops,*rims])
     p.u,p.v=p.uv.T
     p.p=cap(p.u,p.v)
     du=cap(p.u+1e-5,p.v)-cap(p.u-1e-5,p.v)
     dv=cap(p.u,p.v+1e-5)-cap(p.u,p.v-1e-5)
     p.n=norm(np.cross(du,dv))
-    tri=Delaunay(p.uv).simplices
-    centres=p.uv[tri].mean(axis=1)
-    p.tris=tri[~(inside(loops[0],centres)|inside(loops[1],centres))]
+    x=640-abs(p.p[:,0])/UNIT
+    h=780+(EYE-p.p[:,1])/UNIT
+    top,bottom,_,_=opening_at(x)
+    edge=np.minimum.reduce([h-top,bottom-h,x-344,538-x])
+    p.p[:,2]-=2.55*smooth(0,16,edge)
+    p.tris=Delaunay(p.uv).simplices
     return p
 
 
@@ -93,7 +93,7 @@ def mask(u,v):
     x,y,z=cap(u,v).T
     a=np.abs(x)/UNIT
     h=(EYE-y)/UNIT+780
-    edge=802+61*smooth(0,196,a)-78*smooth(205,325,a)+34*smooth(325,381,a)
+    edge=806+57*smooth(0,196,a)-78*smooth(205,325,a)+34*smooth(325,381,a)
     white=smooth(edge-2.3,edge+2.3,h)*smooth(10,12,z-12*smooth(888,1030,h))
     return mix(COAT,mix(LIGHT,marking(x,y,z),smooth(92,116,abs(x))*smooth(28,51,z)),white)
 
@@ -114,21 +114,38 @@ def ears(m):
 
 
 def crest(m):
-    # The swept tips read as teardrops in the drawing and are round in section.
+    # Sweep circular rings normal to a cubic spine. Only the rear of the
+    # root flares into the brow, leaving the visible tip round in profile.
     m.material("Citrine",GOLD,6.72)
-    sections=profile([[337,456,.35,133,.32],[346,451,14,132,8],[379,445,29,128,13],
-                      [415,447,43,128,23],[443,454,54,128,26],[467,454,52,129,25],
-                      [490,450,41,128,23],[502,448,22,128,14],[506,448,.35,128,.27]])
-    for s in [-1,1]:
-        def horn(u,v):
-            y=421.5+84.5*np.cos(PI*v)
-            x,w,z,d=sections(y).T
-            a=TAU*(u-.5)
-            # Flare the back of the base into the brow. Keep the front
-            # silhouette independent of the volume at the socket.
-            socket=4*smooth(412,452,y)*smooth(504,487,y)*np.maximum(-np.cos(a),0)**2
-            return world(mirror(x+w*np.sin(a),s),y,z-40+d*np.cos(a)-socket+7*smooth(422,502,y))
-        m.add("Embers","Citrine",Patch(40,32,horn,reverse=s<0).poles())
+    p0=world(448,506,119)
+    p1=world(460,449.7,119)
+    p2=world(418,393.3,119)
+    p3=world(462,337,128)
+    def horn(u,v):
+        t=(.5-.5*np.cos(PI*v))[:,None]
+        k=1-t
+        axis=k**3*p0+3*t*k**2*p1+3*t**2*k*p2+t**3*p3
+        tangent=norm(k*k*(p1-p0)+2*k*t*(p2-p1)+t*t*(p3-p2))
+        forward=norm(np.cross([1.,0.,0.],tangent))
+        side=np.cross(tangent,forward)
+        a=TAU*u[:,None]
+        radius=24.6*np.sin(PI*v[:,None])*(1.36-.96*t)
+        c=np.cos(a)
+        socket=.53*k**2*np.minimum(0,c)**2
+        return axis+radius*(side*np.sin(a)+forward*(c-socket))
+
+    for s in (1,-1):
+        def mirrored(u,v):
+            return horn(u,v)*[s,1,1]
+        piece=Patch(44,40,mirrored,reverse=s<0).poles()
+        # Direct the lower outline over the brow where the expanded
+        # back of the horn would otherwise sink below the skin.
+        base=piece.p+piece.n*6.3
+        x,h,z=base.T
+        gap=z-front(640+x/UNIT,780+(EYE-h)/UNIT)
+        piece.n[:,2]+=np.clip((-gap+2)/6.3,0,2.8)*smooth(1775,1748,h)
+        piece.n=norm(piece.n)
+        m.add("Embers","Citrine",piece)
 
     from crown import crown
     crown(m)
@@ -156,7 +173,7 @@ def head(m):
         x,y,z=cap(u,v).T
         h=780+(EYE-y)/UNIT
         brow=smooth(70,112,z)*smooth(835,801,h)*smooth(313,461,h)
-        bottom=smooth(124,-17,abs(x))*smooth(1517,1464,y)
+        bottom=smooth(124,-17,abs(x))*smooth(1517,1464,y)*smooth(121,50,z)
         return np.maximum.reduce((smooth(-65,-99,z),bottom,brow))
     m.panel(base,mask,(1152,672),"head","Mask",pressure=border)
     ears(m)

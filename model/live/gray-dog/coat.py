@@ -31,14 +31,17 @@ def form(u,v):
     y=np.where(v<=.44,54+(rise-54)*v/.44,rise+(1572-rise)*(v-.44)/.56)
     w,i,d,z=sections(y).T
     q,c=np.sin(u*PI),np.cos(u*PI)
-    r=smooth(rise,969,y)
+    r=smooth(rise,913,y)
     x=i+(w-i)*(q*q*(1-r)+q*r)
-    across=smooth(rise,945,y)
+    across=smooth(rise,893,y)
     depth=d*c*np.sqrt(np.maximum(0,across+(1-across)*4*q*q))
     # As two ovals merge into one, keep the actual front/back reach of
     # the section. The unnormalised blend otherwise pinches the outer hip.
     blend=np.minimum(across,.8)
     envelope=(4-3*blend)/(4*np.sqrt(1-blend))
+    # Once the two off-axis peaks meet, the maximum is on the
+    # centreline. The two formulae have the same slope at the join.
+    envelope=np.where(across>.8,np.sqrt(across),envelope)
     return v3(x,y,z+depth/envelope)
 
 
@@ -101,4 +104,4 @@ def coat(m):
     mid=np.array([1040,1026,1012])
     depth=sections(mid)[:,2:].sum(1)
     mark=ribbon(np.c_[[0,-2.5,-1],mid,depth+1],lambda t:2*np.sin(PI*t)+.13,rows=10,cols=6)
-    m.add("Navel","Ink",mark,{"spine":1})
+    m.add("Navel","Ink",mark,skin(abs(mark.p[:,0]),mark.p[:,1],"left"))

@@ -41,7 +41,7 @@ def eye(m,s):
     def globe(u,v):
         x=294+294*u
         y=924-275*v
-        return world(mirror(x,s),y,front(x,y)-1.32)
+        return world(mirror(x,s),y,front(x,y)-.64)
     lens=Patch(36,30,globe,reverse=s<0,closed=False)
     x=mirror(640+lens.p[:,0]/UNIT,s)
     y=780-(lens.p[:,1]-EYE)/UNIT

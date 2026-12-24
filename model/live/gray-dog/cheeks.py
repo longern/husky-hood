@@ -41,6 +41,15 @@ breeze=profile([
  [1116,1060,0,36,1060,-36,36]])
 
 
+def lift(x,y,white=True):
+    """Sweep the lateral locks forward, keeping their buried roots and
+    the nape in place. Use the same displacement for the painted bands.
+    """
+    a=abs(x)
+    if not white:return 14*smooth(71,167,a)*smooth(1813,1712,y)
+    return (30*smooth(86,187,a)+30*smooth(155,209,a))*smooth(1468,1541,y)
+
+
 def sections(u,v,white):
     form=breeze if white else canopy
     t=form.x[0]*v+form.x[-1]*(1-v)
@@ -79,7 +88,14 @@ def sections(u,v,white):
 
     z+=(.77*np.maximum(0,-q)**1.6)*(pivot-z)
 
-    return v3(x,EYE+(780-y)*UNIT,z)
+    # Fit the outer silhouette independently of the orbital and jaw widths.
+    x-=4.6*smooth(135,222,x)
+    if white:
+        y-=(13+23*smooth(166,88,x))*smooth(999,1097,y)
+        y+=9*smooth(192,117,x)*smooth(853,759,y)
+    h=EYE+(780-y)*UNIT
+    z+=lift(x,h,white)*smooth(-158,-24,z)
+    return v3(x,h,z)
 
 
 # Two tapered brush strokes in a tangent plane through the front cheek.
@@ -91,7 +107,7 @@ citrine=profile([[115,869,869],[125,870,894],[135,877,929],[146,891,971],
 
 def marking(x,y,z):
     h=780+(EYE-y)/UNIT
-    reach=.45*abs(x)+.55*(205-z)
+    reach=.45*abs(x)+.55*(205-z+lift(x,y))
     def fill(band):
         top,low=band(np.clip(reach,band.x[0],band.x[-1])).T
         return smooth(-1.1,1.1,np.minimum(h-top,low-h))*((reach>band.x[0])&(reach<band.x[-1]))
@@ -186,9 +202,10 @@ def layer(m,white):
                       [876,-37],[917,-23],[940,-12],[956,-16],[979,-29],
                       [994,-20],[1016,-7],[1036,-22],[1058,-15],[1090,-13],[1119,21]])
         cut=seam(h)[:,0]
+        cut+=lift(x,y)*smooth(-158,-24,cut)
         # Terminate the blaze at the return to the nape. Use one
         # continuous edge even where the lower locks curve inward.
-        cut+=smooth(138,80,abs(x))*smooth(59,13,z)*54
+        cut+=smooth(138,80,abs(x))*smooth(59,13,z)*54*smooth(1084,1017,h)
         ivory=smooth(cut-.74,cut+.74,z)
         return mix(COAT,marking(x,y,z),ivory)
 
