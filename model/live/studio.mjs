@@ -3,11 +3,12 @@ import {positionGeometry, positionView, normalView, uv, texture, smoothstep, Fn,
   mix, vec4, vec3, vec2, float, uniform, positionWorld, materialAO, cameraViewMatrix, shadow as shadowNode} from 'three/tsl'
 import {RectAreaLightTexturesLib} from 'three/addons/lights/RectAreaLightTexturesLib.js'
 import {lightRoom,studioLights,studioEnvironment} from './studio-light.mjs'
-import {fitEyes} from './eye-optics.mjs'
+import {fitEyes,sheetAperture} from './eye-optics.mjs'
+import {capsuleVisibility,lightSurface,studioFilter} from './panel-visibility.mjs'
 
 // Three r180's SkinningNode assigns the skinned normal to tangentLocal.
 // Build the tangent frame on the deformed surface instead, using the
-// grain UVs (UV1), not the pigment lookup (UV0). Keep seams finite.
+// UVs used by the normal map. Keep seams finite.
 function grainNormal(map, scale, frequency=1) {
   const st = uv(map.channel).mul(frequency), n = normalView
   const u = positionView.dFdy().cross(n), v = n.cross(positionView.dFdx())
@@ -15,7 +16,8 @@ function grainNormal(map, scale, frequency=1) {
   const b = u.mul(st.dFdx().y).add(v.mul(st.dFdy().y))
   const inv = t.dot(t).max(b.dot(b)).max(1e-20).inverseSqrt()
   const sample = texture(map,st).xyz.mul(2).sub(1)
-  const tilt = t.mul(sample.x.mul(scale.x)).add(b.mul(sample.y.mul(scale.y)))
+  const slope = sample.xy.mul(vec2(scale.x,scale.y))
+  const tilt = t.mul(slope.x).add(b.mul(slope.y))
   return n.mul(sample.z).add(tilt.mul(inv)).normalize()
 }
 
@@ -195,7 +197,63 @@ function latex(base, frontSign, portable, surface, contact, shiba) {
   return mat
 }
 
-export function fitStudioMaterials(root, legacy = false, portable = false, bone,shiba=false) {
+// Fit to S18's rest sections, in metres. Proximity follows the skeleton
+// continuously, including imported motions and independent arm movement.
+function movingSurfaces(bone){
+  const endpoints=[],segments=[]
+  function point(name,r,x=0,y=0,z=0){
+    const node=uniform(new T.Vector4(0,0,0,r))
+    endpoints.push({node,joint:bone(name),offset:new T.Vector3(x,y,z)})
+    return node
+  }
+  for(const [side,s] of [['left',1],['right',-1]]){
+    segments.push([point(side+'UpperArm',.062),point(side+'LowerArm',.048)])
+    segments.push([point('chest',.102,s*.044,-.05,-.006),point('upperChest',.105,s*.071,.036,.021)])
+    segments.push([point(side+'UpperLeg',.091),point(side+'LowerLeg',.061)])
+  }
+  const q=new T.Vector3()
+  function update(){
+    for(const {node,joint,offset} of endpoints){
+      joint.localToWorld(q.copy(offset))
+      node.value.set(q.x,q.y,q.z,node.value.w)
+    }
+  }
+  return {visible:capsuleVisibility(segments,.104),update}
+}
+
+// Use the embedded PBR maps directly. Combine the persistent visibility
+// and moving occluders conservatively so the same fold is not shaded twice.
+function fitPBR(root,bone){
+  const aperture=sheetAperture(root,bone?.('head'))
+  const limbs=movingSurfaces(bone)
+  const replacements=new Map()
+  function fit(base,mesh){
+    if(replacements.has(base))return replacements.get(base)
+    const mat=new T.MeshStandardNodeMaterial()
+    for(const key of ['name','color','map','side','roughness','metalness','normalMap','normalScale',
+      'aoMap','aoMapIntensity','roughnessMap','metalnessMap'])mat[key]=base[key]
+    let access=mat.aoMap?materialAO:null
+    if(mat.normalMap)mat.normalNode=grainNormal(mat.normalMap,mat.normalScale)
+    if(mesh===aperture?.eyes){
+      access=access?access.mul(aperture.visible):aperture.visible
+      mat.addEventListener('dispose',aperture.dispose)
+    }
+    if(mesh.name==='Suit'&&access)access=access.min(limbs.visible)
+    lightSurface(mat,access)
+    replacements.set(base,mat)
+    return mat
+  }
+  root.traverse(mesh=>{
+    if(!mesh.isMesh)return
+    mesh.castShadow=mesh.receiveShadow=true
+    mesh.material=fit(mesh.material,mesh)
+  })
+  for(const base of replacements.keys())base.dispose()
+  return ()=>{aperture?.update();limbs.update()}
+}
+
+export function fitStudioMaterials(root, legacy = false, portable = false, bone, {shiba=false,embedded=false}={}) {
+  if(embedded)return fitPBR(root,bone)
   const replacements = new Map(), surface = surfaceNoise()
   const contact = bone && contactLighting(root,bone,legacy)
   function fit(base) {
@@ -242,6 +300,7 @@ export function createStudio(renderer, scene, width = globalThis.innerWidth) {
   // The key is an LTC panel. Give only that panel the visibility
   // computed from a perspective depth probe at its centre.
   key.castShadow = true
+  shadow.shadow.filterNode = studioFilter
   key.shadow = shadow.shadow
   key.shadow.shadowNode = shadowNode(shadow)
   // MToon consumes directional and ambient light. Its contours and flat

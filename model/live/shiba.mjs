@@ -1,6 +1,7 @@
 // Build the standalone Shiba VRM once. This script never runs in the player.
 // Run node model/live/shiba.mjs after updating the source VRM.
-import {readFile,writeFile} from 'node:fs/promises'
+import {writeFile} from 'node:fs/promises'
+import {packS18,sourceS18} from './s18-source.mjs'
 import {PNG} from 'pngjs'
 
 const shibaName='S18 Shiba • Live'
@@ -225,6 +226,9 @@ function makeShiba(bytes){
  }
  push(new Uint8Array(bytes,start+cursor,buffer.byteLength-cursor))
  buffer.byteLength=length
+ // The repainted textures change both offline bake offsets.
+ const {flexBake,axillaBake}=doc.meshes.find(m=>m.name==='Suit').extras
+ for(const bake of [flexBake,axillaBake])bake.bytes=doc.bufferViews[bake.views].byteOffset
  const json=new TextEncoder().encode(JSON.stringify(doc)),size=align(json.length)
  const header=new Uint32Array([0x46546c67,2,size+28+length,size,0x4e4f534a])
  const bin=new Uint32Array([length,0x004e4942])
@@ -232,7 +236,7 @@ function makeShiba(bytes){
 }
 
 const asset=file=>new URL('../../live/'+file,import.meta.url)
-const source=await readFile(asset('S18-Live-1.0.vrm'))
+const source=packS18(await sourceS18())
 const result=makeShiba(source.buffer.slice(source.byteOffset,source.byteOffset+source.length))
 await writeFile(asset('S18-Shiba-1.0.vrm'),result.stream())
 console.log('S18-Shiba-1.0.vrm',result.size,'bytes')

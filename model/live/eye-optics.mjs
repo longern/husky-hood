@@ -256,3 +256,58 @@ export function fitEyes(root,head,legacy,shiba=false) {
    blink.value.set(weight('blinkRight'),weight('blinkLeft'))
  }
 }
+
+// The cylinder sits behind a rolled edge. Estimate its overhang directly
+// from the hood and the centre of each print. The projected aperture
+// follows the deformed lid; no gaze or expression threshold is involved.
+export function sheetAperture(root,head) {
+ const eyes=root.getObjectByName('Eyes'),lid=root.getObjectByName('Eyelids')
+ const shell=root.getObjectByName('Hood')?.geometry?.attributes?.position
+ if(!shell||!eyes?.isMesh||!lid?.morphTargetInfluences||!head)return
+ const coords=irisLayout(eyes.geometry,1),layout=lidLayout(lid,1)
+ if(!coords||!layout)return
+ const centre=eyes.geometry.attributes.position
+ let reach=0,count=0
+ for(let i=0;i<coords.count;i++){
+   if(Math.abs(coords.getX(i))>.01||Math.abs(coords.getY(i))>.01)continue
+   const column=layout.contours[coords.getZ(i)]
+   const x=centre.getX(i),y=centre.getY(i),z=centre.getZ(i)
+   const radius=(column.at(-1).x-column[0].x)*.5
+   let front=z
+   for(let j=0;j<shell.count;j++){
+     const h=shell.getY(j)-y
+     if(h>0&&h<radius&&Math.abs(shell.getX(j)-x)<radius*.1)front=Math.max(front,shell.getZ(j))
+   }
+   reach+=front-z
+   count++
+ }
+ if(!count||reach<=0)return
+ const profile=lidProfile(layout.contours)
+ if(!profile)return
+ const origin=uniform(head.getWorldPosition(new T.Vector3())),restY=origin.value.y
+ const ax=uniform(new T.Vector3()),ay=uniform(new T.Vector3())
+ const blink=uniform(new T.Vector2()),orientation=new T.Quaternion()
+ const relative=positionWorld.sub(origin)
+ const lateral=relative.dot(ax)
+ const side=lateral.greaterThan(0).select(float(1),float(0))
+ const width=profile.map.image.width
+ const x=lateral.abs().sub(profile.minX).div(profile.span).mul(width-1).add(.5).div(width)
+ const edges=texture(profile.map,vec2(x,.5))
+ const edge=mix(edges.rg,edges.ba,side)
+ const closure=mix(blink.x,blink.y,side)
+ const margin=mix(edge.x,edge.y,closure).mul(profile.range).add(profile.minY-restY)
+ const gap=margin.sub(relative.dot(ay)).max(0)
+ const visible=gap.div(vec2(gap,reach/count).length())
+ const weight=name=>lid.morphTargetInfluences[lid.morphTargetDictionary[name]]??0
+ return {
+   eyes,visible,
+   update(){
+     head.getWorldPosition(origin.value)
+     head.getWorldQuaternion(orientation)
+     ax.value.set(1,0,0).applyQuaternion(orientation)
+     ay.value.set(0,1,0).applyQuaternion(orientation)
+     blink.value.set(weight('blinkRight'),weight('blinkLeft'))
+   },
+   dispose:()=>profile.map.dispose()
+ }
+}

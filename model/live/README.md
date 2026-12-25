@@ -60,8 +60,8 @@ node --test tests/live-tiger.mjs
 
 - `avatar-runtime.mjs` 处理本地读取、模型版本、MToon 材质和人形骨骼适配。没有独立眨眼时使用合并眨眼，没有完整元音时将缺少的开口量合并到 aa。缺少可选骨骼时跳过相应动作，摄像头会按肩宽重新匹配。其他角色保留自己的材质，不套用 S18 的碰撞体和衣服修正。
 - `portable.py` 将 S18 服装的色带和环境遮蔽分开存储为标准 PBR 贴图。首页动捕和独立动捕页共用棚灯与材质。其他 VRM 引擎使用各自的灯光和着色器。
-- `studio.mjs` 和 `studio-light.mjs` 共用固定的白棚布光、曝光和主光阴影范围。S18 头套和连体服按表面的世界坐标与朝向采样棚内反射光。下颌、腋下和近地接触阴影随骨骼运动更新。所有动作和实时跟踪使用同一套照明。
-- `eye-optics.mjs` 为 S18 的双眼生成异色虹膜，用头部方向和视角计算角膜折射与棚灯高光。眼片按头部中线分左右，眼睑按横向位置和高度重建行列，允许 Blender 导出时重新排列顶点。两眼分别从睁眼和闭眼的上睑边缘生成一张共用的 1 KiB 查找表。着色时将移动后的眼片位置投回头部坐标，按到睑缘的距离计算遮光。无法识别眼片或眼睑布局时沿用原材质。
+- `studio.mjs` 和 `studio-light.mjs` 共用固定的白棚布光、曝光和主光阴影范围。S18 头套和连体服按表面的位置与朝向采样棚内反射光。所有动作和实时跟踪使用同一套照明。
+- 立体哈士奇直接读取 VRM 1.0 中的哑光喷色和 PVC 印刷眼片。印刷图随视线移动，反光由曲面和棚灯产生。网页根据模型中的眼片中心、眉缘前伸量和上眼睑形态键估计动态遮光。未内嵌这套材质的旧版 S18 和柴犬仍使用 `eye-optics.mjs` 的角膜效果，白虎与两款 MToon 角色保留各自的材质。
 - `hinge_fit.py` 按左右肘膝的多个屈曲角拟合上段、半角支撑骨与下段的蒙皮权重。使用 glTF 的 `WEIGHTS_0` 稀疏覆盖保留原始密集权重，重烘焙从原权重开始。修正形态键和法线只保留剩余变形，避免与基础支撑重复叠加。
 - 83 个动态衣服形态键可按 `VRMC_vrm.expressions.custom` 中的 `s18_形态键名` 绑定。例如 `s18_leftElbowPress110` 控制左肘 110° 接触，`s18_rightKneeFlex` 控制右膝弯曲。静态肌肉轮廓 `ArmContours` 保持默认权重 1。VRM 自定义表情声明形状与权重的对应关系，额外的动作驱动由播放器执行。第三方软件需要支持并映射这些通道才能复现全部挤压效果。
 - 默认启用「关节与吻部修正」。关闭后保留文件内的蒙皮、骨骼约束、尾巴弹簧、常规面部表情和相同镜头，停用附加形态键驱动与下颌分段重采样。这个对照仅表示同一套动作输入下的基础效果。VRM 0.x 沿用旧的兼容绑定。
@@ -101,6 +101,8 @@ OPENBLAS_NUM_THREADS=1 python3 model/live/softbody.py --axilla-only build/live/S
 blender -b live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm build/S18-pressed.blend --axilla-only
 OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm build/live/S18-shoulders.vrm
 OPENBLAS_NUM_THREADS=1 python3 model/live/wrist_fit.py build/live/S18-shoulders.vrm live/S18-Live-1.0.vrm
+blender -b --factory-startup --python-exit-code 1 --python model/live/bake_s18_contact.py
+node model/live/bake-s18-finish.mjs live/S18-Live-1.0.vrm
 node model/live/husky2.mjs
 node model/live/shiba.mjs
 ```
@@ -171,6 +173,8 @@ cp live/S18-Live-1.0.vrm build/live/S18-unfitted.vrm
 blender -b build/live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm live/S18-Live.blend
 OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm build/live/S18-shoulders.vrm
 OPENBLAS_NUM_THREADS=1 python3 model/live/wrist_fit.py build/live/S18-shoulders.vrm live/S18-Live-1.0.vrm
+blender -b --factory-startup --python-exit-code 1 --python model/live/bake_s18_contact.py
+node model/live/bake-s18-finish.mjs live/S18-Live-1.0.vrm
 node model/live/husky2.mjs
 node model/live/shiba.mjs
 blender -b live/S18-Live.blend --python-exit-code 1 -P tests/live-arm-blender.py
@@ -302,7 +306,22 @@ npm run build
 python3 model/live/pack.py
 ```
 
-乳胶按非金属材质处理，折射率取估计值 1.52。连体服的 UV 横轴选择颜料，纵轴表示烘焙的环境可见度。网页单独采样原色和环境遮蔽，只用后者减弱间接光。胸腹粗糙度在绑定姿态的坐标中平滑过渡，随蒙皮运动。调整身体比例时可在 `latex` 中同步修改胸前区域的米制坐标。
+### 立体哈士奇的哑光乳胶和印刷眼片
+
+预览和下载使用同一份 VRM 1.0。更新网格、顶点顺序、眼片或口腔形态后，先重新运行 Blender 采样。此步骤会调用 Node 读取动捕姿势，需先安装项目依赖。单独修改喷色、粗糙度或法线时，从第二行开始。省略 Node 命令中的输出路径会另存到 `build/live/S18-Live-1.0.vrm`，方便在发布前用「打开本机 VRM」比对。
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python model/live/bake_s18_contact.py
+node model/live/bake-s18-finish.mjs live/S18-Live-1.0.vrm
+npm run build
+```
+
+- `bake_s18_contact.py` 用余弦加权的半球射线估计近场遮蔽，按顶点顺序保存到 `s18-contact.json`。头套每点采样 160 条射线，范围 77 毫米，包含闭嘴、半张嘴、张嘴、眨眼和四种转头姿势。衣服每点采样 192 条射线，范围 125 毫米。`s18-contact-poses.mjs` 复用播放器的骨骼和形态键，和原始姿势一起覆盖垂臂、抬臂、前伸下蹲和合臂。壳体和衣服分别以 17% 和 43% 的权重将跨姿势均值混入最小遮蔽，减轻固定暗斑。眼部与口腔取多个表情中的最小遮蔽。
+- `bake-s18-finish.mjs` 生成单一 VRM 1.0。颜色贴图为 sRGB，遮蔽读线性 R、粗糙度读线性 G，金属度为 0。第二套 UV 供乳胶微法线或眼部、口腔遮蔽使用。衣服主 UV 的横轴选择颜料，纵轴读取可见度。视线形态键增加法线差值，原位置、蒙皮和表情绑定保持一致。可用标准 glTF PBR 查看，用「打开本机 VRM」也能在本站复核。
+- `s18-surface.mjs` 保存颜料增益和粗糙度。白色的基准粗糙度为 0.595，深灰为 0.43。`s18-coat.mjs` 在静止网格的毫米坐标中生成喷涂密度和边缘变化，从多尺度高度场导出切线空间法线。颜色交界处共用同一层乳胶底纹。头套使用 2048² 法线图，为鼻头保留独立纹理区域。衣服使用 512² 平铺法线，原始喷涂颗粒的采样间距不变。
+- 中尺度起伏按局部薄板的小斜率近似估计。对波长 λ、波数 k = 2π/λ 的每个模态，拉伸后的高度与松弛时高度之比为 `1 / (1 + 12 (1 + ν) ε / (t k)²)`。取头套参考厚度 t = 3 mm、泊松比 ν = 0.49、等双轴应变 ε = 0.75%，波长约 18–95 mm。这组假设与初始频谱产生约 0.15 mm 的均方根高度。衣服沿用同一视觉尺度。数值未经实物标定，局部 UV 伸缩会影响显示尺度。该近似只用于离线计算贴图斜率，不改变网格、打印尺寸或穿戴间隙。
+- `s18-source.mjs` 在重复烘焙或生成柴犬、哈士奇2时，从同批次的 0.x 兼容文件恢复初始配色与 UV，并保留 1.0 骨架和姿势修正。更换原始分色或网格时要成对更新两个导出文件。播放器只加载选中的角色，不需要下载兼容文件。
+- `panel-visibility.mjs` 是播放器的通用光照近似。根据可见立体角估计法线方向的锥形开口，以等面积圆盘近似各矩形灯的视角，按两者重合程度衰减直射光。房间反弹来自白棚探针，亮面附近的间接光使用多次反射的环境遮蔽近似。网页还会把上臂、躯干两侧和大腿近似成随骨骼运动的胶囊体，在顶点上估计邻近表面遮挡。与烘焙遮蔽取较强值，避免同一处重复变暗。其他引擎可用自己的面光源、接触阴影和全局光照替代。VRM 不包含棚灯、实时阴影、胶囊遮挡、动态眼睑遮光或曝光设置。
 
 Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯提供深度，PCF 过滤后的可见度通过 TSL 阴影节点只作用于主灯。此处用单一视点近似柔光箱的遮挡，无法精确模拟半影随遮挡距离的变化。进入动捕时，视口宽度小于 720 像素采用 512² 阴影贴图，其余采用 768²。调整布光时同步移动阴影相机。乳胶法线按变形后的曲面和第二套 UV 重建切线方向，避开 r180 蒙皮切线退化的问题。升级 Three.js 后运行 `npm run test:browser` 检查 WebGPU 着色器与摄像头启停，再检查低头、抬臂时的投影。仅调整虹膜着色时可单跑 `node --test --test-name-pattern="iris" tests/motion.mjs`。
 

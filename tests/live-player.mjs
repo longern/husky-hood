@@ -6,6 +6,7 @@ import {VRMRequiredHumanBoneName} from '../model/live/vendor/three-vrm.module.mi
 import {inspectVRM,createFaceOutput} from '../model/live/avatar-runtime.mjs'
 import {poseHead} from '../model/live/face-motion.mjs'
 import {poseArm} from '../model/live/elbow.js'
+import {sourceS18} from '../model/live/s18-source.mjs'
 
 function asset(name){
  const buffer=readFileSync(new URL('../live/'+name,import.meta.url))
@@ -45,6 +46,16 @@ test('standalone VRM carries individual standard expression bindings for every d
  for(const src of [...doc.images,...doc.buffers])assert.equal(src.uri,undefined)
  const suit=doc.materials.find(m=>m.name==='Bicolor')
  assert.notEqual(suit.occlusionTexture.index,suit.pbrMetallicRoughness.baseColorTexture.index)
+ for(const name of ['Bicolor','Hood']){
+  const m=doc.materials.find(m=>m.name===name)
+  const p=doc.meshes.find(mesh=>mesh.primitives[0].material===doc.materials.indexOf(m)).primitives[0]
+  const paint=m.pbrMetallicRoughness
+  assert.equal(paint.metallicFactor,0)
+  for(const map of [paint.baseColorTexture,paint.metallicRoughnessTexture,m.normalTexture,m.occlusionTexture]){
+   assert.ok(doc.images[doc.textures[map.index].source])
+   assert.ok(doc.accessors[p.attributes['TEXCOORD_'+(map.texCoord??0)]])
+  }
+ }
  const start=28+new DataView(bytes).getUint32(12,true)
  for(const view of doc.bufferViews)assert.ok(view.byteOffset+view.byteLength<=bytes.byteLength-start)
  for(const image of doc.images){
@@ -96,8 +107,8 @@ test('one blink and one mouth key remain usable without lookAt or a complete exp
  createFaceOutput({})(values)
 })
 
-test('Husky 2 embeds MToon and preserves the entire S18 rig and all non-image buffers',()=>{
- const original=asset('S18-Live-1.0.vrm'),toon=asset('S18-Husky2-1.0.vrm')
+test('Husky 2 embeds MToon and preserves the S18 rig and source buffers before the PBR finish',async()=>{
+ const original=await sourceS18(),toon=asset('S18-Husky2-1.0.vrm')
  const {doc}=toon
  assert.equal(inspectVRM(toon.bytes),'1.0')
  assert.equal(doc.extensions.VRMC_vrm.meta.name,'哈士奇2')
@@ -108,7 +119,7 @@ test('Husky 2 embeds MToon and preserves the entire S18 rig and all non-image bu
   if(['Hood','Bicolor'].includes(m.name))assert.ok(shader.outlineWidthFactor>0)
  }
  // Texture sizes move the absolute offsets saved for the offline baker.
- for(const {doc} of [original,toon]){
+ for(const {doc} of [original,toon,asset('S18-Live-1.0.vrm')]){
   const {flexBake,axillaBake}=doc.meshes.find(m=>m.name==='Suit').extras
   for(const bake of [flexBake,axillaBake]){
    assert.equal(bake.bytes,doc.bufferViews[bake.views].byteOffset)
@@ -123,7 +134,7 @@ test('Husky 2 embeds MToon and preserves the entire S18 rig and all non-image bu
  }
  const images=new Set(original.doc.images.map(i=>i.bufferView))
  assert.equal(doc.bufferViews.length,original.doc.bufferViews.length)
- for(const i of doc.bufferViews.keys())if(!images.has(i))assert.ok(payload(original,i).equals(payload(toon,i)), 'changed view '+i)
+ for(const i of doc.bufferViews.keys())if(!images.has(i))assert.ok(original.views[i].equals(payload(toon,i)), 'changed view '+i)
 })
 
 test('Shiba is an independent textured VRM with its own hood, matching rig and expressions',()=>{

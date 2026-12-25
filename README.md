@@ -43,6 +43,8 @@ blender -b build/Husky-S18.blend --python-exit-code 1 -P model/spray_blender.py 
 
 在「角色」里选择[哈士奇](live/S18-Live-1.0.vrm)、[哈士奇2](live/S18-Husky2-1.0.vrm)、[柴犬](live/S18-Shiba-1.0.vrm)、[白虎](live/S18-Tiger-1.0.vrm)或[灰犬](live/GrayDog-1.0.vrm)。每个角色都有独立的 VRM 1.0 文件。在线版默认加载哈士奇，其余角色在首次选中时才下载并缓存。柴犬保留原有骨架和表情，调整了耳朵、脸颊、吻部和口腔。金黄与奶白的分区参考[赤柴实拍](https://commons.wikimedia.org/wiki/File:Redshibaurajiro.jpg)。
 
+立体哈士奇的 VRM 1.0 内含[哑光乳胶和印刷眼片材质](model/live/README.md#立体哈士奇的哑光乳胶和印刷眼片)。支持标准 glTF PBR 和第二套 UV 的播放器可以直接读取喷色、粗糙度、表面法线和多姿势烘焙遮蔽。灯光、活动阴影和曝光由各播放器控制。
+
 白虎有独立的头身、毛皮、爪垫和带弹簧骨的尾巴。白虎的 VRM 包含底绒贴图和随骨骼运动的毛束。网页还会根据毛流计算柔光反射，按屏幕上的角色大小调整毛发密度。其他 VRM 播放器可用标准材质显示毛束，光泽和边缘细节会有差异。
 
 [哈士奇2](review/Husky2-Views.png)沿用哈士奇的网格、骨骼、权重和全部表情，改用平涂色块、双色虹膜和随视角变化的轮廓线。选择哈士奇2或灰犬时，播放器自动切换到三渲二。下载的 VRM 内含 MToon 材质、表情、手指和尾部弹簧骨。在其他播放器中，描边效果取决于它对 VRM 1.0 和 MToon 1.0 的支持。

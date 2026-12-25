@@ -138,12 +138,15 @@ function makeRig(vrm,version) {
  // The two huskies have identical fit, pose corrections and camera bounds.
  // MToon may add an outline pass, making the mesh material an array.
  const toon=part=>[part?.material].flat().some(m=>m?.isMToonNodeMaterial||m?.isMToonMaterial)
- const isS18=complete&&(name==='S18 Husky • Live'||name==='哈士奇2'||name===shibaName) &&
+ const embedded=!legacy&&(name==='S18 Husky • Live'||name==='S18 Husky • Matte PVC')&&
+   !!mesh?.material?.roughnessMap&&!!vrm.scene.getObjectByName('Hood')?.material?.roughnessMap
+ const isS18=complete&&(embedded||name==='S18 Husky • Live'||name==='哈士奇2'||name===shibaName) &&
   mesh?.morphTargetDictionary?.leftAxilla!==undefined
  const grayDog=complete&&name==='灰犬'&&toon(vrm.scene.getObjectByName('Embers'))
  const illustrated=grayDog||(isS18&&toon(mesh))
  const suit=isS18 ? poseChannels(vrm,mesh) : null
- const updateStudio=isS18&&!illustrated?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone,name===shibaName):null
+ const studioFinish={shiba:name===shibaName,embedded}
+ const updateStudio=isS18&&!illustrated?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone,studioFinish):null
  vrm.scene.traverse(o=>{
   if(o.isSkinnedMesh){
    o.frustumCulled=false

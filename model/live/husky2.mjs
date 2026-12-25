@@ -1,11 +1,12 @@
 // Build the standalone MToon variant of the published S18 VRM.
 // Run node model/live/husky2.mjs after exporting a new S18.
-import {readFile,writeFile} from 'node:fs/promises'
+import {writeFile} from 'node:fs/promises'
+import {packS18,sourceS18} from './s18-source.mjs'
 import {PNG} from 'pngjs'
 import pattern from '../husky-pattern.json' with {type:'json'}
 
 const asset=file=>new URL('../../live/'+file,import.meta.url)
-const source=await readFile(asset('S18-Live-1.0.vrm'))
+const source=packS18(await sourceS18())
 const headerSize=source.readUInt32LE(12)
 const doc=JSON.parse(source.toString('utf8',20,20+headerSize))
 const bin=source.subarray(28+headerSize)
