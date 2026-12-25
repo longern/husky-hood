@@ -6,10 +6,16 @@
   <base href="../docs/">
   <link rel="icon" href="data:,">
   <title>S18 · 哈士奇动捕</title>
-  <style>body{margin:0;background:#eef0fa;color:#565872;font:14px system-ui}#notice{margin:40vh auto;text-align:center}</style>
+  <style>
+    body{margin:0;background:#f6f6f5;color:#565872;font:14px system-ui}
+    #notice{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center}
+    #notice:empty::before{content:"";width:28px;height:28px;border:3px solid #0066cc30;border-top-color:#06c;border-radius:50%}
+    @media(prefers-reduced-motion:no-preference){#notice:empty::before{animation:load .85s linear infinite}}
+    @keyframes load{to{transform:rotate(1turn)}}
+  </style>
 </head>
 <body>
-  <div id="stage"><div id="notice" role="status">正在打开动捕界面…</div></div>
+  <div id="stage"><div id="notice" role="status" aria-label="正在打开动捕界面"></div></div>
   <script type="application/json" id="assets"><!-- assets --></script>
   <script type="module">
     const assets=JSON.parse(document.getElementById('assets').textContent)

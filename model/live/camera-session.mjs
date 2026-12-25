@@ -10,33 +10,19 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   button.title=caption.textContent=text
  }
  label(caption.textContent)
- const message=$('msg'),light=$('mode').querySelector('i')
- let current,driver,lastMessage=0,noticeTimer
- function clearNotice(){
-  clearTimeout(noticeTimer)
-  delete root.dataset.notice
- }
- signal.addEventListener('abort',clearNotice,{once:true})
- function msg(text,delay=0,notice=true){
-  if(!delay&&performance.now()<=lastMessage)return
-  if(message.textContent!==text)message.textContent=text
-  // The mobile preview has no permanent rehearsal badge. Preserve
-  // prompts and WebGL warnings.
-  if(notice&&!root.dataset.camera&&delay>100&&!signal.aborted){
-   clearNotice()
-   root.dataset.notice=''
-   if(Number.isFinite(delay))noticeTimer=setTimeout(clearNotice,delay)
-  }
-  lastMessage=performance.now()+delay
- }
+ const msg=ui.tracking.notify,faceOnly=$('faceOnly')
+ let current,driver
  const glr=createGlrCapture(root,$,readTracking,msg,
-  sample=>driver?.face(sample),()=>driver?.resetFace())
+  sample=>driver?.face(sample),()=>driver?.resetFace(),ui.tracking.faceSource)
  const hmr=createHmrCapture(root,$,readTracking,
   (...args)=>driver?.body(...args),()=>driver?.resetBody(),msg)
  const hands=handCapture($,readTracking,now=>driver?.wrists(now))
- $('self').onclick=()=>{
-  $('self').textContent=video.classList.toggle('off')?'查看摄像头':'隐藏摄像头'
- }
+ faceOnly.addEventListener('change',()=>{
+  if(!current?.ready)return
+  hmr.pause(faceOnly.checked)
+  if(faceOnly.checked)hands.stop()
+  else hands.start(current)
+ },{signal})
 
  function stop(text){
   const session=current
@@ -52,16 +38,10 @@ export function createCameraSession(root,$,ui,readTracking,signal){
    if(session.running)driver.stop()
   }
   delete root.dataset.inference
-  delete root.dataset.camera
-  video.classList.add('off')
-  $('self').textContent='查看摄像头'
-  $('readout').hidden=true
-  ui.cameraSetup(false)
-  light.classList.remove('active')
+  ui.cameraState(text?'error':'')
   button.classList.remove('on')
   label('开启摄像头')
-  if(text)root.dataset.camera='error'
-  msg(text||(root.hasAttribute('data-paused')?'演示已暂停':'动作演示中'),2600,false)
+  if(text)msg(text,Infinity)
  }
  function disable(text){
   stop(text)
@@ -79,10 +59,8 @@ export function createCameraSession(root,$,ui,readTracking,signal){
  function connect(){
   if(!driver||!current?.ready||current.running)return
   current.running=true
-  root.dataset.camera='tracking'
-  ui.cameraSetup(false)
+  ui.cameraState('tracking')
   driver.start(current.worker)
-  msg('正视镜头，露出双肩后点「动作 → 校准」',3000)
  }
  async function start(){
   if(current){stop();return}
@@ -90,8 +68,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
   const session={controller:new AbortController(),ready:false,running:false}
   current=session
   const {signal}=session.controller
-  clearNotice()
-  root.dataset.camera='requesting'
+  ui.cameraState('requesting')
   label('取消开启')
   msg('等待摄像头授权 · 仅在本机处理',2500)
   try{
@@ -108,23 +85,21 @@ export function createCameraSession(root,$,ui,readTracking,signal){
    video.srcObject=input
    await video.play()
    if(signal.aborted)return
-   root.dataset.camera='setup'
-   light.classList.add('active')
-   $('readout').hidden=false
-   ui.cameraSetup(true)
-   msg('正在准备人脸和姿态模型…',3000)
+   ui.cameraState('setup')
+   msg('正在准备追踪模型…',3000)
 
    // No tracker assets are requested until the user has a working camera.
    glr.start()
-   const pose=$('bodyModel').value==='full'?'full':'lite'
-   const [files,weights]=await Promise.all([readTracking(signal),readTracking(signal,pose)])
+   const pose=faceOnly.checked?null:$('bodyModel').value==='full'?'full':'lite'
+   const [files,weights]=await Promise.all([readTracking(signal),pose&&readTracking(signal,pose)])
    if(signal.aborted)return
    function objectURL(key){
     const url=URL.createObjectURL(new Blob([files[key]],{type:'text/javascript'}))
     signal.addEventListener('abort',()=>URL.revokeObjectURL(url),{once:true})
     return url
    }
-   const init={locator:files.locator,person:files.person,landmarks:weights[pose],vision:objectURL('vision')}
+   session.vision=objectURL('vision')
+   const init={locator:files.locator,person:files.person,landmarks:weights?.[pose],vision:session.vision}
    const worker=session.worker=new Worker(objectURL('track'))
    worker.onerror=e=>{if(!signal.aborted)fail(e)}
    worker.onmessage=({data})=>{
@@ -133,8 +108,8 @@ export function createCameraSession(root,$,ui,readTracking,signal){
     if(data.ready){
      session.ready=true
      root.dataset.inference='WebGPU'
-     hands.start(init)
-     hmr.start(pose)
+     if(!faceOnly.checked)hands.start(session)
+     hmr.start(pose,faceOnly.checked)
      if(!driver)msg('摄像头已就绪 · 角色显示后自动跟踪',3000)
      connect()
      return
@@ -145,7 +120,7 @@ export function createCameraSession(root,$,ui,readTracking,signal){
     glr.sample(data)
     hmr.sample(data,now)
    }
-   worker.postMessage({init},[init.locator,init.person,init.landmarks])
+   worker.postMessage({init},[init.locator,init.person,init.landmarks].filter(Boolean))
   }catch(error){if(!signal.aborted)fail(error)}
  }
  button.onclick=start

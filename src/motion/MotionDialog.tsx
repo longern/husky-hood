@@ -52,8 +52,8 @@ export function MotionDialog({store}: {store: Store}) {
     <button id="liveHome" title="返回头套" aria-label="返回头套" autoFocus onClick={close}>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" /></svg>
     </button>
-    <div id="liveNotice" role="status" hidden={state === 'ready'}>
-      <span id="liveMessage">{state === 'error' ? '动捕界面加载失败，请检查网络。' : '正在打开动捕界面…'}</span>
+    <div id="liveNotice" role="status" hidden={state === 'ready'} aria-label={state === 'loading' ? '正在打开动捕界面' : undefined}>
+      {state === 'error' && <span>动捕界面加载失败，请检查网络。</span>}
       {state === 'error' && <a href={assets.avatar.url} download="S18-Live-1.0.vrm">下载 VRM</a>}
       <button id="liveShellRetry" hidden={state !== 'error'} onClick={() => retry(i => i + 1)}>重新加载</button>
     </div>

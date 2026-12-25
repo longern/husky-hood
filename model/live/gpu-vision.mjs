@@ -162,9 +162,15 @@ export async function createTrackers(models,onError){
   if(models[kind])trackers[kind]=tracker(engine,kind,unpackTask(models[kind]))
  }
  if(models.person){
-  trackers.pose=tracker(engine,'pose',{
-   pose_detector:new DataView(models.person),pose_landmarks_detector:new DataView(models.landmarks)
-  })
+  // A face-only session can opt into pose later without rebuilding the
+  // shared WebGPU engine or interrupting an active face tracker.
+  trackers.setPose=graph=>{
+   if(trackers.pose)trackers.pose.replace(graph)
+   else trackers.pose=tracker(engine,'pose',{
+    pose_detector:new DataView(models.person),pose_landmarks_detector:new DataView(graph)
+   })
+  }
+  if(models.landmarks)trackers.setPose(models.landmarks)
  }
  if(models.locator){
   const detect=engine.network('face_detector',new DataView(models.locator))

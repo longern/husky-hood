@@ -7,10 +7,8 @@ import {yieldPreview} from './preview-setup.mjs'
 // The standalone player and the homepage both mount this scene.
 export async function mountLive(root,loading,capture,signal,ui){
 const $=id=>root.querySelector('#'+id)
-const label=$('loadLabel')
 let view
-const preview=await openPreview(loading,signal,
- text=>{if(!signal.aborted)label.textContent=text},()=>view?.onDeviceLost?.())
+const preview=await openPreview(loading,signal,()=>view?.onDeviceLost?.())
 signal.throwIfAborted()
 const {canvas,thread}=preview
 let rig=preview.rig
@@ -25,7 +23,7 @@ signal.addEventListener('abort',()=>{
  canvas.remove()
 },{once:true})
 
-let replacing=false,switching=false,activeDraw
+let replacing=false,switching=false,activeDraw,firstDraw
 function render(motion,mode){
  if(signal.aborted||switching)return
  const {width,height,ratio}=view
@@ -39,6 +37,8 @@ function render(motion,mode){
    current.shoulders=shoulders
    if(image&&!signal.aborted)$('portrait').getContext('2d').putImageData(image,0,0)
   })
+ firstDraw?.(activeDraw)
+ firstDraw=undefined
  return activeDraw
 }
 function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.044:0,draw=true){
@@ -50,8 +50,9 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.
 }
 view={ui,camera,controls,shadow:true,webgpu:rig.webgpu,get rig(){return rig},get vrm(){return preview.vrm},
  get switching(){return switching},setview,render,renderOnce:()=>render()}
-const file=$('vrmFile'),status=$('modelStatus'),enhanced=$('enhanced')
+const file=$('vrmFile'),status=$('modelStatus'),enhanced=$('enhanced'),notice=$('avatarNotice')
 const breeds=root.querySelectorAll('[data-breed]')
+const rings=ui.switchRings
 const optionalBreeds={
  shiba:{label:'柴犬',filename:'S18-Shiba-1.0.vrm'},
  tiger:{label:'白虎',filename:'S18-Tiger-1.0.vrm'},
@@ -75,11 +76,8 @@ function describe(breed,initial=false,data=null){
  if(!initial)enhanced.checked=rig.enhanced
  updateCorrection()
  root.dataset.vrm=rig.version
- status.classList.remove('error')
- status.textContent=''
 }
 describe('husky',true)
-label.textContent='正在绘制角色…'
 await yieldPreview(signal)
 const {changed,driver}=await bindMotion(root,view,capture,signal)
 await activeDraw
@@ -90,54 +88,71 @@ function updateCorrection(){
  ui.correction()
 }
 enhanced.onchange=updateCorrection
-async function replace(local,breed='local'){
+let failed
+function clearFailure(){
+ if(failed){
+  failed.finish()
+  failed=undefined
+  status.textContent=''
+ }
+}
+async function replace(button,local){
  if(replacing||signal.aborted)return
  replacing=true
- for(const button of breeds)button.disabled=true
- $('importVRM').disabled=true
- status.classList.remove('error')
+ const breed=button.dataset.breed??'local'
  const selected=optionalBreeds[breed]
- status.textContent=selected?'正在准备'+selected.label+'…':'正在载入角色…'
+ const name=local?'本机 VRM':button.querySelector('span').textContent
+ clearFailure()
+ for(const control of rings.keys())control.disabled=true
+ const ring=rings.get(button)
+ ring.busy()
+ notice.textContent='正在加载'+name
  try{
   // Keep rendering the current avatar while the selected file is in flight.
-  const data=local??await (selected?ui.loadBreed(breed,(n,hit)=>{
-   if(!signal.aborted)status.textContent=(hit?'正在读取'+selected.label+'缓存':'正在下载'+selected.label)+' · '+n+'%'
-  }):loading)
+  const data=local??await (selected?ui.loadBreed(breed,ring.update):loading)
   if(signal.aborted)return
   switching=true
-  status.textContent='正在载入角色…'
+  ring.busy()
   await activeDraw
   signal.throwIfAborted()
   const next=await preview.load(data)
   if(signal.aborted)return
   rig=next
   changed()
+  // Let the motion loop present the new rig in the current pose. A parsed
+  // VRM alone is not ready to replace the selection or its portrait.
+  switching=false
+  await new Promise(resolve=>{firstDraw=resolve})
+  if(signal.aborted)return
   describe(breed,false,data)
+  ring.finish()
+  notice.textContent='已切换到'+name
   if(!local)ui.character(false)
  }catch(error){
   if(signal.aborted)return
   console.warn('VRM load failed',error)
-  status.classList.add('error')
-  status.textContent=local?'无法打开，请选择自带贴图的有效 VRM 文件。已保留当前角色。':'切换失败，已保留当前角色。'
+  ring.fail()
+  failed=ring
+  if(local)status.textContent='无法打开，请选择自带贴图的有效 VRM 文件。已保留当前角色。'
+  else notice.textContent=name+'加载失败，轻点角色重试'
  }finally{
   replacing=switching=false
-  $('importVRM').disabled=false
-  for(const button of breeds)button.disabled=false
+  for(const control of rings.keys())control.disabled=false
  }
 }
 $('importVRM').onclick=()=>file.click()
-file.onchange=()=>{const local=file.files[0];file.value='';if(local)replace(local)}
+file.onchange=()=>{const local=file.files[0];file.value='';if(local)replace($('importVRM'),local)}
 for(const button of breeds)button.onclick=()=>{
- const breed=button.dataset.breed
- if(breed===root.dataset.breed)ui.character(false)
- else replace(null,breed)
+ if(button.dataset.breed!==root.dataset.breed)return replace(button)
+ clearFailure()
+ ui.character(false)
 }
 root.addEventListener('dragover',e=>e.preventDefault(),{signal})
 root.addEventListener('drop',e=>{
  e.preventDefault()
  if(!e.dataTransfer.files.length||root.classList.contains('hide'))return
  ui.character(true)
- replace(e.dataTransfer.files[0])
+ replace($('importVRM'),e.dataTransfer.files[0])
 },{signal})
 return view
 }

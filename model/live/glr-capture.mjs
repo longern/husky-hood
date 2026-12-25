@@ -3,14 +3,14 @@ import {createFitView} from './gnm-view.mjs'
 
 // Exactly one selected face source. The shared tracking worker supplies a
 // box for GLR, or runs MediaPipe, while the pose pipeline stays live.
-export function createGlrCapture(root,$,readTracking,msg,emit,reset){
+export function createGlrCapture(root,$,readTracking,msg,emit,reset,faceSource=()=>{}){
  const inspector=createFitView($)
  const mode=$('faceModel'),status=$('faceStatus'),half=$('half'),halfRow=$('halfRow')
  const usesGlr=()=>mode.value==='glr'||mode.value==='gnm'
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  // Bootstrap only the two open-lid references, independently of the
  // explicit pose/gaze calibration. One bad frame must not define rest.
- let lastSample,faceHz=0,eyeRest
+ let lastSample,eyeRest
  const openings=[]
  function learnEyes({l,r,yaw,pitch,xr},interval){
   if(eyeRest||neutral)return
@@ -36,7 +36,6 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   previous=0
   epoch++
   lastSample=eyeRest=null
-  faceHz=0
   openings.length=0
   reset()
  }
@@ -62,6 +61,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   console.warn('Face tracking unavailable',error)
   release()
   const other=usesGlr()?'MediaPipe':'GLR-Small'
+  faceSource('error')
   show('加载或推理失败 · 可切换到 '+other)
   msg('面部追踪不可用，请检查网络与 WebGPU 支持',3200)
  }
@@ -72,6 +72,7 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
  async function sync(){
   release()
   if(!started)return
+  faceSource('loading')
   session=new AbortController()
   const {signal}=session
   try{
@@ -84,7 +85,8 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     }
     root.dataset.faceModel='mediapipe'
     ready=true
-    show('跟踪中')
+    faceSource('')
+    show('')
     return
    }
    show('正在加载 GLR-Small')
@@ -106,7 +108,8 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
      inspector?.ready(data.surface)
      ready=true
      root.dataset.faceModel=mode.value
-     show('WebGPU 已就绪 · 请正对镜头')
+     // Don't ask the user to move until the first crop or an explicit miss.
+     show('')
      return
     }
     pending=false
@@ -117,18 +120,16 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
      lastSample=recent=null
      inspector?.update(null)
      emit(null)
-     show(data.sample?'GLR 延迟过高 · 已丢帧':'请正对镜头')
+     faceSource(data.sample?'slow':'')
+     show(data.sample?'GLR 延迟过高 · 已丢帧':'')
      return
     }
     recent=data.sample
     const interval=now-previous
     const prev=interval<420?lastSample:null
-    faceHz=previous&&interval>0&&interval<1000
-     ? (faceHz ? .72*faceHz+.28*1000/interval : 1000/interval) : 0
-    const hz=Math.round(faceHz)
-    if(!previous)msg('GLR-Small 已启用 · 请睁眼、闭嘴后校准',3200)
     previous=now
-    show((hz?hz+' fps':'跟踪中')+(neutral?'':' · 请校准'))
+    faceSource('')
+    show('')
     learnEyes(recent,interval)
     const f=solveGLR(recent,neutral,eyeRest)
     // Reject isolated wink and protrusion spikes before the animation
@@ -153,7 +154,8 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
   inspector?.update(null)
   worker.postMessage({solver:mode.value})
   root.dataset.faceModel=mode.value
-  show('请正对镜头 · 重新校准')
+  faceSource('')
+  show('')
  }
  if(half)half.onchange=sync
  release()
@@ -184,11 +186,11 @@ export function createGlrCapture(root,$,readTracking,msg,emit,reset){
     lastSample=recent=null
     inspector?.update(null)
     emit(null)
-    show('等待面部入镜')
+    faceSource('')
+    show('')
     return
    }
    pending=true
-   if(!previous)show('正在识别第一帧')
    wait(60000)
    try{worker.postMessage({crop,time,roi,epoch,inspect:!!inspector?.active},[crop])}
    catch(e){crop.close();failed(e)}

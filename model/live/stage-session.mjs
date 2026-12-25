@@ -1,4 +1,5 @@
 import {createCameraSession} from './camera-session.mjs'
+import {loadRing} from './load-ring.mjs'
 import {bindStage} from './stage-ui.mjs'
 
 // Bind the interface once. Only the renderer is replaced on preview retry.
@@ -7,39 +8,32 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
  const $=id=>root.querySelector('#'+id)
  const ui=bindStage(root,$,signal)
  ui.loadBreed=(key,progress)=>loadAvatar(signal,progress,key)
+ const picker=root.querySelectorAll('#avatarControls [data-breed],#importVRM')
+ ui.switchRings=new Map(Array.from(picker,button=>[button,loadRing(button,signal,$('avatarToggle'))]))
  const capture=createCameraSession(root,$,ui,readTracking,signal)
- const save=$('downloadVRM'),note=$('downloadStatus'),retry=$('liveRetry')
- const label=$('loadLabel'),progress=$('loadProgress')
+ const save=$('downloadVRM'),retry=$('liveRetry')
+ const previewRing=loadRing($('loadProgress'),signal),saveRing=loadRing(save,signal)
  const transfer=new AbortController()
- let model,blob,preview,failed=false,percent=0,frame=0
+ let model,blob,preview,percent
  signal.addEventListener('abort',()=>{
-  cancelAnimationFrame(frame)
   preview?.abort()
   if(!save.disabled)transfer.abort()
  },{once:true})
 
  function avatar(){
   if(!model){
-   percent=0
    model=loadAvatar(transfer.signal,(n,hit)=>{
+    if(hit||signal.aborted)return
     percent=n
-    if(frame||signal.aborted)return
-    frame=requestAnimationFrame(()=>{
-     frame=0
-     if(save.disabled)note.textContent='正在准备下载 · '+percent+'%'
-     if(failed||signal.aborted)return
-     progress.value=percent
-     progress.hidden=false
-     label.textContent=(hit?'正在读取角色缓存':'正在加载角色')+' · '+percent+'%'
-    })
-   }).finally(()=>{cancelAnimationFrame(frame);frame=0}).then(data=>{
+    if(save.disabled)saveRing.update(n)
+    if(root.dataset.phase==='loading')previewRing.update(n)
+   }).then(data=>{
     blob=data
-    if(!failed&&!signal.aborted){
-     label.textContent='正在初始化预览…'
-     progress.hidden=true
-    }
+    percent=undefined
+    if(!signal.aborted&&root.dataset.phase==='loading')previewRing.busy()
     return data
    },error=>{
+    percent=undefined
     model=undefined
     throw error
    })
@@ -49,7 +43,8 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
 
  save.onclick=async()=>{
   save.disabled=true
-  note.textContent=blob?'':'正在准备下载 · '+percent+'%'
+  saveRing.busy()
+  if(percent!=null)saveRing.update(percent)
   try{
    const selected=ui.selectedFile
    const data=selected?.data??blob??await avatar()
@@ -58,9 +53,11 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
    link.download=selected?.filename??'S18-Live-1.0.vrm'
    link.click()
    setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-   note.textContent=''
+   saveRing.finish()
+   $('avatarNotice').textContent='已开始下载 VRM'
   }catch{
-   note.textContent='下载失败，请检查网络后重试。'
+   saveRing.fail()
+   $('avatarNotice').textContent='下载失败，请重试'
   }finally{
    save.disabled=false
   }
@@ -69,12 +66,13 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
  async function start(){
   const attempt=new AbortController()
   preview=attempt
-  failed=false
   root.dataset.phase='loading'
   capture.enable()
-  retry.hidden=progress.hidden=true
+  retry.hidden=true
+  $('loadLabel').textContent=''
+  previewRing.busy()
+  if(percent!=null)previewRing.update(percent)
   $('engineName').textContent='准备中'
-  label.textContent=blob?'正在初始化预览…':'正在加载角色…'
   try{
    // Download and initialize the independent renderer in parallel. Observe
    // both promises immediately so either failure can unlock the retry UI.
@@ -85,20 +83,19 @@ export function startStudio(root,{loadAvatar,loadRenderer,readTracking,signal,on
    }),data])
    signal.throwIfAborted()
    root.dataset.phase='ready'
-   $('loading').hidden=true
+   previewRing.finish()
    ui.motionLabel()
-   for(const button of root.querySelectorAll('[data-breed]'))button.disabled=false
-   $('importVRM').disabled=$('clean').disabled=false
+   for(const button of picker)button.disabled=false
+   $('clean').disabled=false
    onReady?.(view)
   }catch(error){
    if(signal.aborted)return
-   failed=true
    attempt.abort()
    root.dataset.phase='error'
    $('engineName').textContent='预览不可用'
    capture.disable()
-   progress.hidden=true
-   label.textContent=model?'预览启动失败，仍可下载 VRM':'角色加载失败，请检查网络后重试'
+   previewRing.finish()
+   $('loadLabel').textContent=model?'预览启动失败，仍可下载 VRM':'角色加载失败，请检查网络后重试'
    retry.hidden=false
    console.warn('Motion preview failed',error)
   }

@@ -31,7 +31,7 @@
   user-select:none;-webkit-user-select:none;
 }
 .studio *, .studio *::before,.studio *::after { box-sizing:border-box }
-[hidden],.studio.hide .ui,.studio:not(.hide) #back { display:none!important }
+[hidden],.studio:not(.hide) #back { display:none!important }
 button,select,input {color:inherit;font:inherit;margin:0;cursor:pointer}
 button {
   background:transparent;border:0;display:inline-flex;justify-content:center;
@@ -42,7 +42,7 @@ button {
 button:disabled,input:disabled,select:disabled {opacity:.48;cursor:default}
 button:active:not(:disabled) {transform:scale(.97)}
 :focus-visible {outline:3px solid #8b80ff;outline-offset:2px}
-svg:not(.mark) {
+svg:not(.mark,.ringGlyph) {
   display:block;width:19px;height:19px;flex:none;stroke:currentColor;
   stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none
 }
@@ -98,7 +98,10 @@ header {
   box-shadow:var(--float);border:1px solid var(--rule);border-radius:19px
 }
 #avatarControls .identity {margin:0 4px 6px;padding:6px 4px 12px;border-bottom:1px solid var(--rule)}
-#avatarControls button {height:43px;width:100%;justify-content:flex-start;gap:11px;font-size:14px}
+#avatarControls button {
+  height:43px;width:100%;justify-content:flex-start;gap:11px;font-size:14px;
+  transition-property:background,color,box-shadow,transform,opacity
+}
 #avatarControls button svg {color:#5e637b}
 #avatarControls .breeds {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,66px),1fr));
@@ -111,7 +114,7 @@ header {
 }
 #avatarControls .breeds svg {width:34px;height:34px}
 #avatarControls .breeds [aria-pressed=true] {color:var(--accent);background:var(--tint);cursor:default}
-#avatarControls [role="status"]:not(:empty) {padding:0 10px 6px}
+#avatarControls #modelStatus:not(:empty) {display:block;padding:0 10px 6px;color:#b83f45}
 #zoomSteps button {width:38px;padding:0}
 #zoomSteps #scale {width:48px;font-variant-numeric:tabular-nums;font-size:13px}
 #zoomToggle[aria-expanded=true] {background:var(--tint);color:var(--accent)}
@@ -154,8 +157,7 @@ header {
 }
 #dock #cam.on {background:#c93848}
 #cam:not(.on) .slash,#motion svg path {display:none}
-#motion[data-state="pause"] .pause,#motion[data-state="play"] .play,
-#motion[data-state="calibrate"] .calibrate {display:block}
+#motion[data-state="pause"] .pause,#motion[data-state="play"] .play {display:block}
 #gestureMenu #motion {
   grid-column:1/-1;flex-direction:row;gap:7px;box-shadow:none;
   border:0;background:#ebeef5;min-width:0;height:44px
@@ -195,15 +197,47 @@ header {
 #loading {
   position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
   display:grid;justify-items:center;gap:12px;text-align:center;
-  width:min(330px,90%);color:#565872;font-size:14px
+  width:min(330px,90%);color:#565872;font-size:14px;pointer-events:none
 }
 .dark #loading {color:white}
 #liveRetry {color:var(--ink);pointer-events:auto}
-#loadProgress {height:6px;border:0;width:180px;border-radius:5px;background:#d6dbec;accent-color:var(--accent)}
-#loadProgress::-webkit-progress-bar {background:#d6dbec;border-radius:5px}
-#loadProgress::-webkit-progress-value {background:var(--accent);border-radius:5px}
-#downloadStatus:not(:empty) {display:block;margin-top:8px;color:var(--accent)}
-.studio[data-phase="loading"] #loading::before {content:"";display:block;width:26px;height:26px;border-radius:50%;border:3px solid #e1e0f7;border-top-color:var(--accent);animation:turn 1s linear infinite}
+#loadLabel:empty,.studio[data-phase=error] #loadProgress {display:none}
+.studio[data-phase=ready] #loading {visibility:hidden;transition:visibility 160ms}
+/* Byte progress and the indeterminate arc share a track. Use a short
+   appearance delay for cache hits, never a minimum wait on completion. */
+.loadRing {
+  display:block;width:24px;aspect-ratio:1;flex:none;pointer-events:none;
+  color:var(--accent);opacity:0;transition:opacity 150ms ease-out
+}
+#loadProgress .loadRing {width:38px}
+.studio.dark #loadProgress .loadRing {color:#fff}
+.studio:has(#avatarControls:not([hidden]) #downloadVRM[aria-busy]) #loadProgress .loadRing {
+  opacity:0;transition-delay:0s
+}
+.avatarIcon {position:relative;display:grid;place-items:center;flex:none}
+.avatarIcon .loadRing {position:absolute;width:40px}
+#avatarToggle .loadRing {width:28px}
+#avatarControls button>.loadRing {margin-left:auto}
+.loadRing .ringGlyph,#avatarControls .loadRing .ringGlyph {display:block;width:100%;height:100%;color:inherit}
+.loadRing .rail {opacity:.19}
+.loadRing :is(.amount,.spin,.retry) {opacity:0;transform-origin:center;transition:opacity 130ms ease-out}
+.loadRing .amount {stroke-dashoffset:var(--remaining,100)}
+[data-load=transfer] .amount {
+  transition:stroke-dashoffset 180ms cubic-bezier(.25,.65,.35,1),opacity 130ms ease-out
+}
+.loadRing :is(.amount,.spin) {rotate:-90deg}
+[data-load=transfer] .amount,[data-load=busy] .spin,[data-load=retry] .retry {opacity:1}
+[data-load=busy] .spin {animation:turn .85s linear infinite}
+[data-load=retry] .rail {opacity:0}
+button[data-load]:disabled {opacity:1}
+[data-load] .loadRing {opacity:1;transition-delay:120ms}
+[data-load=retry] .loadRing {transition-delay:0s}
+.avatarIcon>svg {transition:opacity 150ms ease-out}
+[data-load] .avatarIcon>svg {opacity:.24;transition-delay:120ms}
+[data-load=retry] .avatarIcon>svg {opacity:.12;transition-delay:0s}
+#avatarToggle .loadRing,#avatarToggle .avatarIcon>svg {transition-delay:0s}
+#avatarToggle[aria-expanded=true] .loadRing {opacity:0}
+#avatarToggle[aria-expanded=true] .avatarIcon>svg {opacity:1}
 @keyframes turn { to{transform:rotate(360deg)} }
 .glass {
   border:1px solid #ffffffd9;background:rgba(255,255,255,.83);color:var(--ink);
@@ -221,7 +255,7 @@ header {
   }
 }
 .studio[data-phase="loading"] button {transition:none}
-.feedback,#back {position:absolute}
+.feedback {position:absolute}
 .feedback {
   top:var(--edge);left:max(var(--edge),var(--left));bottom:max(100px,var(--bottom) + 80px);
   display:flex;flex-direction:column;gap:10px;align-items:flex-start;pointer-events:none;
@@ -239,20 +273,48 @@ header {
 #mode i {background:var(--accent);box-shadow:0 0 0 4px #6252ee19}
 #mode i.active {background:#16ae81;box-shadow:0 0 0 4px #10b5801d}
 .studio[data-paused] #mode i {background:#8a8fa1;box-shadow:none}
-.studio.hide {display:block}
-.studio.hide #viewport {height:100%;width:100%}
-#back {right:max(16px,var(--right));top:max(16px,var(--top));background:#ffffffed;opacity:0;pointer-events:none}
-#back:focus-visible,#back.visible {opacity:1;pointer-events:auto}
+/* Clean capture. Keep mobile layout boxes in place so the camera's
+   framing is identical before and after entering the locked view. */
+.studio.hide .ui,.studio.hide .ui * {
+  transition:none!important;visibility:hidden!important;pointer-events:none!important
+}
+.studio.hide #viewport {width:100%;height:100%;touch-action:none;cursor:none;-webkit-touch-callout:none}
+.studio.hide #viewport>canvas {pointer-events:none}
+@media(min-width:761px) and (min-height:531px) {
+  .studio.hide {display:block}
+  .studio.hide #viewport {position:absolute;inset:0}
+}
+#back,#avatarNotice {
+  position:absolute;width:1px;height:1px;clip-path:inset(50%);padding:0;overflow:hidden;
+  pointer-events:none
+}
+#clean .next {display:none}
+#cleanPrompt {
+  width:min(calc(100% - 44px),306px);padding:22px 0 0;margin:auto;
+  text-align:center;border-radius:26px;border:0;background:var(--group,#fff);color:var(--ink);
+  box-shadow:var(--float);overflow:hidden
+}
+#cleanPrompt::backdrop {background:#06070a4a}
+#cleanPrompt strong {font-size:17px;font-weight:600}
+#cleanPrompt p {font-size:14px;color:var(--ink);padding:6px 16px 20px;line-height:1.5}
+#cleanPrompt>div {display:flex;border-top:1px solid var(--rule)}
+#cleanPrompt button {height:50px;font-size:16px;font-weight:400;flex:1;color:var(--accent);border-radius:0}
+#cleanPrompt #cleanStart {border-left:1px solid var(--rule);font-weight:600}
+#cleanPrompt button:active {background:var(--fill,#f1f2f7);transform:none}
+#guide {
+  position:absolute;bottom:0;left:0;width:max-content;max-width:min(420px,100cqw - 2 * var(--edge));
+  padding:10px 16px;border-radius:18px;display:flex;align-items:center;gap:14px;font-weight:500
+}
+#guide:has(#quickCalibrate:not([hidden])) {padding:6px 6px 6px 16px}
+#quickCalibrate {pointer-events:auto;color:white;background:var(--accent);height:41px}
 #readout {display:contents}
-#signals,#measures {pointer-events:auto;border-radius:12px;font-size:12px}
+#signals,#measures {pointer-events:auto;border-radius:14px;font-size:12px}
 #signals {padding:0 13px;height:40px;gap:12px}
-#signals[aria-expanded="true"] {color:#5043ce}
-#measures {padding:8px 12px 12px;width:204px;overflow:auto;overscroll-behavior:contain}
+#signals[aria-expanded="true"] {color:var(--accent)}
+#measures {padding:10px 14px 14px;width:260px;overflow:auto;overscroll-behavior:contain}
 #stats,#stats span {display:flex;align-items:center;gap:5px}
 #stats {gap:12px}
-#measures #stats {grid-column:1/-1;justify-content:space-between;gap:7px;border-bottom:1px solid var(--rule);padding:3px 0 9px;margin-bottom:6px}
-#measures #stats span {white-space:nowrap}
-#measures #stats #fps {margin-left:auto}
+#stats span {white-space:nowrap}
 #signals svg {width:14px;transition:transform .2s}
 #signals[aria-expanded="true"] svg {transform:rotate(180deg)}
 #fps {font-variant-numeric:tabular-nums;min-width:32px;white-space:nowrap}
@@ -265,27 +327,47 @@ header {
 #measures meter {width:70%;height:9px;accent-color:var(--accent)}
 meter::-webkit-meter-bar {border:0;background:#d9dceb}
 meter::-webkit-meter-optimum-value {background:var(--accent)}
-#input {display:block;width:100%;border-radius:10px;transform:scaleX(-1)}
+#input {display:block;width:100%;max-height:190px;object-fit:contain;border-radius:12px;transform:scaleX(-1)}
 #input.off {position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
-@container (max-width:760px){
-  .expanded #signals {margin-top:12px}
-  .feedback {gap:6px}
-  #signals {height:36px}
-  #measures {
-    position:absolute;bottom:0;width:min(330px,100cqw - 2 * var(--edge));max-height:60%;
-    display:grid;grid-template-columns:1fr auto;column-gap:12px
-  }
-  #measures label,#handLine,.inspectButtons {grid-column:1;margin:4px 0}
-  #input:not(.off) {grid-area:1/2/6/3;width:clamp(90px,34cqw,135px);align-self:center;max-height:150px;object-fit:cover}
-}
-.inspectButtons {display:flex;gap:5px;margin-top:6px;grid-column:1/-1}
-.inspectButtons button {flex:1;padding:0 4px;font-size:12px;height:34px}
+.monitorHead,.summary {display:none}
+.inspectButtons,.monitorActions {display:flex;gap:7px;margin-top:10px}
+.inspectButtons:has(#inspect3d[hidden]) {display:none}
+#measures button {flex:1;padding:0 4px;font-size:13px;height:36px;gap:6px}
+.monitorActions button {background:var(--fill,#eeeef4);border-radius:12px}
+.monitorActions #monitorCalibrate {background:var(--tint);color:var(--accent)}
+.monitorActions svg {width:16px;height:16px}
 #gnmView {display:block;width:100%;height:auto;border-radius:10px;touch-action:none;cursor:ew-resize}
-#measures:has(#gnmView:not([hidden])) {display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;width:min(352px,100cqw - 2 * var(--edge));padding:8px}
+#measures:has(#gnmView:not([hidden])) {width:min(352px,100cqw - 2 * var(--edge))}
 #measures:has(#gnmView:not([hidden])) :is(label,#handLine) {display:none}
-#measures:has(#gnmView:not([hidden])) #input:not(.off) {grid-area:1/2;width:clamp(64px,21cqw,96px);height:100%;max-height:131px;object-fit:cover}
-#measures:has(#gnmView:not([hidden])) .inspectButtons {margin:6px 0 0;grid-column:1/-1}
+@media(min-width:761px) and (min-height:531px){
+  #measures {max-height:calc(100% - 104px)}
+  #measures:has(#gnmView:not([hidden])) #input:not(.off) {max-height:110px;margin-bottom:8px}
+  .feedback:has(#measures:not([hidden])) #guide:has(#quickCalibrate:not([hidden])) {display:none}
+  .feedback:has(#guide:not([hidden]) #quickCalibrate[hidden]) #measures {max-height:calc(100% - 174px)}
+  .studio:has(.actions button[aria-expanded=true]) #guide {display:none}
+  .studio[data-camera=setup] #measures {width:224px}
+}
 
+/* A single settings stack preserves the same selectors and model state
+   while moving between its root and the advanced tracking page. */
+.settingRow {
+  width:100%;justify-content:flex-start;padding:0;gap:9px;min-height:42px;
+  font-weight:500;border-radius:0
+}
+.settingRow .next {width:15px;height:15px;stroke-width:2.6;color:var(--muted)}
+#settingsStatus {margin-left:auto;font-weight:400;color:var(--secondary)}
+#settingsCalibrate,#modelsBack {color:var(--accent)}
+#modelsBack {padding:0 4px 0 0;font-size:15px;gap:4px}
+#modelsBack svg {transform:rotate(180deg)}
+#modelsOpen {justify-content:space-between;margin-top:var(--space);border-top:1px solid var(--rule)}
+#models .pick>small {grid-column:1/-1;margin:6px 0;color:var(--secondary);overflow-wrap:anywhere}
+#models .pick>small:empty,#handStatus:empty,#trackingMain:has(#faceOnly:checked) #handStatus {display:none}
+#trackingMain:has(#faceOnly:checked) .switch:not(:has(#faceOnly)) {display:none}
+#handStatus:not(:empty),#modelHint {padding-inline:3px;margin:8px 0 0}
+#panel:has(#models:not([hidden])) .pages {scroll-padding-top:8px}
+#panel:has(#models:not([hidden])) .panelTitle {position:relative;justify-content:center;min-height:40px}
+#modelsBack {position:absolute;left:0}
+#panel:has(#models:not([hidden])) #panelClose {position:absolute;right:0}
 /* Inspector */
 #panel {
   grid-area:panel;width:calc(var(--side) + var(--right));min-height:0;
@@ -304,8 +386,6 @@ meter::-webkit-meter-optimum-value {background:var(--accent)}
 .name {flex:1;min-width:0}
 #modelName {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;font-size:15px;font-weight:650;letter-spacing:-.15px}
 #modelVersion {display:block;margin-top:2px}
-#modelStatus:not(:empty) {display:block;margin-top:9px}
-#modelStatus.error {color:#b83f45}
 [role="tablist"] {
   display:flex;gap:3px;padding:4px;background:#f1f2f7;
   margin:0 var(--pad);border-radius:14px
@@ -348,7 +428,7 @@ h2:not(:first-child),#enhanceRow {border-top:1px solid var(--rule);margin-top:va
 #tracking .pick a:hover {text-decoration:underline}
 .line label {white-space:nowrap;font-weight:500}
 .line small {text-align:right;line-height:1.5;font-variant-numeric:tabular-nums}
-[data-face-model="glr"] #faceStatus,[data-face-model="gnm"] #faceStatus,[data-body-model="hmr"] #bodyStatus {color:#078064}
+
 #halfRow {grid-column:1/-1;margin-top:10px}
 .pick+.pick {margin-top:calc(var(--space) - 4px)}
 .select {position:relative}
@@ -543,37 +623,56 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   #avatarControls button svg {color:inherit}
   #avatarControls .breeds button {align-items:center;justify-content:center}
   #avatarControls .breeds [aria-pressed=true] {background:var(--tint)}
-  #modelStatus.error {color:#dc3545}
-  .dark #modelStatus.error {color:#ff8989}
-  #avatarControls #clean {
-    margin:5px 0 0;border-top:1px solid var(--rule);border-radius:0 0 12px 12px;
-    padding-top:4px;height:47px
-  }
-  #avatarControls #clean::before {display:none}
-  #avatarControls #clean span {display:inline}
+  .dark #avatarControls #modelStatus:not(:empty) {color:#ff8989}
+  #avatarToggle .loadRing {width:36px}
 
-  /* Keep the resting stage clear, but never obscure a camera request or error. */
-  .studio:not([data-camera],[data-notice]) .feedback,#signals {display:none}
-  .feedback .glass,#back {background:var(--menu);border:0;color:var(--ink);box-shadow:var(--float)}
-  #back {height:44px;border-radius:24px;top:var(--nav-top);right:max(var(--right),var(--edge))}
+
+  /* The live title is the status control. Guidance belongs near the
+     thumb, with at most one message or call to action visible. */
+  #signals,.studio #mode,.studio:is([data-camera=setup],[data-camera=tracking]) .mobileTitle {display:none}
+  .feedback .glass {background:var(--menu);border:0;color:var(--ink);box-shadow:var(--float)}
   .studio .feedback {
-    top:calc(var(--nav-top) + var(--nav-size) + 10px);bottom:var(--dock);
-    align-items:center;left:var(--edge);right:var(--edge)
+    top:var(--nav-top);bottom:var(--dock);align-items:center;
+    left:max(var(--edge),var(--left));right:max(var(--edge),var(--right))
   }
-  .studio #mode {border-radius:24px;font-size:13px;min-height:36px;padding:6px 14px;gap:9px;max-width:100%}
-  .studio #mode:enabled {min-height:44px;padding-right:11px}
-  #measures {border-radius:22px;max-height:min(max(60%,270px),calc(100% - 56px))}
-  #measures meter::-webkit-meter-bar {background:var(--track)}
-  #handLine>span:first-child {display:flex;align-items:center;gap:5px}
-  .inspectButtons button.secondary,#liveRetry {
-    border:0;border-radius:24px;box-shadow:none;background:var(--fill);height:44px;
-    color:var(--ink)
+  .studio:is([data-camera=setup],[data-camera=tracking]) #mode {
+    display:flex;height:var(--nav-size);flex:none;font-size:clamp(17px,4.25vw,19px);
+    font-weight:600;line-height:1.2;padding:0 12px;gap:6px;max-width:calc(100% - 96px);
+    background:transparent;box-shadow:none;text-shadow:0 1px 6px var(--menu)
+  }
+  #mode i {display:none}
+  #mode .chevron {width:14px;height:14px;color:var(--secondary);stroke-width:2.5}
+  .studio #guide {
+    font-size:15px;position:absolute;bottom:0;left:auto;max-width:100%;border-radius:30px;
+    text-align:center;line-height:1.5;padding:12px 18px
+  }
+  .studio #guide:has(#quickCalibrate:not([hidden])) {padding:7px 7px 7px 19px}
+  #quickCalibrate {border-radius:24px;height:44px;gap:6px;font-size:16px;background:#066ce6}
+  .studio:has(.actions button[aria-expanded=true],#measures:not([hidden]),#settingsDrawer[open],#cleanPrompt[open]) #guide {display:none}
+  .studio #measures {
+    position:absolute;bottom:0;width:min(360px,100%);max-height:calc(100% - var(--nav-size) - 10px);
+    border-radius:25px;padding:6px 16px 16px;display:flex;flex-direction:column;overflow:hidden
+  }
+  /* Both actions stay reachable even with the camera and metrics open. */
+  #monitorBody {position:relative;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  #measures :is(.monitorHead,.monitorActions) {flex:none}
+  .monitorHead,.summary {display:flex;align-items:center;justify-content:space-between}
+  .monitorHead strong {font-weight:600;font-size:17px}
+  #measures .monitorHead button {flex:none;font-size:15px;font-weight:500;color:var(--accent);padding:0}
+  .summary {font-size:13px;color:var(--secondary);padding:10px 0;gap:8px;border-block:1px solid var(--rule)}
+  .summary strong {display:block;font-weight:550;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
+  #measures button {font-size:14px;height:44px;border-radius:24px}
+  #measures button svg {width:18px;height:18px}
+  #measures .inspectButtons button,#liveRetry {
+    border:0;border-radius:24px;box-shadow:none;background:var(--fill);height:44px;color:var(--ink)
   }
   #liveRetry {background:var(--menu);box-shadow:var(--float)}
   #measures button[aria-pressed=true] {color:var(--accent);background:var(--tint)}
-  .studio[data-camera="setup"] #stats {display:none}
-  #measures #input:not(.off) {grid-row:2/7}
-  #measures:has(#gnmView:not([hidden])) #input:not(.off) {grid-row:2}
+  #measures label,#handLine {font-size:14px;margin:9px 0}
+  #measures meter::-webkit-meter-bar {background:var(--track)}
+  #handLine>span:first-child {display:flex;align-items:center;gap:5px}
+  #measures #input:not(.off),#measures #gnmView {max-height:min(26dvh,178px);margin-top:10px;object-fit:contain}
+  #measures #input:not(.off) {background:#17171c}
   .studio:has(#panel:not([hidden])) #readout {display:none}
 
   .studio .actions {
@@ -648,6 +747,13 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   #framingOptions :is(#zero,#fullscreen) svg {width:17px;height:17px}
   #framingOptions #zero span {display:inline}
+  #framingOptions #clean {
+    grid-column:1/-1;flex-direction:row;gap:11px;font-size:15px;
+    border-radius:0 0 18px 18px;border-top:1px solid var(--rule);margin:2px 0 0;
+    height:49px;padding:5px 11px 0
+  }
+  #framingOptions #clean::before {display:none}
+  #framingOptions #clean .next {display:block;width:16px;stroke-width:2.5;margin-left:auto;color:var(--secondary)}
   .studio:not([data-phase=ready]) #zero {display:none}
   .studio:not([data-phase=ready]) #framingOptions #fullscreen {grid-column:1/-1}
   #portrait {width:40px;height:40px}
@@ -676,9 +782,18 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   #settingsDrawer #panel {
     display:flex!important;flex:none;width:100%;border:0;padding:0;
     --space:16px;--inset:14px;
-    height:min(calc(492px + var(--bottom)),76dvh);max-height:calc(100% - var(--top) - 12px);
+    height:min(calc(528px + var(--bottom)),80dvh);max-height:calc(100% - var(--top) - 12px);
     border-radius:34px 34px 0 0;background:var(--sheet);box-shadow:0 -5px 28px #10163114;
-    transform:var(--slide,none);transition:transform var(--duration) var(--curve)
+    transform:var(--slide,none);transition:transform var(--duration) var(--curve),height 180ms ease-out
+  }
+  /* Keep the mouth visible while tuning expression response. */
+  @media(orientation:portrait){
+    #settingsDrawer #panel:has(#tuning:not([hidden]),#scene:not([hidden])) {
+      height:min(calc(450px + var(--bottom)),55dvh)
+    }
+    #settingsDrawer #panel:has(#models:not([hidden])) {
+      height:min(calc(390px + var(--bottom)),67dvh)
+    }
   }
   #settingsDrawer:has(#panel[hidden]) {
     --duration:195ms;--curve:cubic-bezier(.4,0,.6,1);--slide:translateY(105%);--reveal:0
@@ -688,7 +803,13 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   #grip,.panelTitle {touch-action:none;cursor:grab}
   #grip {display:block;height:22px;flex:none;padding-top:9px}
   #grip::after {content:"";display:block;width:38px;height:5px;border-radius:4px;background:var(--switch);margin:auto}
-  #settingsDrawer .panelTitle {font-size:17px;font-weight:600;margin:0 var(--pad) 8px}
+  #settingsDrawer .panelTitle {
+    font-size:17px;font-weight:600;margin:0 var(--pad) 8px;min-height:44px;position:relative;justify-content:center
+  }
+  #settingsDrawer #panelClose {position:absolute;right:0}
+  #settingsDrawer #modelsBack {height:44px}
+  #settingsDrawer [role="tab"] svg {display:none}
+  #settingsDrawer [role="tab"] {font-size:15px}
   /* Keep the visible close disc compact without shrinking its hit area. */
   #panelClose {
     width:44px;height:44px;position:relative;color:var(--ink);isolation:isolate;
@@ -734,7 +855,15 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   #panel .switch input:checked::after {background:#34c759}
   #panel .switch input:checked::before {transform:translateX(18px)}
-  #tracking .switch:not(#halfRow) small {display:inline;margin-left:7px;letter-spacing:0}
+  #tracking .settingRow {font-size:16px;height:48px;font-weight:400}
+  #tracking .settingRow+.settingRow {border-top:1px solid var(--rule)}
+  #tracking #modelsOpen {border:0;margin:0}
+  #tracking #modelsOpen:active,#tracking .settingRow:active {transform:none;color:var(--accent)}
+  #tracking #modelsOpen:focus-visible {outline-offset:-3px}
+  #trackingMain .settingGroup:last-child {margin-top:var(--space)}
+  #handStatus:not(:empty),#modelHint {padding-inline:var(--inset);font-size:13px;letter-spacing:0}
+  #models .pick>small {margin:0 0 9px;font-size:13px;letter-spacing:0}
+  #faceOnlyHint {margin:0;padding:0 0 12px}
   #tracking .switch>span {overflow-wrap:anywhere}
   #panel #halfRow {padding-block:7px}
 
@@ -744,11 +873,7 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
     align-items:center;margin:0
   }
   .pick+.pick {margin:0}
-  .pick .line {flex-wrap:wrap;margin:0}
-  .pick .line small {width:100%;text-align:left;font-size:12px;overflow-wrap:anywhere;margin-bottom:8px}
-  #tracking :is(#faceStatus,#bodyStatus) {color:var(--secondary)}
-  [data-face-model="glr"] #tracking #faceStatus,[data-face-model="gnm"] #tracking #faceStatus,
-  [data-body-model="hmr"] #tracking #bodyStatus {color:var(--success)}
+  .pick .line {margin:0}
   .select svg {display:none}
   .select::after {right:3px;border-color:var(--secondary);opacity:.75}
   #tracking select {
@@ -800,6 +925,12 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   #modelName {font-size:13px}
   #portrait {width:35px;height:35px;margin:0}
   #tracking select {padding-right:18px;letter-spacing:-.4px}
+  #models .pick {grid-template-columns:minmax(94px,1fr) minmax(0,1.65fr)}
+  #models .line .help {margin-left:-9px}
+  .studio #guide {font-size:14px;gap:9px}
+  #quickCalibrate {font-size:15px;padding:0 13px}
+  #measures button {font-size:13px}
+  #measures .summary strong {font-size:15px}
 }
 /* Keep the same five targets after rotation and clear landscape cutouts. */
 @media (max-height:530px) and (orientation:landscape),(max-width:760px) and (orientation:landscape) {
@@ -810,6 +941,15 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   .studio .actions {width:min(356px,100% - 18px);--popup-bottom:calc(100% + var(--overhang) + 6px)}
   .actions :is(#avatarToggle,#zoomToggle) .mobileOnly,.actions :is(#gestureToggle,#accessoryToggle) svg {width:22px}
+  .studio #framingOptions {
+    grid-template-columns:1fr 1fr 1.25fr;
+    max-height:calc(100dvh - var(--dock) - var(--nav-top) - var(--nav-size))
+  }
+  #framingOptions #clean {
+    grid-column:auto;gap:5px;height:44px;font-size:14px;padding:0;margin:0;
+    border:0;border-radius:24px;background:var(--fill)
+  }
+  #framingOptions #clean .next {display:none}
   .presets button,#zoomSteps button {font-size:13px}
   #settingsDrawer #panel {
     --space:12px;--pad:max(18px,var(--left),var(--right),calc((100vw - 580px) / 2));
@@ -817,34 +957,18 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   #settingsDrawer .panelTitle {margin-bottom:6px}
   #grip {height:16px;padding-top:6px}
-  #mode {font-size:11px}
-  #measures {max-height:calc(100% - 46px)}
-  /* In landscape the tracking pill takes the title's slot. The readout
-     can then sit beside the avatar, clear of both the face and the dock. */
-  .studio[data-camera=tracking] .mobileTitle {display:none}
-  .studio[data-camera=tracking] .feedback {
-    top:var(--nav-top);left:max(var(--edge),var(--left));right:max(var(--edge),var(--right))
+  .studio #measures {
+    left:0;width:min(316px,53%);padding:4px 12px 10px;transform-origin:bottom left
   }
-  .studio[data-camera=tracking] #mode {max-width:calc(100% - 110px)}
-  .studio[data-camera=tracking] #measures {
-    display:grid;position:absolute;top:calc(var(--nav-size) + 8px);bottom:auto;left:0;
-    width:min(294px,43%);max-height:calc(100% - var(--nav-size) - 8px);
-    grid-template-columns:minmax(0,1fr) auto;column-gap:8px;padding:8px 10px;
-    transform-origin:top left
+  #measures .monitorHead strong,#measures .summary strong {font-size:14px}
+  #measures .monitorHead button,#measures button {font-size:13px}
+  .summary {padding:5px 0;font-size:12px}
+  #measures label,#handLine {font-size:13px;margin:5px 0}
+  #measures:has(#input:not(.off),#metrics:not([hidden])) .summary {display:none}
+  #measures #input:not(.off),#measures #gnmView {
+    margin-top:0;max-height:clamp(56px,100dvh - var(--dock) - var(--nav-top) - var(--nav-size) - 130px,130px)
   }
-  #measures #stats {margin-bottom:4px;padding:0 0 5px;font-size:11px}
-  #measures :is(label,#handLine) {grid-column:1;margin:2px 0}
-  #measures #input:not(.off) {
-    grid-column:2;width:clamp(78px,12cqw,108px);align-self:center;max-height:112px;object-fit:cover
-  }
-  #measures .inspectButtons {grid-column:1/-1;margin:5px 0 0}
-  @media(max-height:365px){
-    .studio[data-camera=tracking] #measures {padding:5px 10px}
-    #measures #stats {margin-bottom:3px;padding-bottom:4px}
-    #measures :is(label,#handLine) {margin:0}
-    #measures #input:not(.off),#gnmView {max-height:90px;object-fit:contain}
-    #measures .inspectButtons {margin-top:4px}
-  }
+  .monitorActions {margin-top:6px}
   @media(max-width:650px){
     [role="tablist"] {gap:3px}
     [role="tab"] {font-size:13px;gap:4px}
@@ -855,23 +979,14 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   .studio *,.studio *::before,.studio *::after {animation:none!important;transition:none!important}
 }
 
-/* Camera setup is usable before the stage or the tracking model is ready.
-   Keep the same video element through the handoff, hidden until requested. */
+/* A single live stream stays mounted even before the first render. */
 .studio[data-camera]:not([data-phase="ready"]) .feedback {display:flex}
-.studio[data-camera="setup"] #measures {display:block;width:auto;max-width:100%;padding:6px}
-.studio[data-camera="setup"] :is(#signals,#measures label,#handLine,#inspect3d,#inspectEyes) {display:none}
-.studio[data-camera="setup"] #measures:has(#input.off) {padding:0;border:none;box-shadow:none}
-.studio[data-camera="setup"] .inspectButtons {margin:0}
-.studio[data-camera="setup"] #self {padding:0 14px}
-.studio[data-camera="setup"] #input:not(.off) {width:min(228px,60cqw);height:auto;max-height:clamp(64px,100dvh - 324px,26dvh);object-fit:contain;margin-bottom:6px;background:#151728}
-.studio[data-camera="setup"][data-phase="loading"] #viewport {padding:54px 0 80px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
-.studio[data-camera="setup"][data-phase="loading"] #measures {position:static;max-height:none}
-.studio[data-camera="setup"][data-phase="loading"] :is(.feedback,#loading) {position:static;transform:none}
-.studio[data-camera="setup"][data-phase="loading"] #mode {
-  position:absolute;left:var(--edge);top:var(--edge);
-  top:calc(var(--nav-top,0px) + var(--nav-size,0px) + var(--edge))
-}
-
+.studio[data-camera=setup] :is(#signals,.monitorHead,.summary,#monitorCalibrate) {display:none}
+.studio[data-camera=setup] #measures {padding:6px}
+.studio[data-camera=setup] .monitorActions {margin:0}
+.studio[data-camera=setup] #measures #input:not(.off) {margin:0 auto 8px}
+.studio[data-camera=setup] #measures:has(#input.off) {width:auto}
+.studio[data-camera=setup] #self {padding:0 15px}
 /* Grow from the trigger, without sliding the menu. Discrete display
    transitions keep an exiting popup painted but immediately non-interactive. */
 @media (max-width:760px),(max-height:530px) {
@@ -882,20 +997,20 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
     opacity:0;pointer-events:none;visibility:hidden
   }
   .studio.idle .feedback * {pointer-events:none}
-  #measures {transform-origin:bottom left}
-  .dockMenu,#avatarControls,#framingOptions,#measures,[role="tooltip"] {
+  #measures {transform-origin:bottom center}
+  .dockMenu,#avatarControls,#framingOptions,#measures,#guide,[role="tooltip"] {
     --closed-scale:.94;
     transition:opacity 160ms cubic-bezier(0,0,.2,1),scale 190ms cubic-bezier(0,0,.2,1),
                display 190ms allow-discrete
   }
   [role="tooltip"] {transform-origin:var(--arrow) bottom}
   [role="tooltip"][data-below] {transform-origin:var(--arrow) top}
-  :is(.dockMenu,#avatarControls,#framingOptions,#measures,[role="tooltip"])[hidden] {
+  :is(.dockMenu,#avatarControls,#framingOptions,#measures,#guide,[role="tooltip"])[hidden] {
     pointer-events:none;opacity:0;scale:var(--closed-scale);
     transition-duration:120ms;transition-timing-function:cubic-bezier(.4,0,1,1)
   }
   @starting-style {
-    .dockMenu,#avatarControls,#framingOptions,#measures,[role="tooltip"] {
+    .dockMenu,#avatarControls,#framingOptions,#measures,#guide,[role="tooltip"] {
       opacity:0;scale:var(--closed-scale)
     }
   }

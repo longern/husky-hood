@@ -2,12 +2,12 @@
 // until the first valid fit. Keep a single HMR inference in flight.
 export function createHmrCapture(root,$,readTracking,apply,reset,msg){
  const mode=$('bodyModel'),status=$('bodyStatus')
- let started=false,session,worker,ready,pending,active,timeout,lastFit=0,misses=0,submitted=0
- let pose='lite',loading,replacement,switching=false
+ let started=false,session,worker,ready,pending,active,timeout,misses=0,submitted=0
+ let pose='lite',loading,replacement,switching=false,paused=false
  const label=()=>pose==='full'?'Pose Full':'Pose Lite'
  const show=text=>{if(status.textContent!==text)status.textContent=text}
  function source(name){
-  if(root.dataset.bodyModel!==name){
+  if((root.dataset.bodyModel??null)!==name){
    if(name)root.dataset.bodyModel=name
    else delete root.dataset.bodyModel
    reset()
@@ -19,10 +19,10 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
   worker?.terminate()
   worker=session=null
   ready=pending=active=false
-  lastFit=misses=0
+  misses=0
   loading?.abort()
   loading=replacement=null
-  source(started?pose:null)
+  source(started&&!paused?pose:null)
   $('hmrInfo').hidden=mode.value!=='hmr'
   show('')
  }
@@ -40,20 +40,27 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
  }
  async function sync(){
   release()
-  if(!started)return
-  if(mode.value!=='hmr'){
+  if(!started||paused)return
+  if(!pose||mode.value!=='hmr'){
    // At most one swap in flight. If the selection changes mid-frame,
    // reconcile it with the worker acknowledgement before loading again.
-   const name=mode.value
+   const name=mode.value==='hmr'?'lite':mode.value
    if(name===pose||switching)return
    loading=new AbortController()
    const {signal}=loading
-   show('正在切换 · '+label()+' 跟踪中')
+   show(pose?'正在切换 · '+label()+' 跟踪中':'正在加载身体追踪…')
    try{
     const files=await readTracking(signal,name)
     if(!signal.aborted)replacement={name,graph:files[name]}
    }catch{
     if(signal.aborted)return
+    if(!pose){
+     const only=$('faceOnly')
+     only.checked=true
+     only.dispatchEvent(new Event('change'))
+     msg('身体追踪加载失败，已恢复仅面部追踪',3500)
+     return
+    }
     mode.value=pose
     show('切换失败 · 继续使用 '+label())
    }
@@ -96,9 +103,7 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
      active=true
      msg('InstantHMR 已启用 · 请正视镜头重新校准',3000)
     }
-    const hz=lastFit?Math.round(1000/(now-lastFit)):0
-    lastFit=now
-    show(hz?hz+' fps':'跟踪中')
+    show('')
     apply(data.b,data.time,now)
    }
    worker.postMessage({init:true})
@@ -119,7 +124,8 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
  $('hmrInfo').hidden=mode.value!=='hmr'
  show('')
  return {
-  start(initial){pose=initial??(mode.value==='full'?'full':'lite');started=true;sync()},
+  start(initial=mode.value==='full'?'full':'lite',off=false){pose=initial;started=true;paused=off;sync()},
+  pause(off){paused=off;sync()},
   takePose(transfer){
    if(!replacement)return
    const next=replacement
@@ -144,13 +150,16 @@ export function createHmrCapture(root,$,readTracking,apply,reset,msg){
   sample(data,now){
    if(data.poseModel){
     switching=false
+    const cold=!pose
     pose=data.poseModel
-    if(!active)source(pose)
-    if(mode.value!=='hmr'){
+    if(!paused&&!active)source(pose)
+    if(!paused&&cold&&mode.value==='hmr')sync()
+    else if(!paused&&mode.value!=='hmr'){
      if(mode.value!==pose)sync()
      else {show('');msg(label()+' 已启用 · 请重新校准',2400)}
     }
    }
+   if(paused){data.frame?.close();return}
    submit(data)
    if(!active||data.b===null)apply(data.b,data.time,now)
   }

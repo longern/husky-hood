@@ -17,7 +17,7 @@ export function handCapture($,readTracking,getWrists){
   ready=pending=false
   lastTime=0;lastFrame=-1
   line.hidden=true
-  status.textContent=toggle.checked?'等待摄像头就绪':idle
+  status.textContent=toggle.checked&&!toggle.disabled?'等待摄像头就绪':idle
  }
  function fail(error){
   console.warn('Hand tracking unavailable',error)
@@ -45,7 +45,7 @@ export function handCapture($,readTracking,getWrists){
      ready=true
      showCount(0)
      line.hidden=false
-     status.textContent='WebGPU 已就绪 · 手腕和手指完整入镜效果更好'
+     status.textContent=''
      return
     }
     pending=false

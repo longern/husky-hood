@@ -14,43 +14,66 @@
   </header>
   <main id="viewport" aria-label="角色预览">
     <div id="loading">
-      <span id="loadLabel" role="status">正在加载角色…</span>
-      <progress id="loadProgress" aria-label="角色加载进度" max="100" value="0" hidden></progress>
+      <div id="loadProgress" role="progressbar" aria-label="正在加载角色"></div>
+      <span id="loadLabel" role="status"></span>
       <button id="liveRetry" class="secondary" hidden>重试预览</button>
     </div>
     <div class="feedback ui">
       <button id="mode" class="glass" disabled>
-        <i></i><span id="msg" role="status">动作演示中</span>
+        <i></i><span id="stateTitle" role="status">动作演示中</span>
         <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
+      <div id="guide" class="glass" hidden>
+        <span id="msg" role="status"></span>
+        <button id="quickCalibrate" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>校准</button>
+      </div>
       <section id="readout" aria-label="跟踪状态" hidden>
         <button id="signals" class="glass" aria-controls="measures" aria-expanded="true">
           <span id="stats"><span><i id="fd" class="dot"></i>面部</span><span><i id="bd" class="dot"></i>躯干</span><small id="fps"></small></span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
         </button>
-        <div id="measures" class="glass">
-          <video class="off" id="input" autoplay playsinline muted></video>
-          <label>眨眼<meter id="mb" value="0" max="1"></meter></label>
-          <label>口型<meter id="mm" value="0" max="1"></meter></label>
-          <label id="tongueLine" hidden>伸舌<meter id="mt" value="0" max="1"></meter></label>
-          <label>肩部<meter id="ms" value="0" max="1"></meter></label>
-          <div id="handLine" hidden><span><i id="hd" class="dot"></i>双手</span><span id="handCount">等待中</span></div>
-          <canvas id="gnmView" width="640" height="344" hidden aria-label="拟合人脸与眼睑或口腔细节。虚线表示唇面，距离为单目估算值"></canvas>
-          <div class="inspectButtons">
-            <button id="self" class="secondary">查看摄像头</button>
-            <button id="inspectEyes" class="secondary" aria-pressed="false" hidden>查看眼部</button>
-            <button id="inspect3d" class="secondary" aria-pressed="false" hidden>3D 解算</button>
+        <div id="measures" class="glass" hidden>
+          <div class="monitorHead">
+            <strong>追踪状态</strong>
+            <button id="moreStats" aria-expanded="false" aria-controls="metrics">详细数据</button>
+          </div>
+          <div id="monitorBody">
+            <div class="summary">
+              <div>面部<strong id="faceRate">等待中</strong></div>
+              <div>身体<strong id="bodyState">等待中</strong></div>
+              <div>画面<strong id="renderRate">等待中</strong></div>
+            </div>
+            <video class="off" id="input" aria-hidden="true" autoplay playsinline muted></video>
+            <div id="metrics">
+              <label>眨眼<meter id="mb" value="0" max="1"></meter></label>
+              <label>口型<meter id="mm" value="0" max="1"></meter></label>
+              <label id="tongueLine" hidden>伸舌<meter id="mt" value="0" max="1"></meter></label>
+              <label id="shoulderLine">肩部<meter id="ms" value="0" max="1"></meter></label>
+              <div id="handLine" hidden><span><i id="hd" class="dot"></i>双手</span><span id="handCount">等待中</span></div>
+              <canvas id="gnmView" width="640" height="344" hidden aria-label="拟合人脸与眼睑或口腔细节。虚线表示唇面，距离为单目估算值"></canvas>
+              <div class="inspectButtons">
+                <button id="inspectEyes" class="secondary" aria-pressed="false" hidden>查看眼部</button>
+                <button id="inspect3d" class="secondary" aria-pressed="false" hidden>3D 解算</button>
+              </div>
+            </div>
+          </div>
+          <div class="monitorActions">
+            <button id="monitorCalibrate"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg><span>重新校准</span></button>
+            <button id="self" aria-controls="input" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg><span>查看摄像头</span></button>
           </div>
         </div>
       </section>
     </div>
-    <button id="back" title="恢复控件" aria-label="恢复控件"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/></svg>恢复控件</button>
+    <button id="back" aria-keyshortcuts="Escape" aria-label="退出纯净画面">退出纯净画面</button>
   </main>
   <div class="ui viewTools" role="group" aria-label="角色与视图">
     <div class="character">
+      <span id="avatarNotice" role="status"></span>
       <button id="avatarToggle" aria-expanded="false" aria-controls="avatarControls" aria-label="角色" title="角色 · 打开或下载 VRM">
-        <svg class="profile" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5.6 18.2c2.2-5.1 10.6-5.1 12.8 0"/></svg>
-        <svg class="mobileOnly" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5" fill="currentColor" stroke="none"/><path fill="currentColor" stroke="none" d="M2 21c0-5 4.6-7 10-7s10 2 10 7c0 1-.8 1.5-2 1.5H4c-1.2 0-2-.5-2-1.5Z"/></svg>
+        <i class="avatarIcon">
+          <svg class="profile" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M5.6 18.2c2.2-5.1 10.6-5.1 12.8 0"/></svg>
+          <svg class="mobileOnly" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="5" fill="currentColor" stroke="none"/><path fill="currentColor" stroke="none" d="M2 21c0-5 4.6-7 10-7s10 2 10 7c0 1-.8 1.5-2 1.5H4c-1.2 0-2-.5-2-1.5Z"/></svg>
+        </i>
         <span>角色</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <section id="avatarControls" aria-label="角色文件" hidden>
@@ -60,51 +83,62 @@
         </div>
         <div class="breeds" role="group" aria-label="内置角色">
           <button data-breed="husky" id="restore" aria-pressed="true" disabled>
-            <svg viewBox="0 0 32 32" aria-hidden="true" stroke="none">
-              <path d="m2 3 9 5q5-2 10 0l9-5-2 13 2 4-14 10L2 20l2-4Z" fill="#3e4352" stroke="none"/>
-              <path d="m5 18 5-6 4 3 2-4 2 4 4-3 5 6-11 10Z" fill="#f8faff" stroke="none"/>
-              <path d="m8 16 4 1m8 0 4-1m-10 6 2 1 2-1" stroke="#262638" stroke-width="2.3"/>
-            </svg><span>哈士奇</span>
+            <i class="avatarIcon">
+              <svg viewBox="0 0 32 32" aria-hidden="true" stroke="none">
+                <path d="m2 3 9 5q5-2 10 0l9-5-2 13 2 4-14 10L2 20l2-4Z" fill="#3e4352" stroke="none"/>
+                <path d="m5 18 5-6 4 3 2-4 2 4 4-3 5 6-11 10Z" fill="#f8faff" stroke="none"/>
+                <path d="m8 16 4 1m8 0 4-1m-10 6 2 1 2-1" stroke="#262638" stroke-width="2.3"/>
+              </svg>
+            </i>
+            <span>哈士奇</span>
           </button>
           <button data-breed="shiba" id="shiba" aria-pressed="false" disabled>
-            <svg viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M3 15 4 3l8 5q4-1 8 0l8-5 1 12q4 13-13 14Q-1 28 3 15" fill="#dd913e" stroke="none"/>
-              <path d="M3 17q5-2 10 2l3-2 3 2q5-4 10-2 1 10-13 11Q2 27 3 17" fill="#fff6dc" stroke="none"/>
-              <path d="m9 15 1 .5m12 0 1-.5m-9 6 2 1 2-1" stroke="#38231c" stroke-width="2.6"/>
-            </svg><span>柴犬</span>
+            <i class="avatarIcon">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M3 15 4 3l8 5q4-1 8 0l8-5 1 12q4 13-13 14Q-1 28 3 15" fill="#dd913e" stroke="none"/>
+                <path d="M3 17q5-2 10 2l3-2 3 2q5-4 10-2 1 10-13 11Q2 27 3 17" fill="#fff6dc" stroke="none"/>
+                <path d="m9 15 1 .5m12 0 1-.5m-9 6 2 1 2-1" stroke="#38231c" stroke-width="2.6"/>
+              </svg>
+            </i>
+            <span>柴犬</span>
           </button>
           <button data-breed="tiger" id="tiger" aria-pressed="false" disabled>
-            <svg viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M4 13C-1 2 6 0 12 8h8c6-8 13-6 8 5" fill="#ffad25" stroke="#272537" stroke-width="1.7"/>
-              <path d="M3 14C5 3 27 3 29 14l2 5-2 1c-3 6-8 8-13 9C11 28 6 26 3 20l-2-1Z" fill="#fff9ed" stroke="#272537" stroke-width="1.7"/>
-              <path d="m2 14 6 2-5 1m1 3 5-1-4 4m25-9-6 2 5 1m-1 3-5-1 4 4M8 12q8-9 16 0l-5-1-3 4-3-4Z" fill="#272537" stroke="none"/>
-              <path d="m16 8 2 2-2 3-2-3Z" fill="#ffa300" stroke="none"/>
-              <path d="m10 16 1 1m11-1-1 1" stroke="#272537" stroke-width="3.4"/>
-              <path d="m14 21 2 1 2-1" stroke="#e78573" stroke-width="2.5"/>
-            </svg><span>白虎</span>
+            <i class="avatarIcon">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M4 13C-1 2 6 0 12 8h8c6-8 13-6 8 5" fill="#ffad25" stroke="#272537" stroke-width="1.7"/>
+                <path d="M3 14C5 3 27 3 29 14l2 5-2 1c-3 6-8 8-13 9C11 28 6 26 3 20l-2-1Z" fill="#fff9ed" stroke="#272537" stroke-width="1.7"/>
+                <path d="m2 14 6 2-5 1m1 3 5-1-4 4m25-9-6 2 5 1m-1 3-5-1 4 4M8 12q8-9 16 0l-5-1-3 4-3-4Z" fill="#272537" stroke="none"/>
+                <path d="m16 8 2 2-2 3-2-3Z" fill="#ffa300" stroke="none"/>
+                <path d="m10 16 1 1m11-1-1 1" stroke="#272537" stroke-width="3.4"/>
+                <path d="m14 21 2 1 2-1" stroke="#e78573" stroke-width="2.5"/>
+              </svg>
+            </i>
+            <span>白虎</span>
           </button>
           <button data-breed="graydog" id="graydog" aria-pressed="false" disabled>
-            <svg viewBox="0 0 32 32" aria-hidden="true">
-              <path d="M4 14Q3 6 7 2l6 6h6q5-6 7-3l4 4-2 6 2 3-2 1q-1 9-12 10T4 19l-2-1Z" fill="#47484e" stroke="#271b17" stroke-width="1.5"/>
-              <path d="M6 12 7 5l4 5m11 0 2-3q2 4 4 3l-2 5" fill="#ff9426" stroke="none"/>
-              <path d="m2 19 9 2q5-4 10 0l9-2-3 5-4 1q-7 6-14 0l-4-1Z" fill="#fffcf6" stroke="#271b17" stroke-width="1.3"/>
-              <path d="M12 10q0-4 5-5l-1 2 4-1-3 8Z" fill="#fffaf4" stroke="none"/>
-              <path d="M9 12q-2-2 1-5l2 3q1 3-3 2m14 0q2-2-1-5l-2 3q-1 3 3 2" fill="#ff8810" stroke="#271b17" stroke-width="1.1"/>
-              <path d="m8 17 4 .3m12-.3-4 .3" stroke="#f8fbff" stroke-width="3.2"/>
-              <path d="m11 17 .2 1m9.8-1-.2 1" stroke="#1477ef" stroke-width="2.8"/>
-              <path d="m14.5 22 1.5 1 1.5-1" stroke="#271b17" stroke-width="2.4"/>
-            </svg><span>灰犬</span>
+            <i class="avatarIcon">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M4 14Q3 6 7 2l6 6h6q5-6 7-3l4 4-2 6 2 3-2 1q-1 9-12 10T4 19l-2-1Z" fill="#47484e" stroke="#271b17" stroke-width="1.5"/>
+                <path d="M6 12 7 5l4 5m11 0 2-3q2 4 4 3l-2 5" fill="#ff9426" stroke="none"/>
+                <path d="m2 19 9 2q5-4 10 0l9-2-3 5-4 1q-7 6-14 0l-4-1Z" fill="#fffcf6" stroke="#271b17" stroke-width="1.3"/>
+                <path d="M12 10q0-4 5-5l-1 2 4-1-3 8Z" fill="#fffaf4" stroke="none"/>
+                <path d="M9 12q-2-2 1-5l2 3q1 3-3 2m14 0q2-2-1-5l-2 3q-1 3 3 2" fill="#ff8810" stroke="#271b17" stroke-width="1.1"/>
+                <path d="m8 17 4 .3m12-.3-4 .3" stroke="#f8fbff" stroke-width="3.2"/>
+                <path d="m11 17 .2 1m9.8-1-.2 1" stroke="#1477ef" stroke-width="2.8"/>
+                <path d="m14.5 22 1.5 1 1.5-1" stroke="#271b17" stroke-width="2.4"/>
+              </svg>
+            </i>
+            <span>灰犬</span>
           </button>
         </div>
         <input hidden type="file" id="vrmFile" accept=".vrm">
         <button id="importVRM" disabled aria-label="打开 VRM" title="打开本机 VRM">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>打开本机 VRM
         </button>
+        <small id="modelStatus" role="status"></small>
         <button id="downloadVRM" aria-label="下载哈士奇" title="下载哈士奇 · VRM 1.0">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg><span>下载哈士奇 · VRM 1.0</span>
         </button>
-        <small id="downloadStatus" role="status"></small>
-        <small id="modelStatus" role="status"></small>
       </section>
     </div>
     <div id="zoomSteps" role="group" aria-label="缩放比例">
@@ -117,9 +151,9 @@
         <svg class="mobileOnly" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 4.4a8.6 8.6 0 1 1-7.1 9"/><path d="M11 1.2 6.9 4.5 11 7.9Z" stroke-width="1.4" fill="currentColor"/></svg>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4.6 9a8 8 0 1 1 .25 7"/></svg><span>回正</span></button>
     </div>
-    <button id="clean" disabled title="隐藏控件 · 双击画面或按 Esc 恢复" aria-label="隐藏控件，双击画面或按 Esc 恢复">
+    <button id="clean" disabled title="纯净画面" aria-label="纯净画面" aria-haspopup="dialog" aria-controls="cleanPrompt">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M9 5.6a10 10 0 0 1 3-.5c6 0 10 6.9 10 6.9a19 19 0 0 1-3.1 3.9M6 7C3.6 9 2 12 2 12s4 7 10 7a10 10 0 0 0 5-1.4M10 10a3 3 0 0 0 4.1 4.1"/></svg>
-      <span>隐藏控件</span>
+      <span>纯净画面</span><svg class="next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
     </button>
     <button id="fullscreen" title="全屏" aria-label="全屏" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path class="expand" d="M9 4H5a1 1 0 0 0-1 1v4m16 0V5a1 1 0 0 0-1-1h-4M4 15v4a1 1 0 0 0 1 1h4m6 0h4a1 1 0 0 0 1-1v-4"/><path class="shrink" d="M9 4v5H4m16 0h-5V4M4 15h5v5m6 0v-5h5"/></svg>
@@ -184,7 +218,7 @@
             <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="25" cy="8" r="3.5"/><path d="m23 11-3 3-11 1q-2 .2-2 2l2 7H3m17-10 2 10h5M4 28h24" stroke-width="2.25"/></svg>四点支撑
           </button>
           <button id="motion" disabled aria-label="暂停演示" class="secondary" data-state="pause">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14m8-14v14"/><path class="play" d="m7 4 12 8-12 8Z"/><path class="calibrate" d="M21 12h-4m-10 0H3m9-9v4m0 10v4m8-9a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-7 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M8 5v14m8-14v14"/><path class="play" d="m7 4 12 8-12 8Z"/></svg>
             <span>暂停演示</span>
           </button>
         </div>
@@ -198,11 +232,18 @@
       </button>
     </div>
   </div>
+  <dialog class="ui" id="cleanPrompt" aria-labelledby="cleanTitle" aria-describedby="cleanHelp">
+    <strong id="cleanTitle">进入纯净画面？</strong>
+    <p id="cleanHelp">隐藏控件和提示，锁定当前视角。<br>双击画面或按 Esc 退出。</p>
+    <div><button id="cleanCancel" autofocus>取消</button><button id="cleanStart">进入</button></div>
+  </dialog>
   <div id="settingsEdge" class="ui" aria-hidden="true"></div>
   <dialog id="settingsDrawer" class="ui" aria-label="动捕设置"></dialog>
   <aside id="panel" class="ui" aria-label="动捕设置" hidden>
     <div id="grip" aria-hidden="true"></div>
-    <div class="panelTitle"><span>动捕设置</span>
+    <div class="panelTitle">
+      <button id="modelsBack" aria-label="返回追踪设置" hidden><svg class="next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>追踪</button>
+      <span id="settingsTitle">动捕设置</span>
       <button id="panelClose" class="icon" aria-label="关闭设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </div>
     <div role="tablist" aria-label="动捕选项">
@@ -210,7 +251,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="2"/></svg>追踪
       </button>
       <button id="motionTab" role="tab" data-tab="motion" aria-selected="false" aria-controls="tuning" tabindex="-1">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>动作
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>动作响应
       </button>
       <button id="sceneTab" role="tab" data-tab="scene" aria-selected="false" aria-controls="scene" tabindex="-1">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.6"/><path d="m4 18 5-5 3 3 4-5 5 6"/></svg>画面
@@ -218,33 +259,49 @@
     </div>
     <div class="pages">
       <section id="tracking" role="tabpanel" aria-labelledby="trackingTab">
-        <h2 id="sourcesTitle">追踪方式</h2>
-        <div class="settingGroup" role="group" aria-labelledby="sourcesTitle">
-          <div class="pick">
-            <div class="line"><label for="faceModel">面部追踪</label><button class="help" aria-label="面部追踪说明" aria-describedby="faceTip" type="button"></button>
-              <span role="tooltip" id="faceTip" hidden>MediaPipe 适合日常表情。GLR-Small 支持伸舌，搭配精简版 GNM 可细化眼睑、眉毛和嘴形。切换后请睁眼闭嘴，正对镜头校准。</span><small id="faceStatus" role="status"></small></div>
-            <div class="select">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V6a3 3 0 0 1 3-3h3m6 0h3a3 3 0 0 1 3 3v3M3 15v3a3 3 0 0 0 3 3h3m6 0h3a3 3 0 0 0 3-3v-3M8 9v2m8-2v2m-7 4q3 3 6 0"/></svg>
-              <select id="faceModel" aria-describedby="faceStatus glrInfo"><option value="mediapipe">MediaPipe</option><option value="glr">GLR-Small · 含舌部</option><option value="gnm" selected>GLR-Small + GNM</option></select>
-            </div>
-            <p id="glrInfo" hidden><span class="gnm">精简版 GNM · </span><span class="downloadSize">首次约 44 MB · </span><a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">模型来源</a></p>
-            <label class="switch" id="halfRow" hidden><span>半精度加速<small>实验功能，切换后请重新校准</small></span><input id="half" type="checkbox" role="switch"></label>
+        <div id="trackingMain">
+          <div class="settingGroup" role="group" aria-label="追踪与校准">
+            <button id="settingsCalibrate" class="settingRow" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg><span>校准</span></button>
+            <button id="trackingStatus" class="settingRow" disabled aria-controls="measures">追踪状态<span id="settingsStatus">未开启</span><svg class="next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
           </div>
-          <div class="pick">
-            <div class="line"><label for="bodyModel">身体追踪</label><button class="help" aria-label="身体追踪说明" aria-describedby="bodyTip" type="button"></button>
-              <span role="tooltip" id="bodyTip" hidden>默认使用 Pose Full。设备发热或掉帧时可选 Pose Lite。InstantHMR 可分段追踪脊柱和锁骨。尽量让双肩和髋部入镜。</span><small id="bodyStatus" role="status"></small></div>
-            <div class="select">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="m4 10 4-2h8l4 2M9 8l1 6-3 7m8-13-1 6 3 7m-7-7h4"/></svg>
-              <select id="bodyModel" aria-describedby="bodyStatus hmrInfo"><option value="full" selected>Pose Full</option><option value="lite">Pose Lite</option><option value="hmr">InstantHMR</option></select>
-            </div>
-            <p id="hmrInfo" hidden><span class="downloadSize">首次约 125 MB · </span><a href="InstantHMR-SAM.txt" id="hmrLicense" target="_blank" rel="noopener noreferrer">许可协议</a></p>
+          <h2 id="partsTitle">追踪部位</h2>
+          <div class="settingGroup" role="group" aria-labelledby="partsTitle">
+            <label class="switch"><span>仅面部追踪</span><input id="faceOnly" type="checkbox" role="switch"></label>
+            <label class="switch"><span>手臂</span><input id="arms" type="checkbox" role="switch" checked></label>
+            <label class="switch"><span>双手与手指</span><input id="hands" type="checkbox" role="switch" aria-describedby="handStatus"></label>
+            <label class="switch"><span>双腿</span><input id="legs" type="checkbox" role="switch" checked></label>
+          </div>
+          <small id="handStatus" role="status"></small>
+          <div class="settingGroup">
+            <button class="settingRow" id="modelsOpen" aria-controls="models">模型与性能<svg class="next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
           </div>
         </div>
-        <h2 id="partsTitle">追踪部位</h2>
-        <div class="settingGroup" role="group" aria-labelledby="partsTitle">
-          <label class="switch"><span>手臂</span><input id="arms" type="checkbox" role="switch" checked></label>
-          <label class="switch"><span>双手与手指<small id="handStatus" role="status">开启时加载</small></span><input id="hands" type="checkbox" role="switch" aria-describedby="handStatus"></label>
-          <label class="switch"><span>双腿<small>双脚需入镜</small></span><input id="legs" type="checkbox" role="switch" checked></label>
+        <div id="models" hidden>
+          <h2 id="sourcesTitle">追踪方式</h2>
+          <div class="settingGroup" role="group" aria-labelledby="sourcesTitle">
+            <div class="pick">
+              <div class="line"><label for="faceModel">面部追踪</label><button class="help" aria-label="面部追踪说明" aria-describedby="faceTip" type="button"></button>
+                <span role="tooltip" id="faceTip" hidden>MediaPipe 适合日常表情。GLR-Small 支持伸舌，搭配精简版 GNM 可细化眼睑、眉毛和嘴形。切换后请睁眼闭嘴，正对镜头校准。</span></div>
+              <div class="select">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V6a3 3 0 0 1 3-3h3m6 0h3a3 3 0 0 1 3 3v3M3 15v3a3 3 0 0 0 3 3h3m6 0h3a3 3 0 0 0 3-3v-3M8 9v2m8-2v2m-7 4q3 3 6 0"/></svg>
+                <select id="faceModel" aria-describedby="faceStatus glrInfo"><option value="mediapipe">MediaPipe</option><option value="glr">GLR-Small</option><option value="gnm" selected>GLR-Small + GNM</option></select>
+              </div>
+              <small id="faceStatus" role="status"></small>
+              <p id="glrInfo" hidden><span class="gnm">精简版 GNM · </span><span class="downloadSize">首次约 44 MB · </span><a href="https://huggingface.co/google/glr-v4" target="_blank" rel="noopener noreferrer">模型来源</a></p>
+              <label class="switch" id="halfRow" hidden><span>半精度加速<small>实验功能</small></span><input id="half" type="checkbox" role="switch"></label>
+            </div>
+            <div class="pick">
+              <div class="line"><label for="bodyModel">身体追踪</label><button class="help" aria-label="身体追踪说明" aria-describedby="bodyTip" type="button"></button>
+                <span role="tooltip" id="bodyTip" hidden>默认使用 Pose Full。设备发热或掉帧时可选 Pose Lite。InstantHMR 可分段追踪脊柱和锁骨。尽量让双肩和髋部入镜。</span></div>
+              <div class="select">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4" r="2"/><path d="m4 10 4-2h8l4 2M9 8l1 6-3 7m8-13-1 6 3 7m-7-7h4"/></svg>
+                <select id="bodyModel" aria-describedby="bodyStatus hmrInfo"><option value="full" selected>Pose Full</option><option value="lite">Pose Lite</option><option value="hmr">InstantHMR</option></select>
+              </div>
+              <small id="bodyStatus" role="status"></small>
+              <p id="hmrInfo" hidden><span class="downloadSize">首次约 125 MB · </span><a href="InstantHMR-SAM.txt" id="hmrLicense" target="_blank" rel="noopener noreferrer">许可协议</a></p>
+            </div>
+          </div>
+          <p id="modelHint">切换追踪模型或精度后，请重新校准。</p>
         </div>
       </section>
       <section id="tuning" role="tabpanel" aria-labelledby="motionTab" hidden>
@@ -275,9 +332,10 @@
         <h2 id="lensTitle">镜头</h2>
         <div class="settingGroup" role="group" aria-labelledby="lensTitle">
           <div class="switch"><div class="line"><label for="match">匹配摄像头视角</label><button class="help" aria-label="摄像头视角说明" aria-describedby="matchTip" type="button"></button>
-              <span role="tooltip" id="matchTip" hidden>开启摄像头，站直并露出双肩后点「动作 → 校准」。可按镜头规格调整视角，切换景别会退出匹配。</span></div><input id="match" type="checkbox" role="switch" aria-describedby="matchHint"></div>
+              <span role="tooltip" id="matchTip" hidden>开启摄像头，站直并露出双肩，在「追踪」中校准。可按镜头规格调整视角，切换景别会退出匹配。</span></div><input id="match" type="checkbox" role="switch" aria-describedby="matchHint"></div>
+          <p id="faceOnlyHint" hidden>匹配镜头需要先关闭「仅面部追踪」。</p>
           <div hidden id="lensPanel"><label class="adjust">长边视角<output for="lens" id="lensValue">68°</output><input id="lens" type="range" min="42" max="105" value="68" aria-label="摄像头长边视角"></label>
-            <p id="matchHint">露出双肩后点「动作 → 校准」</p>
+            <p id="matchHint">正视镜头并露出双肩，然后在「追踪」中校准。</p>
           </div>
         </div>
       </section>

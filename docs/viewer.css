@@ -599,9 +599,9 @@ h2 {
   pointer-events:none;
 }
 #liveNotice:has(#liveShellRetry[hidden])::before {
-  content:"";width:24px;height:24px;
-  border:3px solid var(--line);border-top-color:var(--blue);
-  border-radius:50%;animation:load 1s linear infinite;
+  content:"";width:34px;height:34px;
+  border:3px solid #0066cc30;border-top-color:#06c;
+  border-radius:50%;animation:load .85s linear infinite;
 }
 #liveNotice a {pointer-events:auto}
 #liveShellRetry {

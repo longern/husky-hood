@@ -308,7 +308,7 @@ test('tip motion is mirrored and retracts before the jaw closes even on dropout'
 
 test('exclusive face sources skip inactive graphs, cancel old samples and never silently switch',async t=>{
  t.mock.method(performance,'now',()=>2000)
- const workers=[],reads=[],root={dataset:{}},output=[]
+ const workers=[],reads=[],root={dataset:{}},output=[],states=[]
  const fields={faceModel:{value:'mediapipe'},faceStatus:{},glrInfo:{},tongueLine:{},half:{},halfRow:{}}
  const old=globalThis.Worker
  globalThis.Worker=class {
@@ -319,7 +319,7 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  }
  const capture=createGlrCapture(root,k=>fields[k],async(signal,type)=>{
   reads.push({signal,type});return type==='glr'?{glr:'test'}:{facemesh:{},blend:{}}
- },()=>{},f=>output.push(f),()=>{})
+ },()=>{},f=>output.push(f),()=>{},state=>states.push(state))
  t.after(()=>{capture.stop();if(old)globalThis.Worker=old;else delete globalThis.Worker})
  const toggle=async value=>{fields.faceModel.value=value;await fields.faceModel.onchange()}
  await toggle('glr')
@@ -377,8 +377,10 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  capture.sample({...job,crop:{},time:time-650})
  w.reply({sample,time:time-650})
  assert.equal(output.at(-1),null)
+ assert.equal(states.at(-1),'slow')
  assert.equal(reads.length,1)
  await toggle('mediapipe')
+ assert.equal(states.at(-1),'')
  assert.ok(reads[0].signal.aborted&&w.stopped)
  const transfer=[]
  const media=capture.request(transfer)
@@ -402,6 +404,7 @@ test('exclusive face sources skip inactive graphs, cancel old samples and never 
  assert.ok(workers[2].stopped)
  assert.equal(workers[3].last.half,false)
  workers[3].reply({error:'network'})
+ assert.equal(states.at(-1),'error')
  assert.ok(workers[3].stopped)
  assert.equal(fields.faceModel.value,'glr')
  assert.equal(root.dataset.faceModel,undefined)

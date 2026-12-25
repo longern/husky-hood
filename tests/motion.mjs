@@ -28,6 +28,7 @@ async function checkDownload(page, filename, pending) {
   await page.click('#downloadVRM')
   if (pending) {
     assert.ok(await page.isDisabled('#downloadVRM'))
+    assert.equal(await page.getAttribute('#downloadVRM', 'aria-busy'), 'true')
     await (await pending.promise).continue()
   }
   const file = await saved
@@ -125,6 +126,7 @@ test('camera denial, cancellation, failed preview and exit release every stream'
   const {page, requests, preview} = await camera(t, {answers:['deny', 'pending']})
   await page.route('**/Live-*.bin*', () => {})
   await page.click('#prefs')
+  await page.click('#modelsOpen')
   await page.selectOption('#faceModel', 'mediapipe')
   await page.click('#panelClose')
   await page.click('#cam')
@@ -164,6 +166,7 @@ test('trackers start in parallel and fall back without reopening the camera', {t
     await route.fulfill({status:503, headers:{'Access-Control-Allow-Origin':'*'}})
   })
   await page.click('#prefs')
+  await page.click('#modelsOpen')
   await page.selectOption('#bodyModel', 'lite')
   await page.click('#panelClose')
   assert.deepEqual(packages(requests), [])
@@ -174,6 +177,7 @@ test('trackers start in parallel and fall back without reopening the camera', {t
   assert.deepEqual(packages(requests), ['Live-GLR.bin', 'Live-Lite.bin', 'Live-Tracking.bin'])
   offline.resolve()
   await page.click('#prefs')
+  await page.click('#modelsOpen')
   await page.locator('#faceStatus').filter({hasText:'可切换到 MediaPipe'}).waitFor()
   assert.equal(await page.getAttribute('.studio', 'data-face-model'), null)
   await page.selectOption('#faceModel', 'mediapipe')
@@ -198,6 +202,8 @@ test('camera hands off one stream to WebGPU, survives VRM import and restarts fr
   const sameStream = () => page.locator('#input').evaluate(el =>
     el.srcObject === window.camera && window.camera.active && !el.paused && el.videoWidth > 0)
   await page.click('#prefs')
+  await page.check('#faceOnly')
+  await page.click('#modelsOpen')
   await page.selectOption('#faceModel', 'mediapipe')
   await page.click('#panelClose')
   await page.click('#cam')
@@ -207,8 +213,9 @@ test('camera hands off one stream to WebGPU, survives VRM import and restarts fr
   await page.click('#self')
   assert.ok(await sameStream())
   assert.ok(await page.isVisible('#input'))
-  assert.deepEqual(packages(requests), ['Live-Face.bin', 'Live-Full.bin', 'Live-Tracking.bin'])
+  assert.deepEqual(packages(requests), ['Live-Face.bin', 'Live-Tracking.bin'])
   await page.click('#prefs')
+  await page.uncheck('#faceOnly')
   await page.check('#hands')
   await page.click('#panelClose')
 
@@ -221,12 +228,16 @@ test('camera hands off one stream to WebGPU, survives VRM import and restarts fr
   assert.equal(await page.getAttribute('.studio', 'data-render-thread'), 'worker')
   assert.ok(await sameStream())
   await waitForFrames()
+  await page.waitForSelector('.studio[data-body-model=full]')
   await page.click('#mode')
+  assert.ok(await page.locator('#input').evaluate(v => v.classList.contains('off')))
+  await page.click('#moreStats')
   await page.locator('#handLine').waitFor({timeout:90000})
   if (photo) await page.getByText('1 只手', {exact:true}).waitFor({timeout:60000})
   await page.click('#gestureToggle')
-  assert.equal(await page.innerText('#motion'), '校准')
-  await page.click('#motion')
+  assert.equal(await page.isVisible('#motion'), false)
+  await page.click('#mode')
+  await page.click('#monitorCalibrate')
 
   await page.click('#avatarToggle')
   await page.setInputFiles('#vrmFile', {name:'invalid.vrm', buffer:Buffer.from('not VRM'), mimeType:'application/octet-stream'})
@@ -266,7 +277,7 @@ test('each iris responds to its own eyelid and moves into shade on upward gaze',
   const entry = readdirSync('docs/chunks').find(f => /^render-stage-.*\.js$/.test(f))
   await page.evaluate(async entry => {
     const {createStage} = await import('./docs/chunks/' + entry)
-    const stage = await createStage(document.querySelector('canvas'), 390, new AbortController().signal, () => {}, console.error)
+    const stage = await createStage(document.querySelector('canvas'), 390, new AbortController().signal, console.error)
     await stage.load(await (await fetch('./live/S18-Live-1.0.vrm')).blob())
     window.drawEyes = expressions => stage.draw({
       width:768, height:270, ratio:1, position:[0, 1.690, 2.045], rotation:[0, 0, 0, 1],
@@ -327,10 +338,16 @@ for (const [breed, filename, harness] of [
       assert.deepEqual(avatars(requests), [husky])
       const portrait = await page.locator('#portrait').elementHandle()
       const original = await portrait.evaluate(canvas => canvas.toDataURL())
-      const [selected] = await Promise.all([
-        page.waitForRequest('**/' + filename + '*'), page.tap('#' + breed)
-      ])
+      const transfer = await hold(page, '**/' + filename + '*')
+      await page.tap('#' + breed)
+      const route = await transfer.promise
+      assert.equal(await page.getAttribute('#' + breed, 'aria-busy'), 'true')
+      assert.equal(await page.getAttribute('#restore', 'aria-pressed'), 'true')
+      await page.tap('#avatarToggle')
+      assert.equal(await page.getAttribute('#avatarToggle', 'aria-busy'), 'true')
+      await route.continue()
       await page.waitForSelector('.studio[data-breed=' + breed + ']')
+      assert.equal(await page.getAttribute('#avatarToggle', 'aria-busy'), null)
       await page.waitForFunction(({canvas, original}) => {
         const {data} = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
         return data.some((v,i) => i%4 === 3 && v) && canvas.toDataURL() !== original
@@ -348,7 +365,7 @@ for (const [breed, filename, harness] of [
       assert.ok(await page.evaluate(async url => {
         const cache = await caches.open('husky-motion-v1')
         return !!await cache.match(url)
-      }, selected.url()), 'missing cached ' + filename)
+      }, route.request().url()), 'missing cached ' + filename)
     })
 }
 
@@ -365,10 +382,18 @@ test('preview retry keeps settings and actions restore the previous framing', {t
   await page.locator('.studio[data-phase=ready]').waitFor({timeout:60000})
   assert.equal(await page.isChecked('#enhanced'), false)
   assert.deepEqual(avatars(requests), [husky])
-  await page.tap('#avatarToggle')
+  await page.tap('#zoomToggle')
   await page.tap('#clean')
-  await page.waitForSelector('.studio.hide')
   await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('#zoomToggle'))
+  await page.tap('#zoomToggle')
+  await page.tap('#clean')
+  await page.tap('#cleanStart')
+  await page.waitForSelector('.studio.hide')
+  await page.touchscreen.tap(170,250)
+  assert.equal(await page.isVisible('#zoomToggle'), false)
+  await page.keyboard.press('Escape')
+  assert.ok(await page.isVisible('#zoomToggle'))
   await page.tap('#accessoryToggle')
   await page.tap('[data-hat=santa]')
   assert.equal(await page.getAttribute('[data-hat=santa]', 'aria-pressed'), 'true')

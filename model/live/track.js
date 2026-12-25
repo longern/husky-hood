@@ -30,7 +30,7 @@ self.onmessage=async e=>{
   }else{
    const {replacement}=e.data
    if(replacement){
-    nets.pose.replace(replacement.graph)
+    nets.setPose(replacement.graph)
     history={}
    }
    nets.upload(frame)
@@ -45,7 +45,7 @@ self.onmessage=async e=>{
    }
    const face=mode==='mediapipe'?await nets.face(frame,time):null
    const f=face?measureFaces(face,frame.width/frame.height):null
-   const run=e.data.poseDue??(time-lastPose>72)
+   const run=!!nets.pose&&(e.data.poseDue??(time-lastPose>72))
    const pose=run?await nets.pose(frame,time):null
    if(time-lastPose>750||history.width!==frame.width||history.height!==frame.height)
     history={width:frame.width,height:frame.height}

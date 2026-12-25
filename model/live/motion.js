@@ -34,6 +34,7 @@ function liveStats(now){
  if(!rates)return
  const fps=v=>v===0?'0':v<1?v.toFixed(1):Math.round(v)
  $('fps').textContent='画面 '+fps(rates.render)+' · 面捕 '+fps(rates.face)+' fps'
+ ui.tracking.rates(fps(rates.render),fps(rates.face))
  const ratio=budget.ratio(width,height,devicePixelRatio)
  if(Math.abs(view.ratio-ratio)>.01)view.ratio=ratio
 }
@@ -43,8 +44,7 @@ let match=createCameraMatch(camera,controls,shoulders)
 let stabilize=createBodyDriver()
 const state={},sat=(x,a=0,b=1)=>Math.max(a,Math.min(b,x))
 const mix=(name,value,speed=1)=>state[name]=T.MathUtils.lerp(state[name]??value,Number.isFinite(value)?value:0,sat(speed))
-const active=(el,yes)=>el.classList.toggle('ok',yes)
-const viewport=$('viewport'),shutter=$('cam')
+const viewport=$('viewport'),shutter=$('cam'),faceOnly=$('faceOnly')
 let width=innerWidth,height=innerHeight,homeDistance=1
 view.width=width;view.height=height
 const fullRatio=()=>Math.min(1.5,devicePixelRatio,Math.sqrt(2100000/(width*height)))
@@ -69,13 +69,13 @@ function framing(i=shot,preserve=false){
  shot=i
  selectShot(tabletop?poseShot:i)
  const aspect=width/height,full=i===1,face=i===2
- const clean=root.classList.contains('hide')
+ const clean=!ui.compact&&root.classList.contains('hide')
  const small=width<=720, short=height<430
  // Keep the same framing under the mobile settings drawer.
  const toolbar=(full||tabletop)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
  const portrait=ui.compact&&height>width
  const chrome=ui.compact?Math.max(0,$('prefs').getBoundingClientRect().bottom-viewport.getBoundingClientRect().top):0
- const top=clean?height*.035:ui.compact?Math.max(chrome+(cam?44:4),height*.07):short?height*.09:small?(cam?88:66):height*.068
+ const top=clean?height*.035:ui.compact?Math.max(chrome+4,height*.07):short?height*.09:small?(cam?88:66):height*.068
  const bottom=toolbar?toolbar+(short?9:20):height*.045
  const model=view.rig.frame
  let focus,span,across,cx=0,cz
@@ -195,7 +195,7 @@ signal.addEventListener('abort',()=>{
  controls.removeEventListener('change',zoomLabel)
 },{once:true})
 function updateMatch(reset=false){
- if(tabletop||!cam||!$('match').checked||!body||!bodyFresh(performance.now(),bt))return false
+ if(tabletop||!cam||!$('match').checked||root.classList.contains('hide')||!body||!bodyFresh(performance.now(),bt))return false
  const ok=match.sample(body,bt,+$('lens').value,reset)
  if(ok)selectShot(-1)
  root.querySelector('.zoom').hidden=ok||!controls.enabled
@@ -204,6 +204,7 @@ function updateMatch(reset=false){
 function setMatch(enabled){
  $('match').checked=enabled
  $('lensPanel').hidden=!enabled
+ ui.tracking.update()
  if(!enabled){
   match.clear()
   root.querySelector('.zoom').hidden=false
@@ -240,7 +241,8 @@ function faceFresh(now){
 function bodyFresh(now,time){
  return available(now,time,lastPose,bodyAge(),hmr.active?hmr.pending:busy)
 }
-function calibrate(){
+ui.calibrate=()=>{
+ if(!cam)return
  if(!face||!faceFresh(performance.now())){msg('请面向镜头，让双眼和嘴巴清晰入镜',2250);return}
  if(Math.max(face.l,face.r)>.55){msg('请睁开双眼后再校准',1900);return}
  const b=bodyFresh(performance.now(),bt)&&!body?.held?body:null
@@ -254,17 +256,17 @@ function calibrate(){
   face=calibrated
  }
  base={...face,joints:torsoBaseline(b),sy:b?.yaw??0,sl:b?.lean??0,sp:b?.hip?b.pitch:0,levelGaze:!b?.hip}
- msg('已校准 · 试试眨眼、张嘴和转肩',2300)
+ ui.tracking.success()
 }
 $('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
 $('motion').onclick=()=>{
- if(cam)return calibrate()
+ if(cam)return
  gestures.play(null)
  demo=!demo
  ui.motionLabel(demo?'pause':'play')
- msg(demo?'动作演示中':'演示已暂停',80)
 }
 function resetBody(){
+ if(cam&&!faceOnly.checked)ui.tracking.reset()
  stabilize=createBodyDriver()
  body=null;arms={};bt=lastPose=0
  // Leave face calibration intact across changes of the body coordinate frame.
@@ -295,7 +297,6 @@ const driver={
   budget.reset(performance.now())
   lowered=true
   refreshFraming()
-  ui.motionLabel('calibrate')
  },
  stop(){
   if(!signal.aborted){
@@ -328,6 +329,7 @@ const driver={
  },
  resetFace(){
   face=null;ft=0
+  if(cam)ui.tracking.reset()
   const {sy,sl,sp,levelGaze,joints}=base
   base={sy,sl,sp,levelGaze,joints}
  }
@@ -370,7 +372,8 @@ async function present(motion){
 }
 async function consume(now){
  if(busy||now-stamp<20||lastCapture===video.currentTime||video.readyState<2)return
- const {poseDue,faceDue}=budget.request(now,glr.available)
+ const requestDue=budget.request(now,glr.available)
+ const poseDue=requestDue.poseDue&&!faceOnly.checked,faceDue=requestDue.faceDue
  if(!poseDue&&!faceDue)return
  lastCapture=video.currentTime;stamp=now;busy=true
  const source=worker
@@ -378,7 +381,7 @@ async function consume(now){
  if(source!==worker||!cam){frame.close();return}
  const transfer=[frame]
  const request=faceDue?glr.request(transfer):{}
- worker.postMessage({frame,time:Math.round(now),poseDue,replacement:hmr.takePose(transfer),refine:hmr.needsFrame,...request},transfer)
+ worker.postMessage({frame,time:Math.round(now),poseDue,replacement:poseDue?hmr.takePose(transfer):null,refine:hmr.needsFrame,...request},transfer)
  }catch(e){if(source===worker)capture.fail(e)}
 }
 const drive=createFaceDriver()
@@ -412,12 +415,7 @@ function draw(){
  // Present each new result at least once, then expire stale samples.
  const f=cam&&face&&(ft>lastDraw||faceFresh(now))?face:null
  const b=cam&&body&&(bt>lastDraw||bodyFresh(now,bt))?body:null
- if(cam){
-  active($('fd'),!!f);active($('bd'),!!b)
-  const waiting=busy&&prevResult&&now-prevResult>faceAge()
-  if(ui.compact)msg(waiting?'识别中…':f?(b?'跟踪中':'仅面部 · 请露出双肩'):(b?'仅躯干 · 请正视镜头':'等待入镜'))
-  else msg(waiting?'等待下一帧识别结果…':f?(b?(hmr.active?'跟踪中 · InstantHMR':'跟踪中 · 面部与躯干'):'面部跟踪中 · 退后一些让双肩入镜'):(b?'躯干跟踪中 · 请正视镜头':'寻找面部与双肩…'))
- }
+ if(cam)ui.tracking.sample(!!f,!!b&&!b.held)
  const {rig}=view
  // Avoid forcing the S18 jaw clearance on imported avatars without a tongue.
  const input=f?.tongueOut&&!rig.hasTongue?{...f,tongueOut:0}:f
@@ -463,7 +461,7 @@ function draw(){
   armPose.push({side,s,down,forward,bend,plane,up,wave:go*.28*Math.sin(6*t),rest,turn,tracked:!!a})
  }
  if(cam){$('mt').value=head.tongueOut;$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
- if(!match.draw(dt,base))controls.update()
+ if(!root.classList.contains('hide')&&!match.draw(dt,base))controls.update()
  const defer=paintControls&&!cam
  paintControls=false
  if(!defer&&!pendingDraw&&!view.switching){
@@ -485,6 +483,7 @@ if(!view.webgpu){
  $('handStatus').textContent='跟踪需要 WebGPU'
  capture.disable()
  $('hands').disabled=true
+ $('faceOnly').disabled=true
  $('faceModel').disabled=true
  $('faceStatus').textContent='跟踪需要 WebGPU'
  $('bodyModel').disabled=true

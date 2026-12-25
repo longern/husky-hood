@@ -1,11 +1,12 @@
+import {cleanOutput} from './clean-output.mjs'
 import {bindSettingsDrawer} from './settings-drawer.mjs'
+import {trackingUI} from './tracking-ui.mjs'
 
 // Mounted in both a ShadowRoot and the standalone document. Use the same
 // controls in each layout so changing orientation never resets a tracker.
 export function bindStage(root,$,signal){
- const canvas=$('viewport')
  const tree=root.getRootNode(),host=tree.host
- const ui={settings,shot:0}
+ const ui={settings,shot:0,tracking:trackingUI(root,$,signal)}
  const presets=Array.from(root.querySelectorAll('[data-shot]'))
  let currentShot
  function selectShot(number){
@@ -51,7 +52,7 @@ export function bindStage(root,$,signal){
  ui.correction()
  const panel=$('panel'),prefs=$('prefs'),measures=$('measures')
  const wide=matchMedia('(min-width:761px) and (min-height:531px)')
- const signals=$('signals'),mode=$('mode'),stats=$('stats')
+ const signals=$('signals'),mode=$('mode'),more=$('moreStats')
  const zoom=$('zoomToggle'),options=$('framingOptions'),steps=$('zoomSteps')
  const tools=root.querySelector('.viewTools'),fullscreen=$('fullscreen'),hide=$('clean')
  const avatar=$('avatarToggle'),files=$('avatarControls')
@@ -136,6 +137,7 @@ export function bindStage(root,$,signal){
  }
  function outside(e){
   if(activeMenu&&!activeMenu.parentElement.contains(e.target))dismiss()
+  if(e.type==='pointerdown'&&ui.compact&&!measures.hidden&&!measures.contains(e.target)&&!mode.contains(e.target))details(false)
   if(!e.target.closest('.help,[role="tooltip"]'))tips.close()
  }
  root.addEventListener('pointerdown',e=>{keyboard=false;outside(e)},{signal})
@@ -147,12 +149,41 @@ export function bindStage(root,$,signal){
    dismiss()
    details(false)
   }
+  if(open&&panel.hidden)models(false,false)
   if(ui.compact)drawer.show(open)
   else panel.hidden=!open
   prefs.setAttribute('aria-expanded',String(open))
  }
+ function cameraPreview(open){
+  $('monitorBody').scrollTop=0
+  $('input').classList.toggle('off',!open)
+  $('input').setAttribute('aria-hidden',String(!open))
+  $('self').querySelector('span').textContent=open?'隐藏摄像头':'查看摄像头'
+  $('self').setAttribute('aria-expanded',String(open))
+ }
+ $('self').onclick=()=>cameraPreview($('input').classList.contains('off'))
+ function metrics(open){
+  $('monitorBody').scrollTop=0
+  $('metrics').hidden=!open
+  more.textContent=open?'收起数据':'详细数据'
+  more.setAttribute('aria-expanded',String(open))
+  if(!open&&!$('gnmView').hidden)$('inspect3d').click()
+ }
+ more.onclick=()=>{
+  const data=$('metrics')
+  metrics(data.hidden)
+  // A short landscape screen may fit just the video. Bring the requested
+  // content into view without scrolling the actions out of reach.
+  if(!data.hidden)$('monitorBody').scrollTop=data.offsetTop
+ }
  function details(open){
-  measures.hidden=!open&&(!setup||ui.compact)
+  open=open&&!$('readout').hidden
+  if(!open){
+   cameraPreview(false)
+   measures.scrollTop=0
+  }
+  measures.hidden=!open
+  metrics(open&&!setup&&(!ui.compact||more.getAttribute('aria-expanded')==='true'))
   signals.setAttribute('aria-expanded',String(open))
   mode.disabled=!ui.compact||$('readout').hidden
   if(!mode.disabled){
@@ -163,26 +194,26 @@ export function bindStage(root,$,signal){
    mode.removeAttribute('aria-controls')
   }
  }
- ui.cameraSetup=preparing=>{
-  setup=preparing
+ ui.cameraState=phase=>{
+  ui.tracking.camera(phase)
+  setup=phase==='setup'
   motionLabel()
-  // Never expose the camera feed on a phone without an explicit tap.
-  if(ui.compact)details(!$('readout').hidden&&!measures.hidden)
-  else details(signals.getAttribute('aria-expanded')==='true'||!$('input').classList.contains('off'))
+  details(!ui.compact||!measures.hidden)
  }
  // A stream can open before the tracker or renderer is ready. Preserve
  // the rehearsal state if the user cancels during that handoff.
  let action=motion.dataset.state
  function motionLabel(state=action){
   action=state
-  const shown=setup?'calibrate':state
-  const label=shown==='calibrate'?'校准':shown==='pause'?'暂停演示':'继续演示'
-  motion.disabled=setup||root.dataset.phase!=='ready'
+  const label=state==='pause'?'暂停演示':'继续演示'
+  motion.hidden=setup||root.dataset.camera==='tracking'
+  motion.disabled=root.dataset.phase!=='ready'
   for(const button of gestures)button.disabled=root.dataset.phase!=='ready'
-  motion.dataset.state=shown
+  motion.dataset.state=state
   motion.title=motion.querySelector('span').textContent=label
   motion.setAttribute('aria-label',label)
-  root.toggleAttribute('data-paused',state==='play')
+  root.toggleAttribute('data-paused',!motion.hidden&&state==='play')
+  ui.tracking.update()
  }
  ui.motionLabel=motionLabel
  motionLabel()
@@ -197,20 +228,16 @@ export function bindStage(root,$,signal){
    tools.append(prefs)
    actions.prepend(characterMenu)
    actions.append(zoom.parentElement)
-   files.append(hide)
-   options.append(steps,zero,fullscreen)
-   measures.prepend(stats)
+   options.append(steps,zero,fullscreen,hide)
   }else{
    actions.prepend(zoom.parentElement)
    steps.append(zero)
    dock.append(prefs)
    tools.prepend(characterMenu)
    tools.append(steps,hide,fullscreen)
-   signals.prepend(stats)
   }
-  avatar.setAttribute('aria-label',ui.compact?'角色与更多操作':'角色')
-  avatar.title=ui.compact?'角色与更多操作':'角色 · 打开或下载 VRM'
-  files.setAttribute('aria-label',ui.compact?'更多操作':'角色文件')
+  avatar.setAttribute('aria-label','角色')
+  avatar.title='角色 · 打开或下载 VRM'
   if(!expanded)settings(wide.matches)
   details(wide.matches)
  }
@@ -218,8 +245,42 @@ export function bindStage(root,$,signal){
  wide.addEventListener('change',layout,{signal})
  signals.onclick=()=>details(measures.hidden)
  mode.onclick=()=>{
+  dismiss()
   if(!panel.hidden)settings(false)
   details(measures.hidden)
+ }
+ $('trackingStatus').onclick=()=>{
+  if(ui.compact)settings(false)
+  details(true)
+ }
+ for(const button of [$('quickCalibrate'),$('settingsCalibrate'),$('monitorCalibrate')]){
+  button.onclick=()=>{
+   if(ui.compact&&!panel.hidden)settings(false)
+   details(false)
+   ui.calibrate?.()
+  }
+ }
+ function models(open,focus=true){
+  tips.close()
+  $('models').hidden=$('modelsBack').hidden=!open
+  $('trackingMain').hidden=root.querySelector('[role="tablist"]').hidden=open
+  $('settingsTitle').textContent=open?'模型与性能':'动捕设置'
+  root.querySelector('.pages').scrollTop=0
+  if(focus)focusControl($(open?'modelsBack':'modelsOpen'))
+ }
+ $('modelsOpen').onclick=()=>models(true)
+ $('modelsBack').onclick=()=>models(false)
+ $('faceOnly').onchange=()=>{
+  const only=$('faceOnly').checked
+  if(only&&$('match').checked){
+   $('match').checked=false
+   $('match').dispatchEvent(new Event('change'))
+  }
+  for(const id of ['arms','hands','legs','bodyModel','match'])$(id).disabled=only
+  $('faceOnlyHint').hidden=!only
+  $('shoulderLine').hidden=only
+  $('bd').parentElement.hidden=only
+  ui.tracking.update()
  }
  prefs.onclick=()=>settings(panel.hidden)
  $('panelClose').onclick=()=>{settings(false);if(!ui.compact)focusControl(prefs)}
@@ -311,68 +372,28 @@ export function bindStage(root,$,signal){
   host?.removeAttribute('data-clean')
   host?.removeAttribute('data-scene')
  },{once:true})
- const back=$('back')
- let backTimer,backFrame
- function cancelHide(){
-  cancelAnimationFrame(backFrame)
-  clearTimeout(backTimer)
- }
- function hideBack(){
-  cancelHide()
-  back.classList.remove('visible')
- }
- // Count from the next paint. A busy renderer may not present the
- // button immediately, and a press in progress must remain actionable.
- function scheduleHide(){
-  cancelHide()
-  backFrame=requestAnimationFrame(()=>{backTimer=setTimeout(hideBack,5000)})
- }
- back.onpointerdown=cancelHide
- back.onpointercancel=back.onpointerup=scheduleHide
- signal.addEventListener('abort',hideBack,{once:true})
- function clean(on){
-  hideBack()
+ hide.addEventListener('click',()=>details(false),{signal})
+ const clean=cleanOutput(root,$,signal,on=>{
   dismiss()
-  root.classList.toggle('hide',on)
-  host?.toggleAttribute('data-clean',on)
-  if(!on)focusControl(ui.compact?avatar:hide)
- }
- hide.onclick=()=>clean(true)
- back.onclick=()=>clean(false)
+  details(false)
+  if(on)focusControl($('back'))
+  else focusControl(ui.compact?zoom:hide)
+ })
  document.addEventListener('keydown',e=>{
   keyboard=true
-  if(e.key!=='Escape'||e.defaultPrevented)return
+  if(e.key!=='Escape'||e.defaultPrevented||$('cleanPrompt').open)return
   if(tips.close()){e.preventDefault()}
   else if(activeMenu){e.preventDefault();dismiss(true)}
   else if(root.classList.contains('hide')){e.preventDefault();clean(false)}
   else if(ui.compact&&!measures.hidden){e.preventDefault();details(false);focusControl(mode)}
+  else if(!panel.hidden&&!$('models').hidden){e.preventDefault();models(false)}
   else if(!panel.hidden&&!wide.matches){e.preventDefault();$('panelClose').click()}
   else if(expanded){e.preventDefault();exit()}
  },{signal})
- let tap=-Infinity,origin
- canvas.addEventListener('pointerdown',e=>{
-  origin=e.isPrimary&&e.target.tagName==='CANVAS'?e:null
- },{signal})
- canvas.addEventListener('pointerup',e=>{
-  // Orbiting or pinching the preview should leave its controls in place.
-  const start=origin
-  origin=null
-  if(start?.pointerId!==e.pointerId||Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>8)return
-  if(root.classList.contains('hide')){
-   if(e.timeStamp-tap<330){
-    tap=-Infinity
-    clean(false)
-   }else{
-    tap=e.timeStamp
-    hideBack()
-    back.classList.add('visible')
-    scheduleHide()
-   }
-  }
- },{signal})
  bindAutoHide(root,signal,()=>ui.compact&&expanded&&!root.classList.contains('hide')
+  &&!avatar.hasAttribute('aria-busy')
   &&root.dataset.phase==='ready'&&!['requesting','setup','error'].includes(root.dataset.camera)
-  &&panel.hidden&&!activeMenu&&measures.hidden)
+  &&panel.hidden&&!activeMenu&&measures.hidden&&$('guide').hidden&&!$('cleanPrompt').open)
  return ui
 }
 
@@ -408,7 +429,8 @@ function bindAutoHide(root,signal,canHide){
  // an idle interval without a pointer event.
  const observer=new MutationObserver(wake)
  observer.observe(root,{attributes:true,attributeFilter:['data-phase','data-camera']})
- for(const id of ['panel','avatarControls','accessoryMenu','gestureMenu','framingOptions','measures','fullscreen','zoomToggle']){
+ observer.observe(root.querySelector('#avatarToggle'),{attributes:true,attributeFilter:['aria-busy']})
+ for(const id of ['panel','avatarControls','accessoryMenu','gestureMenu','framingOptions','measures','guide','fullscreen','zoomToggle']){
   observer.observe(root.querySelector('#'+id),{attributes:true,attributeFilter:['hidden','aria-pressed','aria-expanded']})
  }
  signal.addEventListener('abort',()=>{cancel();observer.disconnect()},{once:true})

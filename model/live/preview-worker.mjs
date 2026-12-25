@@ -9,8 +9,7 @@ if(typeof document==='undefined'&&typeof self!=='undefined'){
   try{
    if(op==='init'){
     const {createStage}=await loadStage()
-    stage=await createStage(value.canvas,value.width,controller.signal,
-     status=>postMessage({status}),()=>postMessage({lost:true}))
+    stage=await createStage(value.canvas,value.width,controller.signal,()=>postMessage({lost:true}))
     postMessage({id})
     return
    }
@@ -22,7 +21,7 @@ if(typeof document==='undefined'&&typeof self!=='undefined'){
  }
 }
 
-function connect(url,signal,report,lost){
+function connect(url,signal,lost){
  const worker=new Worker(url,{type:'module',name:'Husky preview'})
  const pending=new Map()
  let serial=0,closed,started=false
@@ -42,7 +41,6 @@ function connect(url,signal,report,lost){
   if(started)lost()
  }
  worker.onmessage=({data})=>{
-  if(data.status)return report(data.status)
   if(data.lost)return lost()
   const call=pending.get(data.id)
   if(!call)return
@@ -64,14 +62,14 @@ function connect(url,signal,report,lost){
  return {call,close}
 }
 
-export async function openPreview(loading,signal,report,lost){
+export async function openPreview(loading,signal,lost){
  signal.throwIfAborted()
  const canvas=document.createElement('canvas')
  if(navigator.gpu&&canvas.transferControlToOffscreen&&globalThis.Worker&&
    new URLSearchParams(location.search).get('renderer')!=='main'){
   let client
   try{
-   client=connect(import.meta.url,signal,report,lost)
+   client=connect(import.meta.url,signal,lost)
    const surface=canvas.transferControlToOffscreen()
    // Acquiring the GPU device and building the studio need no avatar bytes.
    const init=client.call('init',{canvas:surface,width:innerWidth},[surface])
@@ -91,7 +89,7 @@ export async function openPreview(loading,signal,report,lost){
  const [{createStage},avatar]=await Promise.all([loadStage(),loading])
  signal.throwIfAborted()
  const local=document.createElement('canvas')
- const stage=await createStage(local,innerWidth,signal,report,lost)
+ const stage=await createStage(local,innerWidth,signal,lost)
  const rig=await stage.load(avatar)
  return {canvas:local,rig,thread:'main',draw:stage.draw,load:stage.load,get vrm(){return stage.vrm}}
 }

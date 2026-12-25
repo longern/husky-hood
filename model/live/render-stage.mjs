@@ -34,7 +34,7 @@ function createGround(){
 
 // Both render paths own the entire scene. Only pose values, camera parameters
 // and the small portrait/shoulder measurements cross the thread boundary.
-export async function createStage(canvas,width,signal,report,lost){
+export async function createStage(canvas,width,signal,lost){
  const remote=typeof document==='undefined'
  if(remote&&!navigator.gpu)throw Error('No worker WebGPU support')
  const renderer=new T.WebGPURenderer({canvas,antialias:true,alpha:true})
@@ -182,7 +182,6 @@ export async function createStage(canvas,width,signal,report,lost){
  }
 
  async function load(blob){
-  report('正在准备骨骼和表情…')
   const data=await blob.arrayBuffer()
   signal.throwIfAborted()
   const next=await loadRig(data)
@@ -219,7 +218,6 @@ export async function createStage(canvas,width,signal,report,lost){
     if(enabled)accessory.update()
    }
    signal.throwIfAborted()
-   report('正在准备预览材质…')
    previous?.vrm.scene.removeFromParent()
    rig=next
    studio.illustration(rig.illustrated)
