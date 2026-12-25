@@ -47,18 +47,6 @@ function slot(name,label){
  return {index}
 }
 
-// Original eye openings in the S18 mask. The upper and lower strips
-// share the same columns, including both fixed corners of the eye.
-const lidUV=attribute('Eyelids','TEXCOORD_0',2)
-function eyelid(x,row){
- const first=row*17*69*2
- const u=(x-18)/37
- let i=first
- while(i<first+134&&lidUV[i+2]<u)i+=2
- const f=(u-lidUV[i])/(lidUV[i+2]-lidUV[i])
- return 196-38*((1-f)*lidUV[i+1]+f*lidUV[i+3])
-}
-
 // Frontal half-pattern in the rest coordinates of the wearable S18 (mm).
 // The blaze, inner socket, brow arch and temple are one smooth boundary.
 // Keep the light area above the tear duct ivory. Signed distance keeps
@@ -77,10 +65,9 @@ for(const [cx,cy,dx,dy,x,y] of [
 }
 mask.push([74,182.32],[76,127],[-3,127],mask[0])
 
-// Cubic Hermite profile shared with spray_s18.py. Ordinate is the
-// fitted height in mm, value is azimuth, slope is degrees per mm.
-const profile=pattern.sideHeightMmAngleDegSlope
-function sideAngle(h){
+// Cubic Hermite profiles. Each knot gives input, value and derivative.
+// The side profile uses the height and azimuth shared with spray_s18.py.
+function profileAt(profile,h){
  const j=profile.findIndex(p=>p[0]>=h)
  if(j<0)return profile.at(-1)[1]
  if(j===0)return profile[0][1]
@@ -102,60 +89,156 @@ function maskPaint(x,y){
  }
  return smooth(-.59,.59,(inside?1:-1)*Math.sqrt(dist))
 }
-function outerCorner(x,y){
- const wing=(x-46)/10,edge=y-179.5-5*wing
- const lash=Math.max(edge-4.8*(1-wing),-edge-2.8*(1-wing))
- return smooth(.5,-.5,lash)*smooth(43,47,x)
-}
-function liner(x,y){
- const upper=y-eyelid(x,0),lower=eyelid(x,1)-y
- const width=1.8+2.4*smooth(23,42,x)
- const edge=Math.max(upper-width,lower-1.08,22.8-x,x-51.1)
- return smooth(.3,-.3,edge)
-}
+// Brush contours in the open pose. Both tips stay inside the shell
+// opening so the ink and the lid fold close together during a blink.
+const lash=[
+ [21.47,167.16,3.11],[26,177.73,1.94],[31,184.14,.96],[38.9,188.15,0],
+ [45,186.44,-.58],[49.6,182.99,-.98],[52.94,179.42,-.46]
+]
+const waterline=[
+ [21.47,167.16,.11],[28.6,167.4,-.07],[36,166.67,0],[42,168.23,.65],
+ [46,171.6,1.12],[49.6,176.32,1.39],[52.94,179.42,.54]
+]
 function eyePaint(x,y){
  const surround=mix(graphite,ivory,maskPaint(x,y))
- return mix(surround,ink,Math.max(liner(x,y),outerCorner(x,y)*smooth(48,50,x)))
+ const upper=profileAt(lash,x),lower=profileAt(waterline,x)
+ const edge=Math.max((y-upper)*(.35+.65*smooth(22,36,x)),lower-y,lash[0][0]-x,x-lash.at(-1)[0])
+ const arch=smooth(22,29,x)*smooth(50,42,x)*smooth(-.65,-.1,y-upper)*smooth(2.61,1.45,y-upper)
+ return mix(mix(surround,[194,181,180],arch),ink,smooth(.29,-.29,edge))
 }
 
-// Follow the split from oral.py, then hand the ends of the line over to
-// the upturned corners already in the S18 print.
-function muzzle(x,y,z,r,g){
- if(z>178&&y>91){
-  const highlight=smooth(1.08,.9,Math.hypot(x/14,(y-115.8+.018*x*x)/2.35))*smooth(202,209,z)
-  const nose=mix(mix([47,43,53],ink,smooth(31,14,g)),[84,81,95],highlight)
-  return mix(ivory,nose,smooth(143,112,r))
+// The paint mask is measured on the fitted hood. oral.py measures the
+// lip curve before posture.py advances the skull by 32 mm.
+const fittedDepth=mm=>(mm+15)/1.16-15
+const restDepth=z=>z-32/1.16
+const lipAngle=(x,z)=>Math.atan2(x,z-92)*180/Math.PI
+// The first row of oral.lining is the actual cut shared by both lips.
+function lipSection(){
+ const p=attribute('Mouth','POSITION',3),uv=attribute('Mouth','TEXCOORD_0',2)
+ const section=[]
+ for(let i=0;i<p.length/3&&uv[2*i]===uv[0];i++){
+  if(p[3*i]<0)continue
+  const x=p[3*i]*1000/1.19,z=restDepth(fittedDepth(p[3*i+2]*1000))
+  section.push([lipAngle(x,z),(p[3*i+1]*1000-1503)/1.15+15])
  }
- const angle=Math.atan2(x,z-92)*180/Math.PI
- const crease=82.35-.33*angle+.76*Math.max(0,angle-18)
- const line=smooth(1.29,.5,Math.abs(y-crease))*smooth(32,22,angle)
- const groove=smooth(1.4,.7,x)*smooth(80,83,y)*smooth(100,95,y)
- return mix(ivory,ink,Math.max(line,groove,smooth(139,76,r)))
+ if(!section.length||section[0][0]>1||section.at(-1)[0]<85||section.some(([a],i)=>i&&a<=section[i-1][0])){
+  throw Error('Expected the ordered S18 lip section')
+ }
+ return section
+}
+const rim=lipSection()
+function lipHeight(angle){
+ const i=rim.findIndex(([a])=>a>=angle)
+ if(i<0)return rim.at(-1)[1]
+ if(i===0)return rim[0][1]
+ const [a,h]=rim[i-1],[b,k]=rim[i]
+ return h+(k-h)*(angle-a)/(b-a)
+}
+// Follow the measured turn around the S18 nose pad in 3D, without
+// thresholding its original airbrushed colour at each atlas texel.
+function nosePaint(signedX,y,z,skin){
+ const x=Math.abs(signedX)
+ const back=168+.013*(y-116)**2+.018*Math.max(0,y-120)**3
+ const pad=16*(Math.hypot(x/20.2,Math.max(0,108-y)/15.3)-1)
+ const edge=Math.max(back-z,pad)
+ const notch=Math.hypot((x-9.55)/4.55,(y-103.25-.12*(x-9.55))/3.58)
+ const nostril=smooth(1.12,.88,notch)*smooth(167,174,z)
+ const spot=Math.hypot((signedX+1.6)/11.6,(y-117.3+.008*x*x+.042*signedX)/2.55)
+ const lit=mix([44,40,42],[61,56,59],smooth(101,108,y-.018*x*x))
+ const shine=smooth(1.06,.88,spot)*smooth(174,182,z)
+ const nose=mix(mix(lit,[106,99,102],shine),[24,21,28],Math.max(nostril,smooth(-1.13,-.42,edge)))
+ const shade=smooth(2.75,.6,edge)*smooth(102,95,y)*smooth(.74,1.54,x)
+ return mix(mix(skin,[227,210,202],shade),nose,smooth(.55,-.55,edge))
+}
+function muzzle(signedX,y,z){
+ const x=Math.abs(signedX)
+ const groove=smooth(1.27,.61,x)*smooth(81,84,y)*smooth(100,95,y)
+ if(z>155&&y>88)return nosePaint(signedX,y,z,mix(ivory,ink,groove))
+ const angle=lipAngle(x,z)
+ if(angle>94||y<71||y>100)return ivory
+ // In front projection the upper pad hides the seam. The two visible
+ // edges turn at different angles, so give each its own stroke envelope.
+ const upper=2.65*smooth(27,42,angle)*smooth(60,48,angle)
+ const lower=3.58*smooth(35,60,angle)*smooth(76,64,angle)
+ const width=1.1+1.51*smooth(16,0,angle)+.48*smooth(24,43,angle)
+ const taper=smooth(92,75,angle)
+ const dy=y-lipHeight(angle)
+ const line=smooth(.52,-.52,Math.max(dy-upper,-dy-lower)-width*taper)*smooth(92,87,angle)
+ const shade=smooth(18,5,angle)*smooth(-5.25,-3.9,dy)*smooth(0,-1.3,dy)
+ return mix(mix(ivory,[211,195,193],shade),[34,28,38],Math.max(line,groove))
 }
 
-// Palette breaks and line weights travel with the mask. A full-width
-// inverted hull would leave a second fixed eyelid over the moving one.
-function facePaint(x,y,z,r,g,h,angle){
- let color=mix(graphite,ivory,smooth(139,151,r))
+// The rim and concha share the S18 cup. Vary the exposed light edge
+// from root to tip and let the darker fold turn under the front ridge.
+const earInner=[[233,75.4,-.65],[253,62.6,-.79],[270,47,-1.14],[286,34,0],[302,38.6,.49],[318,48.05,.84],[325,56,2]]
+const earOuter=[[233,75.4,.25],[261,78.8,0],[289,75.8,-.21],[310,68.4,-.51],[320,62.1,-.84],[325,56,-2]]
+function earPaint(x,y,z,coat){
+ const inner=profileAt(earInner,y),outer=profileAt(earOuter,y)
+ const d=(outer-inner)/2-Math.hypot(x-(outer+inner)/2,1.67)
+ const depth=restDepth(z)
+ const cup=smooth(-.68,.68,d)*smooth(6,11,depth)*smooth(36,32,depth)
+ const rim=smooth(-.08,1.1,d-.52)
+ const fold=smooth(1.03,.96,Math.hypot((x-54+.32*(y-260))/19,(y-260)/20))
+ const light=smooth(-.8,.8,6.7+.14*(y-285)-(outer-x))*smooth(248,271,y)
+ const shell=mix([244,200,181],[255,241,228],light)
+ const under=smooth(-.85,.85,9-.22*(y-277)-(x-inner))*smooth(256,278,y)*smooth(299,279,y)
+ const bowl=mix(mix(shell,[255,232,221],under),[217,163,148],fold)
+ const weight=.65*smooth(229,238,y)*smooth(333,317,y)
+ const ear=mix(coat,mix(bowl,[53,46,54],(1-rim)*weight),cup)
+ const root=x-inner
+ const cleft=smooth(-6,-5,root)*smooth(1,0,root)*smooth(-.4,1.2,root+.072*(y-236))*smooth(293,282,y)
+ return mix(ear,[58,56,68],cleft*smooth(9,32,z)*smooth(88,52,z))
+}
+
+// Only the central blaze and the shared S18 side curve divide the coat
+// from the ivory cheek. The cheek turns into shade in the MToon pass.
+function facePaint(signedX,y,z,r,h,angle){
+ const x=Math.abs(signedX)
+ const level=smooth(225,264,y+.006*x*x)*smooth(9,54,z)
+ const coat=level?mix(graphite,[85,84,98],level):graphite
  const face=z>34&&y>129&&(y<231||(x<16&&y<245&&z>63))
  const side=y<216&&angle>47&&angle<120
  if(face||side){
   const feather=.55+.56*smooth(1625,1700,h)
-  const lateral=smooth(-feather,feather,sideAngle(h)-angle)
+  const lateral=smooth(-feather,feather,profileAt(pattern.sideHeightMmAngleDegSlope,h)-angle)
   const front=smooth(31,25,angle)
   const white=front?lateral+(maskPaint(x,y)-lateral)*front:lateral
-  color=mix(graphite,ivory,white)
-  if(face)color=mix(color,ink,outerCorner(x,y))
- }else if(y>223&&r-g>8){
-  const ear=mix([249,228,213],[212,172,160],smooth(1,-1,x-51-.31*(y-289)))
-  color=mix(color,ear,smooth(8,12,r-g)*smooth(128,154,r))
- }else if(z>75&&y<145){
-  color=muzzle(x,y,z,r,g)
+  const color=mix(coat,ivory,white)
+  if(y>162&&y<198&&x>21&&x<53&&z>97){
+   const high=profileAt(lash,x)
+   const tone=smooth(22,29,x)*smooth(53,46,x)
+   const arch=smooth(0,.45,y-high)*smooth(2.34,.95,y-high)
+   return mix(color,[229,215,209],tone*arch)
+  }
+  return color
  }
- const eye=smooth(50,76,z)*smooth(1.6,1,Math.hypot((x-37)/22,(y-179)/17))
- const lip=smooth(89,121,z)*smooth(16,4,Math.abs(y-80))
+ if(y>228&&x>28)return earPaint(x,y,z,coat)
+ if(z>75&&y<145)return muzzle(signedX,y,restDepth(z))
+ return mix(coat,ivory,smooth(139,151,r))
+}
+
+// The eye opening and the silhouette at three-quarter view nearly meet.
+// Fade the inverted hull over the socket, then restore it at the temple.
+function hoodControls(x,y,z,angle){
+ const socket=Math.hypot((x-36.5)/18.6,(y-176.4-.24*(x-36.5))/13.1)
+ const temple=smooth(59,54,x+.62*Math.max(0,y-180))
+ const eye=smooth(67,91,z)*smooth(1.7,1.215,socket)*temple
+ const lip=smooth(62,115,z)*smooth(27,7,Math.abs(y-84))*smooth(178,137,z)
+ const chin=smooth(110,150,z)*smooth(85,61,y)
  const collar=smooth(23,33,y)
- return [...color,Math.round(255*(1-eye)*(1-.8*lip)*collar),Math.round(255*eye)]
+ const noseWing=smooth(175,196,z)*smooth(94,102,y)*smooth(128,116,y)*smooth(10,19,x)
+ const cheek=smooth(52,23,angle)*smooth(216,183,y)*smooth(50,79,y)*smooth(12,31,x)
+ const stroke=(1-.09*cheek)*(1-.87*noseWing)*(1-eye)*(1-.83*lip)*(1-.185*chin)*collar
+
+ // Bias the light threshold independently of the ink. This keeps the
+ // whites of both eyes lit without flattening the bridge or the jaw.
+ const brow=smooth(65,102,z)*smooth(1.65,.64,Math.hypot((x-43)/18,(y-190)/11))
+ const throat=smooth(144,96,z)*smooth(100,57,angle)*smooth(88,60,y)*smooth(19,56,y-.4*x)
+ const muzzleLight=smooth(94,159,z)*smooth(50,78,y)*smooth(145,116,y)
+ const fill=.38*smooth(101,60,angle)*smooth(44,125,y)
+ const lift=Math.max(.91*eye,.72*brow,.62*muzzleLight,.48*smooth(149,214,y),fill)
+ const shift=lift*(1-.84*throat)
+ return [Math.round(255*shift),Math.round(255*stroke),0,255]
 }
 
 function hood(){
@@ -176,12 +259,12 @@ function hood(){
    const index=j*w+k
    if(u<0||v<0||u+v>1||marked[index])continue
    const mm=n=>1000*((1-u-v)*pos[a*3+n]+u*pos[b*3+n]+v*pos[c*3+n])
-   const width=Math.abs(mm(0)),height=mm(1),depth=mm(2)
-   const x=width/1.19,y=(height-1503)/1.15+15,z=(depth+15)/1.16-15
-   const angle=Math.atan2(width,depth-17)*180/Math.PI
-   const [red,green,blue,stroke,lift]=facePaint(x,y,z,data[4*index],data[4*index+1],height,angle)
-   data.set([red,green,blue,255],4*index)
-   contour.data.set([lift,stroke,0,255],4*index)
+   const width=mm(0),height=mm(1),depth=mm(2)
+   const x=width/1.19,y=(height-1503)/1.15+15,z=fittedDepth(depth)
+   const angle=Math.atan2(Math.abs(width),depth-17)*180/Math.PI
+   const color=facePaint(x,y,z,data[4*index],height,angle)
+   data.set([...color,255],4*index)
+   contour.data.set(hoodControls(Math.abs(x),y,z,angle),4*index)
    marked[index]=1
   }
  }
@@ -245,14 +328,19 @@ function eyes(){
   const u=39*((i%half+.5)/half-.5)
   const x=blue?u:-u,y=30*(.5-(j+.5)/height)+.14*u
   const r=Math.hypot(x,y)
-  const top=blue?[24,56,121]:[121,50,16]
-  const bottom=blue?[72,192,255]:[255,170,29]
-  const gleam=blue?[160,239,255]:[255,224,98]
-  let c=mix(top,bottom,smooth(5,-5,y))
-  c=mix(c,gleam,.75*smooth(-4,-7,y)*smooth(9,7,r))
-  c=mix(c,ink,smooth(5.1,4.75,r)+smooth(8.65,9.15,r))
-  c=mix(c,y>4?[202,202,218]:[255,251,246],smooth(9.8,10.15,r))
-  const glint=Math.max(smooth(1.92,1.58,Math.hypot(x+2.4,y-3.3)),smooth(.86,.55,Math.hypot(x-3.8,y+3.9)))
+  const top=blue?[87,129,159]:[130,67,36]
+  const bottom=blue?[153,209,233]:[247,165,76]
+  const gleam=blue?[213,245,251]:[255,214,126]
+  let c=mix(top,bottom,smooth(6,-3.5,y))
+  // A single catchlight and a lower crescent stay anchored to the iris.
+  const arc=y-.19*x+.31*Math.max(0,Math.abs(x)-5.4)**2
+  const crescent=smooth(.83,.14,arc)*smooth(8.95,8.33,r)*smooth(5.33,5.95,r)
+  c=mix(c,gleam,.88*crescent)
+  c=mix(c,blue?[51,87,117]:[103,52,33],.72*smooth(3.2,4,y+.033*x*x))
+  c=mix(c,ink,smooth(5.01,4.73,r)+smooth(8.87,9.13,r))
+  const sclera=mix([255,251,246],[199,188,191],smooth(.63,1.19,y+.018*x*x))
+  c=mix(c,sclera,smooth(9.85,10.12,r))
+  const glint=smooth(2.68,2.38,Math.hypot(x+3.43,(y-3.68)*1.06))
   data.set(mix(c,[255,255,255],glint),4*(j*width+i))
  }
  paint('Eyes',image)
@@ -265,17 +353,39 @@ for(let j=0;j<lids.height;j++)for(let i=0;i<lids.width;i++){
  lids.data.set(eyePaint(x,y),4*(j*lids.width+i))
 }
 paint('Lids',lids)
+
+// oral.py stores depth along U. Keep the back teeth in shade so that the
+// two rows read as a single arch each when the jaw opens.
 const oral=read('Oral')
-const bands=[[32,19,31],[115,46,62],[235,105,128],[255,246,222],[19,13,24]]
+const bands=[[80,35,52],[141,61,72],[243,123,137],[255,243,227],[19,13,24]]
 for(let j=0;j<oral.height;j++)for(let i=0;i<oral.width;i++){
- const band=bands[Math.floor(5*j/oral.height)]
- oral.data.set(mix(ink,band,.7+.3*smooth(.16,.58,i/oral.width)),4*(j*oral.width+i))
+ const row=Math.floor(bands.length*j/oral.height),u=i/oral.width
+ const light=row===3 ? .4+.6*smooth(.14,.63,u) : .6+.4*smooth(.04,.54,u)
+ oral.data.set(mix(ink,bands[row],light),4*(j*oral.width+i))
 }
 paint('Oral',oral)
-paint('Enamel',oral)
+const mouthRamp=slot('Oral','Oral palette')
+
+// The teeth share the oral palette. Use the freed texture for a very
+// low-intensity studio reflection in view-normal space.
+function studioReflection(){
+ const gloss=new PNG({width:128,height:128})
+ for(let j=0;j<gloss.height;j++)for(let i=0;i<gloss.width;i++){
+  const u=2*(i+.5)/gloss.width-1,v=1-2*(j+.5)/gloss.height
+  const r=Math.hypot(u,v)
+  const key=smooth(.48,.72,v-.27*u)*smooth(1.04,.95,r)
+  const edge=smooth(.86,.97,r)*smooth(.03,.51,u+.23*v)
+  const bounce=smooth(.63,.92,-v)*smooth(.55,.03,u)
+  const c=Math.round(255*Math.max(.83*key,.8*edge,.16*bounce))
+  gloss.data.set([c,c,c,255],4*(j*gloss.width+i))
+ }
+ paint('Enamel',gloss)
+ return slot('Enamel','Studio reflection')
+}
+const matcap=studioReflection()
 
 const linear=rgb=>rgb.map(v=>(v/255<=.04045?v/3294.6:((v/255+.055)/1.055)**2.4))
-const widths={Hood:.00275,Bicolor:.0038,Ink:.001,Metal:.00065,Enamel:.00045}
+const widths={Hood:.00275,Bicolor:.0038,Ink:.001,Metal:.00065,Enamel:.00018}
 for(const mat of doc.materials){
  const {name,pbrMetallicRoughness:pbr}=mat
  delete mat.normalTexture
@@ -285,13 +395,19 @@ for(const mat of doc.materials){
  pbr.baseColorFactor=[...color,1]
  const body=name==='Bicolor',head=name==='Hood'
  const depth=body||name==='Eyes'||name==='Lids'?1:name==='Enamel'?.79:.55
- const toon={specVersion:'1.0',shadeColorFactor:head?[.49,.45,.5]:color.map(v=>v*depth),
-  shadingShiftFactor:body?-.25:head?-.06:0,shadingToonyFactor:.985,giEqualizationFactor:.96}
+ const toon={specVersion:'1.0',shadeColorFactor:head?[.666,.612,.635]:color.map(v=>v*depth),
+  shadingShiftFactor:body?-.25:head?-.083:0,shadingToonyFactor:head?.929:.985,giEqualizationFactor:.96}
+ if(name==='Enamel')pbr.baseColorTexture=mouthRamp
  if(pbr.baseColorTexture)toon.shadeMultiplyTexture=body?suitShade:pbr.baseColorTexture
  if(head){
   // MToon reads the red channel for lighting bias, green for line width.
   toon.outlineWidthMultiplyTexture=outline
   toon.shadingShiftTexture={...outline,scale:1}
+  // Tint the reflection with the coat so the nostrils and ink stay dark.
+  toon.matcapTexture=matcap
+  toon.matcapFactor=[.118,.086,.066]
+  toon.rimMultiplyTexture=pbr.baseColorTexture
+  toon.rimLightingMixFactor=.43
  }
  if(body)Object.assign(toon,{parametricRimColorFactor:[.076,.103,.167],parametricRimFresnelPowerFactor:5,rimLightingMixFactor:0})
  if(widths[name])Object.assign(toon,{outlineWidthMode:'worldCoordinates',outlineWidthFactor:widths[name],

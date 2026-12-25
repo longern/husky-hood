@@ -121,6 +121,9 @@ function framing(i=shot,preserve=false){
  }
  if(ui.hat==='santa'){
   const extra=view.rig.grayDog?.12:model?(model.top-model.head.y)*.68:.102
+  // The off-centre pompom reaches 19 cm from the S18 midline, before
+  // perspective. Allow for the ink and a small margin on tall screens.
+  if(!model&&face)across=.41
   span+=extra
   focus+=extra*.5
  }

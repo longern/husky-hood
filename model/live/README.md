@@ -8,6 +8,8 @@
 
 [分色曲线](../husky-pattern.json)用头套坐标中的贝塞尔曲线控制眉心和眼周，用动捕静止姿势下的高度、方位角和斜率控制脸侧。长度以毫米计，角度以度计。`collar.paint_bib` 在领口取头套色线的位置与切线，沿连体衣向下过渡。只改动服装的 U 坐标，V 坐标仍保留遮光数据。转头时头套与衣服分别随各自的蒙皮变形。
 
+单独调整哈士奇2时，在 [husky2.mjs](husky2.mjs) 的 `lash` 和 `waterline` 里修改上下眼线。眼线随眼睑移动，`hoodControls` 单独控制眼眶与太阳穴的轮廓线。眼下保持白色，侧脸的明暗和反光由 MToon 与 MatCap 根据光线和视角生成。
+
 更新原版后，在仓库根目录运行 `node model/live/husky2.mjs`，再运行 `npm run build` 更新资源校验值。`tests/live-player.mjs` 会逐字节核对两份 VRM 的非图片数据。
 
 ### 灰犬

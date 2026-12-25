@@ -49,6 +49,7 @@ export function santaHat(illustrated=false){
   const mesh=new Mesh(geo,material)
   mesh.castShadow=mesh.receiveShadow=!illustrated
   group.add(mesh)
+  return mesh
  }
  // Left seam (x,y), right seam (x,y), centre depth, half-depth.
  const crown=[
@@ -72,12 +73,20 @@ export function santaHat(illustrated=false){
  // Round the cuff under the edge and into the skull on both sides.
  const cuff=[[79,102,-18],[96,123,-25],[108,135,-24],[115,141,-16],
   [117,142,-4],[116,141,11],[112,137,20],[104,130,24],[92,115,19]]
- surface(216,32,fleece,(a,t)=>{
+ const brim=surface(216,32,fleece,(a,t)=>{
   const [w,d,v]=section(cuff,t)
   const nap=illustrated?0:1.35*rand()+.7*sin(39*a+7*t)+.62*cos(23*a-5*t)
   return [(w+nap)*cos(a),1766+v+17*sin(a)-5*cos(a)+1.6*cos(4*a)+nap,
     33+(d+nap)*sin(a),.87+.13*rand()+.038*nap]
  })
+ if(illustrated){
+  // The expanded cuff intersects both crown and forehead. Draw its ink
+  // first so only the silhouette survives. Keep the pompom's ink separate.
+  const ink=fleece[1].clone()
+  ink.depthWrite=false
+  brim.material=[fleece[0],ink]
+  brim.renderOrder=-1
+ }
  surface(96,54,fleece,(a,t)=>{
   const lat=(t-.5)*PI
   const k=illustrated?35:35+2.7*rand()+sin(13*a+17*t)*cos(lat)+1.4*cos(7*a-23*t)*cos(lat)
