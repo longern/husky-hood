@@ -8,6 +8,7 @@ from fit_layer import patch, vectors
 from hm_fit import smooth, curve
 from rig_fit import suit_indices
 from posture import fit_suit
+from collar import paint_bib
 from axillary import flank_support, fold_inset, fold_path, latissimus
 from softbody import Rig, arm_pose
 from scipy.spatial import cKDTree
@@ -157,6 +158,7 @@ def paint(v,uv):
     mask=smooth(y,870,931)*smooth(y,1510,1460)*smooth(u,222,177)*smooth(z,2,55)
     ivory=np.clip(.5+(width-u)/94,0,1)
     uv[:,0]+=mask*(.5+.25*ivory-uv[:,0])
+    paint_bib(v, uv)
     lift=smooth(y,970,1090)*smooth(y,1490,1425)*smooth(u,163,124)*smooth(z,38,83)
     tone = (1 - .031*np.exp(-((y-1276-.001*(u-52)**2)/14)**2-((u-65)/72)**4)
             -.089*np.exp(-(u/16)**2-((y-1344)/42)**2)

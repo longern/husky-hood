@@ -54,6 +54,7 @@ const file=$('vrmFile'),status=$('modelStatus'),enhanced=$('enhanced'),notice=$(
 const breeds=root.querySelectorAll('[data-breed]')
 const rings=ui.switchRings
 const optionalBreeds={
+ husky2:{label:'哈士奇2',filename:'S18-Husky2-1.0.vrm'},
  shiba:{label:'柴犬',filename:'S18-Shiba-1.0.vrm'},
  tiger:{label:'白虎',filename:'S18-Tiger-1.0.vrm'},
  graydog:{label:'灰犬',filename:'GrayDog-1.0.vrm'}

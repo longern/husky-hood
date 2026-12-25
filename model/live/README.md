@@ -1,6 +1,14 @@
 # S18 直播角色
 
-仓库根目录的 `live/` 是静态发布目录。网页提供哈士奇、柴犬、白虎和灰犬四个独立的 VRM 1.0 角色。哈士奇另附 VRM 0.x、可编辑 Blender 工程和三视图。哈士奇头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
+仓库根目录的 `live/` 是静态发布目录。网页提供哈士奇、哈士奇2、柴犬、白虎和灰犬五个独立的 VRM 1.0 角色。哈士奇另附 VRM 0.x、可编辑 Blender 工程和三视图。哈士奇头部以 [S18 头套](../../docs/Husky-S18.glb) 为源模型，按全身设计图调整了头身比。
+
+### 哈士奇2
+
+[哈士奇2 VRM 1.0](../../live/S18-Husky2-1.0.vrm) 在哈士奇原版上更换贴图和材质。选择角色时自动使用 MToon 1.0，保留原版的取景、动作修正和配件位置。独立文件包含分层明暗、轮廓线、异色瞳和随眼睑移动的眼线。
+
+[分色曲线](../husky-pattern.json)用头套坐标中的贝塞尔曲线控制眉心和眼周，用动捕静止姿势下的高度、方位角和斜率控制脸侧。长度以毫米计，角度以度计。`collar.paint_bib` 在领口取头套色线的位置与切线，沿连体衣向下过渡。只改动服装的 U 坐标，V 坐标仍保留遮光数据。转头时头套与衣服分别随各自的蒙皮变形。
+
+更新原版后，在仓库根目录运行 `node model/live/husky2.mjs`，再运行 `npm run build` 更新资源校验值。`tests/live-player.mjs` 会逐字节核对两份 VRM 的非图片数据。
 
 ### 灰犬
 
@@ -20,7 +28,7 @@ npm run build
 
 `crown.py` 定义额前、头顶和后脑的毛束截面，`merge.py` 将毛根融合为闭合网格。调整尾巴时，`tail.py` 中的 `CLUMPS` 控制每簇毛沿尾巴周向的位置、宽度和翘起幅度。尾巴共用一张连续网格，通过三次 B 样条权重跟随七节弹簧骨弯曲。
 
-`avatar.py` 写入 52 个人形骨骼节点、7 节尾链、17 个预设表情和 9 个自定义通道。材质使用 `VRMC_materials_mtoon` 的世界坐标描边，部分毛束以宽度贴图减弱根部的描边。支持 MToon 1.0 的播放器能按视角生成轮廓线。只支持 glTF 基础材质的查看器会丢失这些轮廓。网页会在选择灰犬时调整布光和取景，切回其他角色时恢复白棚。手臂避让和地面接触由播放器计算，独立 VRM 播放器的动作效果会有差异。
+`avatar.py` 写入 52 个人形骨骼节点、7 节尾链、17 个预设表情和 9 个自定义通道。材质使用 `VRMC_materials_mtoon` 的世界坐标描边，部分毛束以宽度贴图减弱根部的描边。支持 MToon 1.0 的播放器能按视角生成轮廓线。只支持 glTF 基础材质的查看器会丢失这些轮廓。网页会为灰犬单独调整取景。灰犬与哈士奇2共用三渲二布光，其余内置角色使用白棚。手臂避让和地面接触由播放器计算，独立 VRM 播放器的动作效果会有差异。
 
 ### 白虎
 
@@ -42,7 +50,7 @@ node --test tests/live-tiger.mjs
 - [mitts.py](tiger/mitts.py) 用同一圈顶点位置和蒙皮权重连接白绒与粉色肉垫。掌心按填充短绒布估材质，基础颜色、粗糙度和绒面纹理都嵌在 VRM 里。支持 `KHR_materials_sheen` 的播放器还会显示织物反光。
 - 食指、中指和外侧指套的爪尖采用中节和末节各一半的权重，让厚指套在握拳时保留弧度。无名指和小指共用外侧指套。标准 VRM 以无名指为主驱动，避免两指反向弯曲时压扁指套。网页读取手骨上的 `fingerPockets: 4` 标记，兼容白虎的 `tigerMitt` 字段。具有完整手指映射和四指套标记的角色会混合两指的关节旋转，再限制相邻指套的靠拢幅度。
 - 下载的 VRM 使用 glTF 双面裁切材质。网页的 [tiger-fur.mjs](tiger-fur.mjs) 会从纹理坐标求毛束切向，计算各向异性高光。远景只画交错排列后的部分索引，近景恢复完整密度。第三方软件可直接使用文件里的蒙皮毛束，不依赖这段着色逻辑。
-- 白虎的胸围、掌宽和头部轮廓与乳胶服不同。它使用单独的手臂避让范围，不应用乳胶服的局部挤压形态键。圣诞帽可用，量身制作的硅胶束带只适配哈士奇和柴犬。
+- 白虎的胸围、掌宽和头部轮廓与乳胶服不同。它使用单独的手臂避让范围，不应用乳胶服的局部挤压形态键。圣诞帽可用，量身制作的硅胶束带只适配哈士奇、哈士奇2和柴犬。
 
 ### 播放器与跨软件交付
 
@@ -60,7 +68,7 @@ node --test tests/live-tiger.mjs
 
 ### 播放器配件
 
-内置哈士奇和柴犬共用 S18 身体，首次选中「硅胶束带」才创建网格。用 `harness.mjs` 里的 `pattern` 调整 8 个铁环的位置、半径以及各段带宽，坐标基于 T 姿，单位为毫米。上臂带和小腿带独立闭合。肩带越过锁骨，后腰带向上绕开尾根。
+哈士奇、哈士奇2和柴犬共用 S18 身体，首次选中「硅胶束带」才创建网格。用 `harness.mjs` 里的 `pattern` 调整 8 个铁环的位置、半径以及各段带宽，坐标基于 T 姿，单位为毫米。上臂带和小腿带独立闭合。肩带越过锁骨，后腰带向上绕开尾根。
 
 `harness-fit.mjs` 将带面和铁环采样点绑定到连体服三角面，通过重心坐标跟随骨骼蒙皮和姿势修正。WebGPU 复用稀疏形态数据，无需从显卡读回。铁环作为刚性实例旋转。肩部使用抬臂时的避让曲线，佩戴时会为贴身收臂和并腿预留空间。
 
@@ -91,6 +99,7 @@ OPENBLAS_NUM_THREADS=1 python3 model/live/softbody.py --axilla-only build/live/S
 blender -b live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm build/S18-pressed.blend --axilla-only
 OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm build/live/S18-shoulders.vrm
 OPENBLAS_NUM_THREADS=1 python3 model/live/wrist_fit.py build/live/S18-shoulders.vrm live/S18-Live-1.0.vrm
+node model/live/husky2.mjs
 node model/live/shiba.mjs
 ```
 
@@ -160,6 +169,7 @@ cp live/S18-Live-1.0.vrm build/live/S18-unfitted.vrm
 blender -b build/live/S18-Live.blend --python-exit-code 1 -P model/live/arm_blender.py -- build/live/S18-unfitted.vrm live/S18-Live.blend
 OPENBLAS_NUM_THREADS=1 python3 model/live/shoulder_fit.py build/live/S18-unfitted.vrm build/live/S18-shoulders.vrm
 OPENBLAS_NUM_THREADS=1 python3 model/live/wrist_fit.py build/live/S18-shoulders.vrm live/S18-Live-1.0.vrm
+node model/live/husky2.mjs
 node model/live/shiba.mjs
 blender -b live/S18-Live.blend --python-exit-code 1 -P tests/live-arm-blender.py
 blender -b --factory-startup --python-exit-code 1 -P tests/live-contact.py
@@ -181,7 +191,7 @@ node --test tests/live-*.mjs
 | 打开首页 | 只获取基础界面，头套和动捕模型均未加载 |
 | 点「加载模型」 | 加载头模和头套，无动捕资源 |
 | 点「动捕」或打开独立页 | `docs/studio.js` 先显示设置和角色菜单，随后并行加载 `docs/mocap.js` 和 `live/S18-Live-1.0.vrm`。预览和下载复用同一次请求 |
-| 选择「角色 → 柴犬」或「角色 → 白虎」 | 首次选择时只下载选中的 `live/S18-Shiba-1.0.vrm` 或 `live/S18-Tiger-1.0.vrm`，后续从 Cache Storage 校验读取。切回哈士奇复用本次会话的初始文件 |
+| 切换到哈士奇2、柴犬、白虎或灰犬 | 首次选择时只下载对应角色的 VRM，后续从 Cache Storage 校验读取。切回哈士奇复用本次会话的初始文件 |
 | 点「开启摄像头」并授权 | `docs/Live-Tracking.bin`，约 2.56 MB，含 WebGPU 推理代码、人脸框定位和共享人体检测器 |
 | 同时加载所选姿态模型 | 默认 `docs/Live-Full.bin` 约 6.00 MB，选 Pose Lite 时改用 `docs/Live-Lite.bin` 约 2.60 MB |
 | 摄像头就绪且选中 MediaPipe | `docs/Live-Face.bin` 约 3.12 MB，含 478 点人脸和表情模型 |
@@ -306,7 +316,7 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 python3 model/live/gesture_tracks.py Rig_Medium_Simulation.glb RobotExpressive.glb
 ```
 
-哈士奇和柴犬分别发布为 `live/S18-Live-1.0.vrm`、`live/S18-Shiba-1.0.vrm`。网页按需读取两份文件并分别校验和缓存。制作阶段可从仓库根目录运行 `node model/live/shiba.mjs`，根据哈士奇 VRM 重建柴犬的网格、表情位移、法线、切线和四张贴图。导出保留同一套骨架、权重、弹簧骨和表情通道。这个变体依赖当前 S18 的静止姿势和贴图布局，更新 S18 后需要重新核对。圣诞帽由 `santa-hat.mjs` 在首次佩戴时生成，依附原始头骨，属于播放器配件。
+哈士奇、哈士奇2和柴犬分别发布为 `live/S18-Live-1.0.vrm`、`live/S18-Husky2-1.0.vrm`、`live/S18-Shiba-1.0.vrm`。网页按需读取、校验和缓存。制作阶段可从仓库根目录运行 `node model/live/shiba.mjs`，根据哈士奇 VRM 重建柴犬的网格、表情位移、法线、切线和四张贴图。导出保留同一套骨架、权重、弹簧骨和表情通道。这个变体依赖当前 S18 的静止姿势和贴图布局，更新 S18 后需要重新核对。圣诞帽由 `santa-hat.mjs` 在首次佩戴时生成，依附原始头骨，属于播放器配件。
 
 「跟踪双手与手指」默认关闭。`hand-capture.mjs` 在摄像头就绪且用户启用时，单独加载和停止 `hand-worker.js`。WebGPU 运行手掌检测和手部关键点两个网络，最多识别两只手，每只手 21 个关键点。手部识别每次只处理一帧，发帧间隔至少 55 毫秒，避免堆积。关闭开关会取消手部下载、终止对应 Worker，同时保留面部和躯干跟踪。
 

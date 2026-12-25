@@ -3,7 +3,7 @@ import {createReadStream} from 'node:fs'
 import {readFile, stat} from 'node:fs/promises'
 import files from '../src/assets.json' with {type: 'json'}
 
-const liveAssets = ['avatar','shiba','tiger','graydog','tracking','poseFull','poseLite','face','hands','hmr','glr']
+const liveAssets = ['avatar','husky2','shiba','tiger','graydog','tracking','poseFull','poseLite','face','hands','hmr','glr']
 
 // Keep the old cache keys for large binaries, including the longer HMR key.
 export function asset(name, bytes, hash) {

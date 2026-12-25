@@ -86,7 +86,7 @@ function framing(i=shot,preserve=false){
   span=full?model.height*1.035:face?Math.max(.26*model.height,2.2*(model.top-head.y)):.57*model.height
   focus=full?(model.top+model.bottom)/2:model.top-span*.5
   across=model.height*(full?.61:face?.24:.4)
-  if(view.rig.illustrated){
+  if(view.rig.grayDog){
    // Balance the broad tail in full view and keep the raised ears clear
    // of the toolbar in portrait shots.
    across=full?1.52:face?.56:.84
@@ -120,7 +120,7 @@ function framing(i=shot,preserve=false){
   }
  }
  if(ui.hat==='santa'){
-  const extra=view.rig.illustrated?.12:model?(model.top-model.head.y)*.68:.102
+  const extra=view.rig.grayDog?.12:model?(model.top-model.head.y)*.68:.102
   span+=extra
   focus+=extra*.5
  }
@@ -450,7 +450,7 @@ function draw(){
   // Ignore one or two dropped arm detections before relaxing the hand.
   const last=arms[side]
   const fresh=b&&$('arms').checked&&last&&(last.time>lastDraw||bodyFresh(now,last.time))
-  const a=fresh?trackedArm(last.pose,rig.canCorrect||rig.hasFur||rig.illustrated):null,go=s===1?wave:0
+  const a=fresh?trackedArm(last.pose,rig.canCorrect||rig.hasFur||rig.grayDog):null,go=s===1?wave:0
   const down=mix('down'+side,a?a.swing:T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
   const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
   const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)

@@ -112,7 +112,7 @@ test('online entry is lightweight and shares versioned cache metadata with the h
  assert.doesNotMatch(live,/id="pkg-|serviceWorker/)
  const catalog=text=>JSON.parse(text.match(/id="assets">([^<]+)</)[1])
  const common=catalog(read('index.html')),separate=catalog(live)
- for(const kind of ['avatar','shiba','tiger','graydog','tracking','poseFull','poseLite','face','hands','hmr','glr']){
+ for(const kind of ['avatar','husky2','shiba','tiger','graydog','tracking','poseFull','poseLite','face','hands','hmr','glr']){
   const resource=common[kind]
   assert.deepEqual(resource,separate[kind])
   const raw=readFileSync(new URL('../docs/'+resource.name,import.meta.url))

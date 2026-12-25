@@ -115,7 +115,7 @@ export async function createStage(canvas,width,signal,lost){
  scene.onBeforeRender=()=>rig.prepareDraw?.()
  function pose(mode='stand',t=0,harness=false){
   const {bone,expr}=rig
-  const setArm=rig.illustrated?rig.fitArm:rig.setArm
+  const setArm=rig.grayDog?rig.fitArm:rig.setArm
   rig.reset()
   if(mode!=='T'){
    for (const [l,s] of [['left',1],['right',-1]]){
@@ -231,7 +231,7 @@ export async function createStage(canvas,width,signal,lost){
    await warmPreview(renderer,scene,camera,signal,{remote,queueMs})
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
-   const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,illustrated:rig.illustrated,
+   const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,grayDog:rig.grayDog,illustrated:rig.illustrated,
     canWearHarness:fittedS18,tabletopFrame:rig.tabletop.frame,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined

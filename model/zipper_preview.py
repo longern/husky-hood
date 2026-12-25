@@ -12,24 +12,30 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import Delaunay, cKDTree
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
-SOURCE = "c92b8e0728d22237fbb544e217de07a634610a4864835f6e101b015b99ace27f"
+SHELL_WITHOUT_PAINT = "08067b70b8ad347df6a352341a158246e1a6eed65046b053cadae0bf23c0016f"
 
 
 def shell():
     # The replacement uses the original vertex numbers, including shared rim points.
     raw = (DOCS / "Husky-S18.glb").read_bytes()
-    if hashlib.sha256(raw).hexdigest() != SOURCE:
-        raise ValueError("Recheck S18 topology and clearances before rebuilding the preview")
     size = struct.unpack_from("<I", raw, 12)[0]
     doc = json.loads(raw[20:20 + size])
     part = doc["meshes"][0]["primitives"][0]
+    # Only the shell's dedicated COLOR_0 view changes between spray patterns.
+    # Keep the header, vertex order, geometry, normals and zipper under guard.
+    attrs = part["attributes"]
+    paint = doc["bufferViews"][doc["accessors"][attrs["COLOR_0"]]["bufferView"]]
+    start = 28 + size + paint["byteOffset"]
+    digest = hashlib.sha256(memoryview(raw)[:start])
+    digest.update(memoryview(raw)[start + paint["byteLength"]:])
+    if digest.hexdigest() != SHELL_WITHOUT_PAINT:
+        raise ValueError("Recheck S18 topology and clearances before rebuilding the preview")
 
     def read(index, dtype, columns):
         a = doc["accessors"][index]
         start = 28 + size + doc["bufferViews"][a["bufferView"]]["byteOffset"]
         return np.frombuffer(raw, dtype, a["count"] * columns, start).reshape(-1, columns)
 
-    attrs = part["attributes"]
     return (read(attrs["POSITION"], "<f4", 3).astype(float) * 1000,
             read(attrs["NORMAL"], "<f4", 3), read(attrs["COLOR_0"], "u1", 4),
             read(part["indices"], "<u4", 1).reshape(-1, 3))

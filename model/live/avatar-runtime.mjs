@@ -135,12 +135,15 @@ function makeRig(vrm,version) {
  const name=vrm.meta.name??vrm.meta.title
  const complete=['chest','upperChest','neck',...['left','right'].flatMap(side=>
    ['Shoulder','ThumbMetacarpal','ThumbDistal',...['Index','Middle','Ring','Little'].flatMap(d=>[d+'Proximal',d+'Intermediate',d+'Distal'])].map(x=>side+x))].every(bone)
- const isS18=complete&&(name==='S18 Husky • Live'||name===shibaName) &&
+ // The two huskies have identical fit, pose corrections and camera bounds.
+ // MToon may add an outline pass, making the mesh material an array.
+ const toon=part=>[part?.material].flat().some(m=>m?.isMToonNodeMaterial||m?.isMToonMaterial)
+ const isS18=complete&&(name==='S18 Husky • Live'||name==='哈士奇2'||name===shibaName) &&
   mesh?.morphTargetDictionary?.leftAxilla!==undefined
+ const grayDog=complete&&name==='灰犬'&&toon(vrm.scene.getObjectByName('Embers'))
+ const illustrated=grayDog||(isS18&&toon(mesh))
  const suit=isS18 ? poseChannels(vrm,mesh) : null
- const updateStudio=isS18?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone,name===shibaName):null
- const illustrated=complete&&name==='灰犬'&&[vrm.scene.getObjectByName('Embers')?.material].flat()
-  .some(m=>m?.isMToonNodeMaterial||m?.isMToonMaterial)
+ const updateStudio=isS18&&!illustrated?fitStudioMaterials(vrm.scene,legacy,!!mesh.material?.aoMap,bone,name===shibaName):null
  vrm.scene.traverse(o=>{
   if(o.isSkinnedMesh){
    o.frustumCulled=false
@@ -189,14 +192,14 @@ function makeRig(vrm,version) {
  }
  // Only use measured contact volumes for their matching body. Other
  // humanoids must be usable without fingers or a chest chain.
- const profile=illustrated?grayDogProfile:hasFur?tigerProfile:undefined
+ const profile=grayDog?grayDogProfile:hasFur?tigerProfile:undefined
  const fitArm=isS18||profile ? createArmDriver(bone,setArm,profile) :
   (side,s,down,forward,bend,plane,up,wave,rest,turn,wrist,clavicles)=>{
    setArm(side,s,down,forward,bend,plane,up,wave,rest,turn,clavicles)
    wrist?.()
   }
  const rig={
-  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,illustrated,sole,mitt,
+  vrm,version,bone,expr,setArm,setLegs,fitArm,driveFace,frame,groom,hasFur,grayDog,illustrated,sole,mitt,
   name:vrm.meta.name || vrm.meta.title || 'VRM',
   canCorrect:!!isS18, enhanced:!!isS18,
   reset(){

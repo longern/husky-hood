@@ -318,6 +318,7 @@ test('each iris responds to its own eyelid and moves into shade on upward gaze',
 })
 
 for (const [breed, filename, harness] of [
+  ['husky2', 'S18-Husky2-1.0.vrm', true],
   ['shiba', 'S18-Shiba-1.0.vrm', true],
   ['tiger', 'S18-Tiger-1.0.vrm', false],
   ['graydog', 'GrayDog-1.0.vrm', false]

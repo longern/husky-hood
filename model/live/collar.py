@@ -1,4 +1,6 @@
 """Shared suit/hood section. All coordinates are in the live rest pose, mm."""
+import json
+from pathlib import Path
 import numpy as np
 from scipy.interpolate import CubicSpline
 from hm_fit import smooth, mix as lerp
@@ -12,6 +14,7 @@ stations=np.array([
  [1545.5,76.3,80.7,1545.4],[1541.8,74.2,77.8,1541.8],[1538.9,72.7,73.0,1538.9],
  [1537.9,72.1,72.2,1537.9]])
 profile=CubicSpline(np.arange(0,181,15),stations,bc_type='clamped')
+pattern=json.loads((Path(__file__).resolve().parents[1]/'husky-pattern.json').read_text())
 
 def section(v):
  x,y,z=v.T
@@ -46,3 +49,25 @@ def suit(v):
  target-=12*smooth(d,-.2,12)
  w=smooth(d,-57,-7)*smooth(d,65,30)*smooth(r,143,93)
  return radial(v,r,w*(target-r)*smooth(r,26,48))
+
+def paint_bib(v, uv):
+ """Join the ivory bib to the hood in fitted body coordinates (mm, +Z forward)."""
+ x,y,z = v.T
+ u = abs(x)
+ # At the hem the mask is almost cylindrical, |X| = 72.7 mm. Continue
+ # Z = 17 + |X| cot(theta) down the suit with the same first derivative.
+ level, angle, slope = next(p for p in pattern['sideHeightMmAngleDegSlope'] if p[0]==1540)
+ theta = np.radians(angle)
+ depth = 17 + 72.7/np.tan(theta)
+ tangent = 72.7*np.radians(slope)/np.sin(theta)**2
+ h = level-y
+ edge = depth + h*(tangent + h*(.0087 - .000065*h))
+ # Fade into the chest below the collarbone. V still stores occlusion.
+ coverage = smooth(y,1454,1478)*smooth(u,27,51)*smooth(u,138,104)
+ coverage *= smooth(z,-51,-20)*smooth(z,95,68)
+ # The linear-reflectance palette looks too light at the arithmetic UV
+ # midpoint. Match the hood's visible midpoint and spray width at the
+ # hem, relaxing into the broader chest gradient below the neck.
+ scale = .003 + .00185*smooth(y,1470,1520)
+ pigment = np.clip(pattern['bibMidpointU'] + (z-edge)*scale, .5, .75)
+ uv[:,0] += coverage*(pigment-uv[:,0])

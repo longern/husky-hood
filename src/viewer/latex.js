@@ -1,5 +1,5 @@
 import {MeshStandardNodeMaterial, NoColorSpace, RepeatWrapping} from 'three/webgpu'
-import {materialRoughness, normalLocal, positionLocal, smoothstep, texture,
+import {materialRoughness, normalLocal, output, positionLocal, smoothstep, texture,
         transformNormalToView, uniform, vec3, vertexColor} from 'three/tsl'
 import {studioOutput} from './studio.js'
 
@@ -33,7 +33,12 @@ export function shadeLatex(shell, map) {
   const strength=nose.mul(.46).add(.34).mul(amount)
   material.normalNode=transformNormalToView(n.add(tangent.mul(strength))).normalize()
   material.roughnessNode=materialRoughness.mul(nose.mul(-.12).add(1))
-  material.outputNode=studioOutput()
+  // Balance the ivory in the warmer bust studio before the highlight roll-off.
+  // Keep the peach ear bowls, graphite and nose at their original exposure.
+  const ivory=smoothstep(.09,.55,vertexColor().g)
+    .mul(smoothstep(.215,.246,positionLocal.y).oneMinus())
+  const balance=vec3(.112,.218,.332).mul(ivory).add(1)
+  material.outputNode=studioOutput(output.rgb.mul(balance))
   shell.material=material
   return enabled=>{amount.value=Number(enabled)}
 }

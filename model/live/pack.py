@@ -144,6 +144,7 @@ def bundle(entry):
 def build(check):
     validate_vrm(LIVE / "S18-Live.vrm", 0)
     validate_vrm(LIVE / "S18-Live-1.0.vrm", 1)
+    validate_vrm(LIVE / "S18-Husky2-1.0.vrm", 1, "哈士奇2")
     validate_vrm(LIVE / "S18-Shiba-1.0.vrm", 1, "S18 Shiba • Live")
     validate_vrm(LIVE / "S18-Tiger-1.0.vrm", 1, "S18 White Tiger • Live")
     validate_vrm(LIVE / "GrayDog-1.0.vrm", 1, "灰犬")
@@ -202,7 +203,7 @@ def build(check):
             if check:
                 raise ValueError(f"{path.name} needs rebuilding")
             path.write_bytes(payload)
-    print(f"Verified 5 VRMs and {len(packages)} tracking packages")
+    print(f"Verified 6 VRMs and {len(packages)} tracking packages")
 
 
 if __name__ == "__main__":
