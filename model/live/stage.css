@@ -103,7 +103,7 @@ header {
   transition-property:background,color,box-shadow,transform,opacity
 }
 #avatarControls button svg {color:#5e637b}
-#avatarControls .breeds:not([hidden]) {
+#avatarControls .breeds {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,66px),1fr));
   gap:6px;margin:8px 0;padding-bottom:8px;border-bottom:1px solid var(--rule)
 }
@@ -112,7 +112,6 @@ header {
   border-radius:15px;font-size:13px;line-height:18px;
   white-space:normal;overflow-wrap:anywhere;text-align:center
 }
-#avatarControls .breeds svg {width:34px;height:34px}
 #avatarControls .breeds [aria-pressed=true] {color:var(--accent);background:var(--tint);cursor:default}
 #avatarControls #modelStatus:not(:empty) {display:block;padding:0 10px 6px;color:#b83f45}
 #zoomSteps button {width:38px;padding:0}
@@ -200,8 +199,7 @@ header {
   width:min(330px,90%);color:#565872;font-size:14px;pointer-events:none
 }
 .dark #loading {color:white}
-#liveRetry,#openLocal {color:var(--ink);pointer-events:auto}
-.studio #openLocal {border-radius:24px;height:46px;padding:0 23px;font-size:16px;background:var(--ink);color:var(--menu,#fff)}
+#liveRetry,#retryFile {color:var(--ink);pointer-events:auto}
 #loadLabel:empty,.studio:is([data-phase=error],[data-phase=empty]) #loadProgress {display:none}
 .studio[data-phase=ready] #loading {visibility:hidden;transition:visibility 160ms}
 /* Byte progress and the indeterminate arc share a track. Use a short
@@ -615,11 +613,6 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
     padding:8px;border:0;border-radius:26px;background:var(--menu);
     color:var(--ink);box-shadow:var(--float);overscroll-behavior:contain
   }
-  #avatarControls {
-    top:auto;bottom:var(--popup-bottom);left:0;width:min(300px,100%);
-    transform-origin:12% bottom;
-    max-height:calc(100dvh - var(--dock) - var(--nav-top) - var(--nav-size) - 8px)
-  }
   #avatarControls button {flex-direction:row;height:46px;padding:0 12px;border-radius:14px;font-size:15px}
   #avatarControls button svg {color:inherit}
   #avatarControls .breeds button {align-items:center;justify-content:center}
@@ -664,10 +657,10 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   .summary strong {display:block;font-weight:550;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
   #measures button {font-size:14px;height:44px;border-radius:24px}
   #measures button svg {width:18px;height:18px}
-  #measures .inspectButtons button,#liveRetry,#openLocal {
+  #measures .inspectButtons button,#liveRetry,#retryFile {
     border:0;border-radius:24px;box-shadow:none;background:var(--fill);height:44px;color:var(--ink)
   }
-  #liveRetry,#openLocal {background:var(--menu);box-shadow:var(--float)}
+  #liveRetry,#retryFile {background:var(--menu);box-shadow:var(--float)}
   #measures button[aria-pressed=true] {color:var(--accent);background:var(--tint)}
   #measures label,#handLine {font-size:14px;margin:9px 0}
   #measures meter::-webkit-meter-bar {background:var(--track)}
@@ -999,19 +992,19 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   }
   .studio.idle .feedback * {pointer-events:none}
   #measures {transform-origin:bottom center}
-  .dockMenu,#avatarControls,#framingOptions,#measures,#guide,[role="tooltip"] {
+  .dockMenu,#framingOptions,#measures,#guide,[role="tooltip"] {
     --closed-scale:.94;
     transition:opacity 160ms cubic-bezier(0,0,.2,1),scale 190ms cubic-bezier(0,0,.2,1),
                display 190ms allow-discrete
   }
   [role="tooltip"] {transform-origin:var(--arrow) bottom}
   [role="tooltip"][data-below] {transform-origin:var(--arrow) top}
-  :is(.dockMenu,#avatarControls,#framingOptions,#measures,#guide,[role="tooltip"])[hidden] {
+  :is(.dockMenu,#framingOptions,#measures,#guide,[role="tooltip"])[hidden] {
     pointer-events:none;opacity:0;scale:var(--closed-scale);
     transition-duration:120ms;transition-timing-function:cubic-bezier(.4,0,1,1)
   }
   @starting-style {
-    .dockMenu,#avatarControls,#framingOptions,#measures,#guide,[role="tooltip"] {
+    .dockMenu,#framingOptions,#measures,#guide,[role="tooltip"] {
       opacity:0;scale:var(--closed-scale)
     }
   }

@@ -2,6 +2,8 @@ import {startStudio} from '../../model/live/stage-session.mjs'
 import {setupLibrary} from '../../model/live/avatar-library.mjs'
 import {loadAvatar} from '../../model/live/avatar-source.mjs'
 import {readMotionAsset} from '../../model/live/remote-assets.mjs'
+import desktopStyle from '../../model/live/desktop.css?inline'
+import libraryStyle from '../../model/live/library.css?inline'
 import style from '../../model/live/stage.css?inline'
 import stage from '../../model/live/stage.html?raw'
 import type {Asset, Assets} from '../app/assets'
@@ -26,12 +28,12 @@ async function readTracking(asset: Asset, signal: AbortSignal) {
 
 let retries = 0
 export async function mount(host: ShadowRoot | HTMLElement, assets: Assets, signal: AbortSignal, onReady?: (view: unknown) => void) {
-  host.innerHTML = '<style>' + style + '</style>' + stage
+  host.innerHTML = '<style>' + style + libraryStyle + desktopStyle + '</style>' + stage
   const root = host.querySelector('.studio')!
   const sources = {base: assets.tracking, full: assets.poseFull, lite: assets.poseLite, face: assets.face, hands: assets.hands, hmr: assets.hmr, glr: assets.glr}
   const library = await setupLibrary(root, assets, signal)
   if (signal.aborted) return
-  startStudio(root, {
+  await startStudio(root, {
     library,
     signal, onReady,
     loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void, asset: Asset) =>

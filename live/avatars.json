@@ -4,6 +4,7 @@
     {
       "id": "husky",
       "label": "哈士奇",
+      "portrait": "./portraits/husky.webp",
       "filename": "S18-Live-1.0.vrm",
       "url": "./S18-Live-1.0.vrm",
       "bytes": 22014400,
@@ -12,6 +13,7 @@
     {
       "id": "husky2",
       "label": "哈士奇2",
+      "portrait": "./portraits/husky2.webp",
       "filename": "S18-Husky2-1.0.vrm",
       "url": "./S18-Husky2-1.0.vrm",
       "bytes": 17111304,
@@ -20,6 +22,7 @@
     {
       "id": "shiba",
       "label": "柴犬",
+      "portrait": "./portraits/shiba.webp",
       "filename": "S18-Shiba-1.0.vrm",
       "url": "./S18-Shiba-1.0.vrm",
       "bytes": 17614792,
@@ -28,6 +31,7 @@
     {
       "id": "tiger",
       "label": "白虎",
+      "portrait": "./portraits/tiger.webp",
       "filename": "S18-Tiger-1.0.vrm",
       "url": "./S18-Tiger-1.0.vrm",
       "bytes": 36396864,
@@ -36,6 +40,7 @@
     {
       "id": "graydog",
       "label": "灰犬",
+      "portrait": "./portraits/graydog.webp",
       "filename": "GrayDog-1.0.vrm",
       "url": "./GrayDog-1.0.vrm",
       "bytes": 10149224,

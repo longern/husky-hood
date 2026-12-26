@@ -37,7 +37,7 @@ async function verified(response,size,digest,signal,progress){
  return data
 }
 
-async function read(cache,[url,size,digest],signal,progress,local=false){
+async function read(cache,[url,size,digest],signal,progress,local=false,cacheOnly=false){
  signal.throwIfAborted()
  const cached=await cache?.match(url).catch(()=>null)
  if(cached){
@@ -50,6 +50,7 @@ async function read(cache,[url,size,digest],signal,progress,local=false){
    await cache.delete(url).catch(()=>{})
   }
  }
+ if(cacheOnly)throw Error('Cached file unavailable')
  const options={signal,credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store'}
  const response=await fetch(url,options)
  const check=res=>verified(res,size,digest,signal,n=>progress(n,false))
@@ -82,6 +83,7 @@ async function read(cache,[url,size,digest],signal,progress,local=false){
 export async function readMotionAsset(asset,signal,progress){
  const url=new URL(asset.url,globalThis.document?.baseURI).href
  if(!asset.sha256||!globalThis.crypto?.subtle){
+  if(asset.cacheOnly)throw Error('Cached file unavailable')
   const response=await fetch(url,{signal,cache:'no-store'})
   if(!response.ok)throw Error('HTTP '+response.status)
   return response.arrayBuffer()
@@ -94,7 +96,7 @@ export async function readMotionAsset(asset,signal,progress){
    progress?.(percent,hit)
    previous=percent
   }
- },true)
+ },true,asset.cacheOnly)
  return bytes.buffer
 }
 

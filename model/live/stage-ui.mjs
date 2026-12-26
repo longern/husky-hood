@@ -1,3 +1,5 @@
+import {desktopCommands} from './desktop-commands.mjs'
+import {modalMotion,swipeDismiss} from './dialog-motion.mjs'
 import {cleanOutput} from './clean-output.mjs'
 import {bindSettingsDrawer} from './settings-drawer.mjs'
 import {trackingUI} from './tracking-ui.mjs'
@@ -6,7 +8,18 @@ import {trackingUI} from './tracking-ui.mjs'
 // controls in each layout so changing orientation never resets a tracker.
 export function bindStage(root,$,signal){
  const tree=root.getRootNode(),host=tree.host
- const ui={settings,shot:0,tracking:trackingUI(root,$,signal)}
+ const inLibrary=()=>root.dataset.phase==='library'
+ const hint=$('stageHint')
+ let hintTimer
+ function showHint(text){
+  if(signal.aborted||root.classList.contains('hide'))return
+  clearTimeout(hintTimer)
+  hint.textContent=text
+  hint.setAttribute('aria-hidden','false')
+  hintTimer=setTimeout(()=>{hint.setAttribute('aria-hidden','true')},2000)
+ }
+ signal.addEventListener('abort',()=>clearTimeout(hintTimer),{once:true})
+ const ui={hint:showHint,settings,shot:0,tracking:trackingUI(root,$,signal)}
  const presets=Array.from(root.querySelectorAll('[data-shot]'))
  let currentShot
  function selectShot(number){
@@ -56,7 +69,29 @@ export function bindStage(root,$,signal){
  const zoom=$('zoomToggle'),options=$('framingOptions'),steps=$('zoomSteps')
  const tools=root.querySelector('.viewTools'),fullscreen=$('fullscreen'),hide=$('clean')
  const avatar=$('avatarToggle'),files=$('avatarControls')
- const actions=root.querySelector('.actions'),dock=$('dock'),zero=$('zero')
+ ui.identity=(label,portrait)=>{
+  if(activeMenu===commandToggle)dismiss()
+  const save=$('downloadVRM')
+  save.title='下载'+label+'的 VRM 文件'
+  save.setAttribute('aria-label',save.title)
+  $('currentName').textContent=label
+  const slot=avatar.querySelector('.avatarIcon')
+  slot.querySelector('img')?.remove()
+  if(portrait){
+   const image=new Image()
+   image.alt=''
+   image.onerror=()=>image.remove()
+   image.src=portrait
+   slot.prepend(image)
+  }
+ }
+ const sheet=$('avatarSheet'),picker=modalMotion(sheet,signal)
+ const closePicker=()=>{if(activeMenu===avatar)dismiss(true)}
+ sheet.oncancel=e=>{e.preventDefault();closePicker()}
+ sheet.onclick=e=>{if(e.target===sheet)closePicker()}
+ $('closeAvatars').onclick=closePicker
+ swipeDismiss($('avatarGrip'),closePicker)
+ const actions=root.querySelector('.actions'),zero=$('zero')
  const motion=$('motion'),characterMenu=avatar.closest('.character')
  const tips=bindHelp(root,$,signal)
  // WebKit can draw a keyboard ring when script restores focus after a tap.
@@ -71,19 +106,29 @@ export function bindStage(root,$,signal){
  const drawer=bindSettingsDrawer(root,$,settings,tips,focusControl,signal)
  let expanded=false,restorePanel,setup=false
  // Only one floating menu can own the toolbar. Desktop framing is inline.
- const menus=[avatar,$('accessoryToggle'),$('gestureToggle'),zoom]
+ const commands=$('commands'),commandToggle=$('commandToggle')
+ const menus=[avatar,$('accessoryToggle'),$('gestureToggle'),zoom,commandToggle]
  let activeMenu
  function dismiss(refocus=false){
   tips.close()
   if(!activeMenu)return
   const button=activeMenu
   activeMenu=null
-  $(button.getAttribute('aria-controls')).hidden=true
   button.setAttribute('aria-expanded','false')
+  if(button===avatar&&sheet.open){
+   picker.close(()=>{
+    files.hidden=true
+    if(refocus===true)focusControl(avatar)
+   })
+   return
+  }
+  $(button.getAttribute('aria-controls')).hidden=true
   if(refocus===true)focusControl(button)
  }
  function showMenu(button){
+  if(button===activeMenu)return
   dismiss()
+  if(button===commandToggle)populate()
   if(ui.compact){
    if(!panel.hidden)settings(false)
    details(false)
@@ -91,10 +136,15 @@ export function bindStage(root,$,signal){
   activeMenu=button
   $(button.getAttribute('aria-controls')).hidden=false
   button.setAttribute('aria-expanded','true')
+  if(ui.compact&&button===avatar){
+   files.scrollTop=0
+   picker.show()
+  }
  }
  for(const button of menus){
   button.onclick=()=>activeMenu===button?dismiss():showMenu(button)
  }
+ const populate=desktopCommands(root,$,signal,showMenu,dismiss)
  function character(open){
   if(open)showMenu(avatar)
   else if(activeMenu===avatar)dismiss()
@@ -136,7 +186,7 @@ export function bindStage(root,$,signal){
   if(!enabled)accessories(ui.hat,false)
  }
  function outside(e){
-  if(activeMenu&&!activeMenu.parentElement.contains(e.target))dismiss()
+  if(activeMenu&&!activeMenu.parentElement.contains(e.target)&&!sheet.contains(e.target))dismiss()
   if(e.type==='pointerdown'&&ui.compact&&!measures.hidden&&!measures.contains(e.target)&&!mode.contains(e.target))details(false)
   if(!e.target.closest('.help,[role="tooltip"]'))tips.close()
  }
@@ -151,7 +201,20 @@ export function bindStage(root,$,signal){
   }
   if(open&&panel.hidden)models(false,false)
   if(ui.compact)drawer.show(open)
-  else panel.hidden=!open
+  else{
+   // Change the GPU surface size only once. Let the compositor move the
+   // already framed preview while the inspector opens or closes.
+   const stage=$('viewport')
+   const animate=panel.hidden===open&&!inLibrary()&&!expanded&&!root.classList.contains('expanded')
+     &&root.dataset.phase==='ready'&&matchMedia('(prefers-reduced-motion:no-preference)').matches
+   const before=animate?stage.getBoundingClientRect().width:0
+   panel.hidden=!open
+   if(animate){
+    const shift=(before-stage.getBoundingClientRect().width)/2
+    const canvas=stage.querySelector('canvas')
+    if(shift&&canvas)canvas.animate([{translate:shift+'px 0'},{translate:'0 0'}],{duration:210,easing:'cubic-bezier(.2,.7,.25,1)'})
+   }
+  }
   prefs.setAttribute('aria-expanded',String(open))
  }
  function cameraPreview(open){
@@ -224,22 +287,38 @@ export function bindStage(root,$,signal){
   options.hidden=ui.compact
   // Share one set of buttons and one tracker. Only move lightweight controls
   // on a breakpoint change, never the live video or the renderer canvas.
+  if(sheet.open)sheet.close()
+  files.hidden=true
   if(ui.compact){
-   tools.append(prefs)
+   root.append(sheet)
+   sheet.append(files)
+   avatar.setAttribute('aria-haspopup','dialog')
+   tools.append(commands,prefs)
    actions.prepend(characterMenu)
    actions.append(zoom.parentElement)
    options.append(steps,zero,fullscreen,hide)
   }else{
-   actions.prepend(zoom.parentElement)
+   characterMenu.append(files)
+   avatar.removeAttribute('aria-haspopup')
    steps.append(zero)
-   dock.append(prefs)
-   tools.prepend(characterMenu)
-   tools.append(steps,hide,fullscreen)
+   tools.prepend(characterMenu,zoom.parentElement)
+   tools.append(steps,hide,fullscreen,commands,prefs)
   }
   avatar.setAttribute('aria-label','角色')
+  for(const [button,key] of [[fullscreen,'F'],[prefs,'I'],...presets.map((el,i)=>[el,String(i+1)])]){
+   if(ui.compact||inLibrary()&&button!==prefs)button.removeAttribute('aria-keyshortcuts')
+   else button.setAttribute('aria-keyshortcuts',key)
+  }
   avatar.title='角色 · 打开或下载 VRM'
-  if(!expanded)settings(wide.matches)
+  if(inLibrary())$('libraryBar').append(commands,prefs)
+  prefs.title=ui.compact?'动捕设置':'显示或隐藏动捕设置'
+  if(!expanded)settings(!inLibrary()&&wide.matches)
   details(wide.matches)
+ }
+ ui.enterStage=()=>{
+  $('libraryScreen').hidden=true
+  layout()
+  $('stageBack').focus({preventScroll:true,focusVisible:false})
  }
  layout()
  wide.addEventListener('change',layout,{signal})
@@ -338,6 +417,7 @@ export function bindStage(root,$,signal){
   const label=on?'退出全屏':'全屏'
   fullscreen.title=fullscreen.querySelector('span').textContent=label
   fullscreen.setAttribute('aria-label',label)
+  if(!root.classList.contains('hide'))showHint(on?'已进入全屏':'已退出全屏')
  }
  async function exit(){
   if(native()){
@@ -376,12 +456,14 @@ export function bindStage(root,$,signal){
  const clean=cleanOutput(root,$,signal,on=>{
   dismiss()
   details(false)
+  hint.setAttribute('aria-hidden','true')
   if(on)focusControl($('back'))
   else focusControl(ui.compact?zoom:hide)
  })
  document.addEventListener('keydown',e=>{
   keyboard=true
-  if(e.key!=='Escape'||e.defaultPrevented||$('cleanPrompt').open)return
+  if(e.defaultPrevented||$('cleanPrompt').open||$('avatarActions').open)return
+  if(e.key!=='Escape')return
   if(tips.close()){e.preventDefault()}
   else if(activeMenu){e.preventDefault();dismiss(true)}
   else if(root.classList.contains('hide')){e.preventDefault();clean(false)}
@@ -389,6 +471,8 @@ export function bindStage(root,$,signal){
   else if(!panel.hidden&&!$('models').hidden){e.preventDefault();models(false)}
   else if(!panel.hidden&&!wide.matches){e.preventDefault();$('panelClose').click()}
   else if(expanded){e.preventDefault();exit()}
+  else if(!inLibrary()){e.preventDefault();ui.back()}
+  else if(!panel.hidden){e.preventDefault();settings(false)}
  },{signal})
  bindAutoHide(root,signal,()=>ui.compact&&expanded&&!root.classList.contains('hide')
   &&!avatar.hasAttribute('aria-busy')

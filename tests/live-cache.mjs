@@ -150,3 +150,15 @@ test('a verified VRM yields a reusable download blob',async t=>{
  assert.deepEqual(new Uint8Array(await structuredClone(blob).arrayBuffer()),data)
  assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),data)
 })
+
+test('automatic resume never downloads a missing or corrupt avatar',async t=>{
+ const {records,network}=setup(t)
+ const resume=()=>readMotionAsset({...asset,cacheOnly:true},new AbortController().signal)
+ await assert.rejects(resume(),/unavailable/)
+ records.set(key,new Response('wrong'))
+ await assert.rejects(resume(),/unavailable/)
+ assert.ok(!records.has(key))
+ records.set(key,new Response(data))
+ assert.deepEqual(new Uint8Array(await resume()),data)
+ assert.equal(network.mock.callCount(),0)
+})

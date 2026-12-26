@@ -42,7 +42,8 @@ export function trackingUI(root,$,signal){
   }
   const offer=!calibrated&&canCalibrate&&!notice
   quick.hidden=!offer
-  set(message,hint)
+  // Keep the last text in place until the prompt has faded out.
+  if(hint)set(message,hint)
   guide.hidden=!hint
  }
  // Avoid flashing a warning on a single missed frame. A persistent loss

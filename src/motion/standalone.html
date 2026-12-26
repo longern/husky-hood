@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <base href="../docs/">
   <link rel="icon" href="data:,">
-  <title>S18 · 哈士奇动捕</title>
+  <title>角色库 · 动作捕捉</title>
   <style>
     body{margin:0;background:#f6f6f5;color:#565872;font:14px system-ui}
     #notice{position:fixed;inset:0;display:grid;place-content:center;gap:16px;text-align:center}
@@ -22,10 +22,11 @@
     try {
       const studio=await import(new URL(assets.studio.url,document.baseURI).href)
       await studio.mount(document.getElementById('stage'),assets,new AbortController().signal,player=>{
-        Object.defineProperty(window,'vrm',{get:()=>player.vrm})
+        window.ready=!!player
+        Object.defineProperty(window,'vrm',{configurable:true,get:()=>player?.vrm})
+        if(!player){delete window.setview;delete window.renderOnce;return}
         window.setview=player.setview
         window.renderOnce=player.renderOnce
-        window.ready=true
       })
     } catch(error) {
       document.getElementById('stage').innerHTML='<div id="notice">界面加载失败，请刷新重试。<a download="S18-Live-1.0.vrm">下载 VRM</a></div>'

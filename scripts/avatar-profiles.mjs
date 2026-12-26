@@ -117,7 +117,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const updated=withProfile(raw,authorProfile(doc,style))
   if(!updated.equals(raw))await writeFile(path,updated)
   console.log(file,updated.length-raw.length)
-  if(id)avatars.push({id,label,filename:file+'.vrm',url:'./'+file+'.vrm',bytes:updated.length,
+  if(id)avatars.push({id,label,portrait:'./portraits/'+id+'.webp',filename:file+'.vrm',url:'./'+file+'.vrm',bytes:updated.length,
    sha256:createHash('sha256').update(updated).digest('hex')})
  }
  const catalog=JSON.stringify({version:1,avatars},null,2)+'\n'

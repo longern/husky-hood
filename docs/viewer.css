@@ -590,7 +590,7 @@ h2 {
     left:max(10px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top))
   }
 }
-#liveHost:is([data-clean],[data-expanded]) + #liveHome { display:none }
+#liveHost:is([data-stage],[data-clean],[data-expanded]) + #liveHome { display:none }
 #liveNotice {
   position:absolute;inset:0;
   display:grid;place-content:center;justify-items:center;
@@ -623,3 +623,9 @@ h2 {
 }
 
 #surface { position:absolute; inset:0 }
+@media(min-width:761px) and (min-height:531px){
+  #liveDialog #liveHost:not([hidden]) + #liveHome {
+    top:15px;left:11px;width:32px;height:32px;background:transparent;border-radius:8px
+  }
+  #liveDialog #liveHost:not([hidden]) + #liveHome:hover {background:#15171c0c}
+}

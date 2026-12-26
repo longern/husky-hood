@@ -1,3 +1,4 @@
+import {modalMotion} from './dialog-motion.mjs'
 // Keep the renderer mounted. Only deliberate exit gestures may expose the
 // operator's controls. Camera tracking continues, never the raw preview.
 export function cleanOutput(root,$,signal,onChange){
@@ -10,17 +11,13 @@ export function cleanOutput(root,$,signal,onChange){
   host?.toggleAttribute('data-clean',on)
   onChange(on)
  }
- $('clean').onclick=()=>prompt.showModal()
- prompt.onclose=()=>{
-  if(!signal.aborted&&!root.classList.contains('hide'))onChange(false)
- }
- $('cleanCancel').onclick=()=>prompt.close()
- $('cleanStart').onclick=()=>{
-  prompt.close()
-  clean(true)
- }
+ const modal=modalMotion(prompt,signal)
+ const cancel=()=>modal.close(()=>onChange(false))
+ $('clean').onclick=()=>modal.show()
+ prompt.oncancel=e=>{e.preventDefault();cancel()}
+ $('cleanCancel').onclick=cancel
+ $('cleanStart').onclick=()=>modal.close(()=>clean(true))
  $('back').onclick=()=>clean(false)
- signal.addEventListener('abort',()=>prompt.close(),{once:true})
  // Use the system's double-click interval for mice. Mobile browsers
  // don't consistently synthesize a dblclick for two touch sequences.
  viewport.addEventListener('dblclick',e=>{

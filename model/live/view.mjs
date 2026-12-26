@@ -51,23 +51,20 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.
 view={ui,camera,controls,shadow:true,webgpu:rig.webgpu,get rig(){return rig},get vrm(){return preview.vrm},
  get switching(){return switching},setview,render,renderOnce:()=>render()}
 const status=$('modelStatus'),enhanced=$('enhanced'),notice=$('avatarNotice')
-const breeds=root.querySelectorAll('[data-breed]')
+const breeds=root.querySelector('.breeds')
 const rings=ui.switchRings
 const library=ui.library
 function describe(breed,initial=false,data=null){
  const selected=library.get(breed)
  root.dataset.breed=breed
  ui.allowHarness(rig.canWearHarness)
- for(const button of breeds)button.setAttribute('aria-pressed',String(button.dataset.breed===breed))
+ for(const button of breeds.children)button.setAttribute('aria-pressed',String(button.dataset.breed===breed))
  const download=$('downloadVRM')
  ui.selectedFile=selected?{filename:selected.filename,data}:null
- const title='下载'+(selected?.label??'角色')
- download.setAttribute('aria-label',title)
- download.title=download.querySelector('span').textContent=title+' · VRM '+rig.version
+ ui.identity(selected?.label??rig.name,selected?.portrait)
  $('modelName').textContent=rig.name
  $('modelVersion').textContent='VRM '+rig.version
  download.hidden=breed==='local'
- root.querySelector('.brand b').textContent='VRM 动捕'
  $('enhanceRow').hidden=!rig.canCorrect
  if(!initial)enhanced.checked=rig.enhanced
  updateCorrection()
@@ -120,23 +117,28 @@ async function replace(button,local){
   await new Promise(resolve=>{firstDraw=resolve})
   if(signal.aborted)return
   describe(breed,false,data)
+  ui.present(breed,data)
   ring.finish()
   notice.textContent='已切换到'+name
-  if(!local)ui.character(false)
+  ui.character(false)
  }catch(error){
   if(signal.aborted)return
   console.warn('VRM load failed',error)
   ring.fail()
   failed=ring
-  if(local)status.textContent='无法打开，请选择自带贴图的有效 VRM 文件。已保留当前角色。'
-  else notice.textContent=name+'加载失败，轻点角色重试'
+  const text=local?'无法打开，请选择自带贴图的有效 VRM 文件。已保留当前角色。':name+'加载失败，轻点角色重试'
+  status.textContent=text
+  if($('avatarControls').hidden)ui.hint('加载失败，已保留当前角色')
  }finally{
   replacing=switching=false
   for(const control of rings.keys())control.disabled=false
  }
 }
 ui.openFile=local=>replace($('importVRM'),local)
-for(const button of breeds)button.onclick=()=>{
+ui.saved=(id,data)=>describe(id,true,data)
+breeds.onclick=event=>{
+ const button=event.target.closest('button[data-breed]')
+ if(!button||button.disabled)return
  if(button.dataset.breed!==root.dataset.breed)return replace(button)
  clearFailure()
  ui.character(false)
