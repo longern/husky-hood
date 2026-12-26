@@ -10,7 +10,7 @@ const clamp=t=>Math.max(0,Math.min(1,t)),smooth=(a,b,x)=>{let s=clamp((x-a)/(b-a
 const combine=(a,b,s)=>a.map((v,i)=>v+(b[i]-v)*s)
 const {sin,cos}=Math
 
-function irisTexture(shiba) {
+function irisTexture(amber) {
  const w=384,h=120,pixels=new Uint8Array(4*w*h)
  for(let i=0;i<w*h;i++){
    const ix=i%w,iy=Math.floor(i/w),side=ix<w/2?-1:1
@@ -25,7 +25,7 @@ function irisTexture(shiba) {
    const phase=p+.019*sin(p*14+3.2*z)+.009*cos(p*27+1.7*z)
    const streaks=.11*sin(62*phase+2.3*z)+.085*cos(97*phase-2.9*z)+.072*sin(145*phase+3*z)+.06*cos(25*phase+5*z)
    const fl=.052*sin(52*phase)+.067*cos(21*phase)+.039*sin(15*p)
-   const cool=!shiba&&side>0
+   const cool=!amber&&side>0
    let col=combine(cool?[.026,.047,.064]:[.064,.018,.004],cool?[.195,.323,.436]:[.358,.135,.028],smooth(-.26,.52,z+fl))
    col=combine(col,cool?[.412,.508,.56]:[.553,.268,.084],smooth(.32,.83,z+fl))
    const lum=(.32+.74*smooth(5.5,-4,y))*(1+streaks+.07*cos(p*14+r*4)+.047*sin(p*256+r*9))*(1-.62*smooth(3,8,y))
@@ -39,7 +39,7 @@ function irisTexture(shiba) {
    col=col.map((c,k)=>c*(.94+.095*lower)+scattered[k]*pattern*collarette)
    col=combine(col,[.004,.0045,.005],smooth(4.9,4.1,r))
    col=combine(col,[.018,.011,.011],smooth(8.59,9.37,r))
-   if(shiba)col=combine(col,col.map((v,k)=>v*[.29,.31,.43][k]),smooth(3.9,5,r))
+   if(amber)col=combine(col,col.map((v,k)=>v*[.29,.31,.43][k]),smooth(3.9,5,r))
    for(let k=0;k<3;k++)pixels[4*i+k]=Math.round(255*encode(clamp(col[k])))
  }
  const tex=new T.DataTexture(pixels,w,h,T.RGBAFormat)
@@ -72,7 +72,7 @@ export function cornealReflection(material,openness){
 // The shader and corneal normals must use exactly the same coordinates.
 function irisLayout(geometry,sign){
  const {position,uv:atlas,normal}=geometry.attributes
- if(position?.count!==2050||atlas?.count!==position.count||normal?.count!==position.count)return
+ if(!position?.count||position.count>65536||atlas?.count!==position.count||normal?.count!==position.count)return
  const data=new Float32Array(3*position.count)
  const counts=[0,0]
  for(let i=0;i<position.count;i++){
@@ -92,7 +92,7 @@ function irisLayout(geometry,sign){
 // their lateral coordinate and sort within them, independently of indices.
 function lidLayout(lid,sign){
  const geo=lid.geometry,{position,uv:atlas}=geo.attributes
- if(position?.count!==4692||atlas?.count!==position.count||!geo.morphTargetsRelative)return
+ if(!position?.count||position.count>65536||atlas?.count!==position.count||!geo.morphTargetsRelative)return
  const data=new Float32Array(2*position.count)
  const columns=[new Map(),new Map()]
  for(let i=0;i<position.count;i++){
@@ -105,19 +105,20 @@ function lidLayout(lid,sign){
  for(const [side,group] of columns.entries()){
    const name=side?'blinkLeft':'blinkRight'
    const delta=geo.morphAttributes.position?.[lid.morphTargetDictionary?.[name]]
-   if(group.size!==69||delta?.count!==position.count)return
+   if(group.size<2||group.size>1024||delta?.count!==position.count)return
    const contour=[]
    for(const ids of group.values()){
-     if(ids.length!==34)return
+     if(ids.length<4||ids.length%2)return
+     const rows=ids.length/2
      ids.sort((a,b)=>position.getY(a)-position.getY(b))
-     const top=ids[17]
+     const top=ids[rows]
      const y=position.getY(top)
-     const shared=y===position.getY(ids[16])
+     const shared=y===position.getY(ids[rows-1])
      for(const [row,i] of ids.entries()){
-       const distance=row<17?16-row:row-17
-       data[2*i]=distance/16
+       const distance=row<rows?rows-1-row:row-rows
+       data[2*i]=distance/(rows-1)
        // The two coincident endpoints at a corner have no unique order.
-       data[2*i+1]=shared&&distance===0 ? .5 : Number(row>=17)
+       data[2*i+1]=shared&&distance===0 ? .5 : Number(row>=rows)
      }
      contour.push({x:Math.abs(position.getX(top)),y,closed:y+delta.getY(top)})
    }
@@ -178,8 +179,7 @@ function fitEyelids(lid,edge){
 }
 
 // Only S18's split iris atlas and eyelid strips use this optical model.
-export function fitEyes(root,head,legacy,shiba=false) {
- const eyes=root.getObjectByName('Eyes'),lid=root.getObjectByName('Eyelids')
+export function fitEyes({eyes,lid,amber=false},head,legacy) {
  if(!eyes?.isMesh||!lid?.isMesh||!lid.material?.map||!lid.morphTargetInfluences)return
  const sign=legacy?-1:1
  const coords=irisLayout(eyes.geometry,sign),layout=lidLayout(lid,sign)
@@ -200,7 +200,7 @@ export function fitEyes(root,head,legacy,shiba=false) {
  const ax=uniform(new T.Vector3()),ay=uniform(new T.Vector3()),az=uniform(new T.Vector3())
  const blink=uniform(new T.Vector2()),orientation=new T.Quaternion()
  const original=eyes.material
- const map=irisTexture(shiba)
+ const map=irisTexture(amber)
  const eye=new T.MeshPhysicalNodeMaterial({name:'Eyes',map,ior:1.376,side:original.side})
  // Intersect the ray refracted at the virtual cornea with the iris plane.
  // Each eye has its own half-atlas and mirror orientation.
@@ -233,8 +233,8 @@ export function fitEyes(root,head,legacy,shiba=false) {
  const shadow=smoothstep(-4.9,6.4,line)
  const annulus=smoothstep(7.3,9.6,radius)
  const diffusion=shadow.mul(-.64).add(1.19).mul(annulus.mul(-.41).add(1))
- eye.colorNode=iris.mul(openness.mul(.26).add(.74)).mul(diffusion).mul(shiba?vec3(1,.91,.87):mix(vec3(.988,.93,.93),vec3(.67,.79,.91),side))
- const scatter=shiba?vec3(.019,.005,.002):mix(vec3(.035,.011,.002),vec3(.035,.063,.081),side)
+ eye.colorNode=iris.mul(openness.mul(.26).add(.74)).mul(diffusion).mul(amber?vec3(1,.91,.87):mix(vec3(.988,.93,.93),vec3(.67,.79,.91),side))
+ const scatter=amber?vec3(.019,.005,.002):mix(vec3(.035,.011,.002),vec3(.035,.063,.081),side)
  eye.colorNode=eye.colorNode.add(scatter.mul(glint).mul(low.mul(.75).add(.17)))
  eye.colorNode=eye.colorNode.add(vec3(.010,.012,.014).mul(smoothstep(3.9,4.8,radius).oneMinus()).mul(shadow))
  eye.specularIntensity=1.39
@@ -260,9 +260,8 @@ export function fitEyes(root,head,legacy,shiba=false) {
 // The cylinder sits behind a rolled edge. Estimate its overhang directly
 // from the hood and the centre of each print. The projected aperture
 // follows the deformed lid; no gaze or expression threshold is involved.
-export function sheetAperture(root,head) {
- const eyes=root.getObjectByName('Eyes'),lid=root.getObjectByName('Eyelids')
- const shell=root.getObjectByName('Hood')?.geometry?.attributes?.position
+export function sheetAperture({eyes,lid,hood},head) {
+ const shell=hood.geometry.attributes.position
  if(!shell||!eyes?.isMesh||!lid?.morphTargetInfluences||!head)return
  const coords=irisLayout(eyes.geometry,1),layout=lidLayout(lid,1)
  if(!coords||!layout)return
@@ -270,6 +269,7 @@ export function sheetAperture(root,head) {
  let reach=0,count=0
  for(let i=0;i<coords.count;i++){
    if(Math.abs(coords.getX(i))>.01||Math.abs(coords.getY(i))>.01)continue
+   if(count>=8)return
    const column=layout.contours[coords.getZ(i)]
    const x=centre.getX(i),y=centre.getY(i),z=centre.getZ(i)
    const radius=(column.at(-1).x-column[0].x)*.5

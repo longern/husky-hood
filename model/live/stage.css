@@ -103,7 +103,7 @@ header {
   transition-property:background,color,box-shadow,transform,opacity
 }
 #avatarControls button svg {color:#5e637b}
-#avatarControls .breeds {
+#avatarControls .breeds:not([hidden]) {
   display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,66px),1fr));
   gap:6px;margin:8px 0;padding-bottom:8px;border-bottom:1px solid var(--rule)
 }
@@ -200,8 +200,9 @@ header {
   width:min(330px,90%);color:#565872;font-size:14px;pointer-events:none
 }
 .dark #loading {color:white}
-#liveRetry {color:var(--ink);pointer-events:auto}
-#loadLabel:empty,.studio[data-phase=error] #loadProgress {display:none}
+#liveRetry,#openLocal {color:var(--ink);pointer-events:auto}
+.studio #openLocal {border-radius:24px;height:46px;padding:0 23px;font-size:16px;background:var(--ink);color:var(--menu,#fff)}
+#loadLabel:empty,.studio:is([data-phase=error],[data-phase=empty]) #loadProgress {display:none}
 .studio[data-phase=ready] #loading {visibility:hidden;transition:visibility 160ms}
 /* Byte progress and the indeterminate arc share a track. Use a short
    appearance delay for cache hits, never a minimum wait on completion. */
@@ -663,10 +664,10 @@ input[type="range"]::-moz-range-thumb {background:var(--accent);border-radius:50
   .summary strong {display:block;font-weight:550;font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
   #measures button {font-size:14px;height:44px;border-radius:24px}
   #measures button svg {width:18px;height:18px}
-  #measures .inspectButtons button,#liveRetry {
+  #measures .inspectButtons button,#liveRetry,#openLocal {
     border:0;border-radius:24px;box-shadow:none;background:var(--fill);height:44px;color:var(--ink)
   }
-  #liveRetry {background:var(--menu);box-shadow:var(--float)}
+  #liveRetry,#openLocal {background:var(--menu);box-shadow:var(--float)}
   #measures button[aria-pressed=true] {color:var(--accent);background:var(--tint)}
   #measures label,#handLine {font-size:14px;margin:9px 0}
   #measures meter::-webkit-meter-bar {background:var(--track)}

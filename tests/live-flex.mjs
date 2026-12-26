@@ -9,6 +9,9 @@ import { flexDriver, legDriver } from '../model/live/flex.mjs'
 
 const raw=readFileSync(new URL('../live/S18-Live-1.0.vrm',import.meta.url))
 const doc=JSON.parse(raw.subarray(20,20+raw.readUInt32LE(12)))
+const effects=doc.extras['men.pupplay.avatar'].effects
+const armProfile=effects.find(e=>e.id==='arm-clearance')
+const garment=effects.find(e=>e.id==='garment')
 const mesh=doc.meshes.find(m=>m.name==='Suit')
 const names=mesh.extras.targetNames
 const dictionary=Object.fromEntries(names.map((key,i)=>[key,i]))
@@ -23,7 +26,7 @@ function fixture(){
  for(const [i,n] of doc.nodes.entries())for(const j of n.children||[])bones[i].add(bones[j])
  const values=mesh.weights.slice()
  const suit={morphTargetDictionary:dictionary,morphTargetInfluences:values}
- return {bone,flex:flexDriver(suit,bone),legs:legDriver(bone),weight:k=>values[dictionary[k]],values}
+ return {bone,flex:flexDriver(suit,bone,garment),legs:legDriver(bone),weight:k=>values[dictionary[k]],values}
 }
 
 test('wrist corrections follow local swing continuously through roll, deviation and quaternion sign changes',()=>{
@@ -208,7 +211,7 @@ test('bending forward without lateral motion preserves measured thigh spread',()
 
 test('a rotating chest carries a wave exactly once, including in a half-body shot',()=>{
  const {bone}=fixture()
- const fit=createArmDriver(bone,(...args)=>poseArm(bone,...args))
+ const fit=createArmDriver(bone,(...args)=>poseArm(bone,...args),armProfile)
  for(const [pitch,yaw,lean,hips] of [[0,0,0,true],[.24,.62,-.2,true],[0,-.61,.21,false]]){
   const rot=new Euler(pitch,yaw,lean,'YXZ')
   const p=Array.from({length:33},()=>({x:.5,y:.5,visibility:1}))
@@ -244,7 +247,7 @@ test('a rotating chest carries a wave exactly once, including in a half-body sho
 
 test('inside hand stays beside the thigh in a lean and returns to neutral',()=>{
  const {bone}=fixture()
- const fit=createArmDriver(bone,(...args)=>poseArm(bone,...args))
+ const fit=createArmDriver(bone,(...args)=>poseArm(bone,...args),armProfile)
  const a=trackedArm({swing:1.365,lift:-.08,flex:.2,turn:0,up:0})
  for(const [side,s] of [['left',1],['right',-1]]){
   let last,rest
@@ -351,7 +354,7 @@ test('elbow compression transfers between adjacent poses, then fully releases',(
 
 test('high curls clear the hood and keep opposite fingertips apart without popping',()=>{
  const {bone,flex}=fixture()
- const driver=createArmDriver(bone,(...args)=>poseArm(bone,...args))
+ const driver=createArmDriver(bone,(...args)=>poseArm(bone,...args),armProfile)
  const finger=()=>bone('leftIndexDistal').getWorldPosition(new Vector3())
  const high=[]
  for(let i=0;i<=170;i++){

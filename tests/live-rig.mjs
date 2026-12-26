@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {createFaceDriver} from '../model/live/face-motion.mjs'
 import * as T from 'three'
+import sleeve from '../model/live/arm-poses.json' with {type:'json'}
+import elbow from '../model/live/elbow-poses.json' with {type:'json'}
 import {flexDriver} from '../model/live/flex.mjs'
 import {poseArm,relaxedArm,axillaWeight,trackedArm} from '../model/live/elbow.js'
 
@@ -214,7 +216,7 @@ function posedArm(rig,side,angles,drive){
   const keys=suit.extras.targetNames
   const values=suit.weights.slice()
   const dictionary=Object.fromEntries(keys.map((key,i)=>[key,i]))
-  if(!portable)flexDriver({morphTargetDictionary:dictionary,morphTargetInfluences:values},get)()
+  if(!portable)flexDriver({morphTargetDictionary:dictionary,morphTargetInfluences:values},get,{sleeve,elbow})()
   for(const [i,w] of values.entries()){
    if(w>0 && !keys[i].endsWith('Axilla'))fields.push([read(part.targets[i].POSITION),w])
   }

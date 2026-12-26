@@ -197,19 +197,25 @@ export function poseHead(bone, face, lean, sy, sp, follow=0, joints) {
 // vrm.update(), then sample just the adjacent jaw poses. This also works
 // for an isolated partial aa, and leaves smile / round / wide independent.
 export function jawDriver(root) {
+ const meshes=[]
+ root.traverse(mesh=>meshes.push(mesh))
+ return sequenceDriver({parts:meshes,targets:['jaw25','jaw50','jaw75','open']})
+}
+
+export function sequenceDriver({parts:meshes,targets}) {
  const parts=[]
- root.traverse(mesh=>{
+ for(const mesh of meshes){
   const keys=mesh.morphTargetDictionary
-  if(!keys)return
-  const indices=['jaw25','jaw50','jaw75','open'].map(key=>keys[key])
+  if(!keys)continue
+  const indices=targets.map(key=>keys[key])
   if(indices.every(Number.isInteger))parts.push({indices,values:mesh.morphTargetInfluences})
- })
+ }
  return ()=>{
   for(const {indices,values} of parts){
    let position=0
-   for(let i=0;i<4;i++)position+=(i+1)*values[indices[i]]
-   position=clamp(position,0,4)
-   for(let i=0;i<4;i++)values[indices[i]]=Math.max(0,1-Math.abs(position-i-1))
+   for(let i=0;i<indices.length;i++)position+=(i+1)*values[indices[i]]
+   position=clamp(position,0,indices.length)
+   for(let i=0;i<indices.length;i++)values[indices[i]]=Math.max(0,1-Math.abs(position-i-1))
   }
  }
 }

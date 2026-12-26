@@ -107,12 +107,12 @@ export function headwear(rig){
  return type=>{
   if(!hat&&type==='santa'){
    hat=santaHat(rig.illustrated)
-   hat.scale.setScalar(rig.grayDog ? .00090 : scale)
+   hat.scale.setScalar(rig.hat?.scale??scale)
    hat.position.copy(origin)
    // Seat the cuff between the two ear roots, clear of the brim of the forelock.
-   if(rig.grayDog){
-    hat.position.add(new Vector3(.027,.123,-.023))
-    hat.rotateZ(.19)
+   if(rig.hat){
+    hat.position.add(new Vector3(...rig.hat.offset))
+    hat.rotateZ(rig.hat.roll)
    }
    hat.applyMatrix4(bind)
    head.add(hat)

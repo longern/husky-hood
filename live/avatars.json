@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "avatars": [
+    {
+      "id": "husky",
+      "label": "哈士奇",
+      "filename": "S18-Live-1.0.vrm",
+      "url": "./S18-Live-1.0.vrm",
+      "bytes": 22014400,
+      "sha256": "aef55607e1c4d1a86b78e39aba62abd5d3bbe579385a33f3eac9b4fb93bee03b"
+    },
+    {
+      "id": "husky2",
+      "label": "哈士奇2",
+      "filename": "S18-Husky2-1.0.vrm",
+      "url": "./S18-Husky2-1.0.vrm",
+      "bytes": 17111304,
+      "sha256": "b9d93915b05d44f44e1d70600c608d0ca951134fa111ca491656a0b0eb4c047f"
+    },
+    {
+      "id": "shiba",
+      "label": "柴犬",
+      "filename": "S18-Shiba-1.0.vrm",
+      "url": "./S18-Shiba-1.0.vrm",
+      "bytes": 17614792,
+      "sha256": "193f7958dacbf524d38d698d103c05dc95bca8bf329820bbf326563cb8d4f98c"
+    },
+    {
+      "id": "tiger",
+      "label": "白虎",
+      "filename": "S18-Tiger-1.0.vrm",
+      "url": "./S18-Tiger-1.0.vrm",
+      "bytes": 36396864,
+      "sha256": "6e8ac5d374053f2986a2e1d26aef657ebd56256e088be41fea9cf1713520e062"
+    },
+    {
+      "id": "graydog",
+      "label": "灰犬",
+      "filename": "GrayDog-1.0.vrm",
+      "url": "./GrayDog-1.0.vrm",
+      "bytes": 10149224,
+      "sha256": "a543fd14cbbc3f7f72df0256b5aeb8d64200d38f71d4599e915d6be9e59da2d6"
+    }
+  ]
+}

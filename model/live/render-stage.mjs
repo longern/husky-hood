@@ -5,12 +5,13 @@ import {createStudio} from './studio.mjs'
 import {prepareSuit} from './suit-morph.mjs'
 import {yieldPreview,warmPreview,measureStudioQueue} from './preview-setup.mjs'
 import {loadRig} from './avatar-runtime.mjs'
+import {maxAvatarBytes} from './avatar-profile.mjs'
 import {createHandDriver,relaxDigits,gestureHand,limitPawFlexion} from './hand-motion.mjs'
 import {poseHead} from './face-motion.mjs'
 import {createTabletop,transferEnd} from './quadruped.mjs'
 import {headwear} from './santa-hat.mjs'
 import {createHarness,harnessClearance} from './harness.mjs'
-import {createFurOutput} from './tiger-fur.mjs'
+import {createFurOutput} from './fibre-cards.mjs'
 
 function surface(size){
  if(typeof OffscreenCanvas!=='undefined')return new OffscreenCanvas(size,size)
@@ -94,6 +95,7 @@ export async function createStage(canvas,width,signal,lost){
  function dispose(){
   renderer.onDeviceLost=()=>{}
   furOutput?.dispose()
+  rig?.dispose()
   VRMUtils.deepDispose(scene)
   studio?.dispose()
   renderer.dispose()
@@ -115,7 +117,7 @@ export async function createStage(canvas,width,signal,lost){
  scene.onBeforeRender=()=>rig.prepareDraw?.()
  function pose(mode='stand',t=0,harness=false){
   const {bone,expr}=rig
-  const setArm=rig.grayDog?rig.fitArm:rig.setArm
+  const setArm=rig.fitPreview?rig.fitArm:rig.setArm
   rig.reset()
   if(mode!=='T'){
    for (const [l,s] of [['left',1],['right',-1]]){
@@ -182,6 +184,7 @@ export async function createStage(canvas,width,signal,lost){
  }
 
  async function load(blob){
+  if(blob.size>maxAvatarBytes)throw Error('VRM exceeds player limit')
   const data=await blob.arrayBuffer()
   signal.throwIfAborted()
   const next=await loadRig(data)
@@ -202,17 +205,23 @@ export async function createStage(canvas,width,signal,lost){
     }
    }
    await yieldPreview(signal)
-   const suit=next.vrm.scene.getObjectByName('Suit')
-   const fittedS18=next.canCorrect&&next.version==='1.0'&&suit.geometry.attributes.position.count===49359
+   const suit=next.garment
    next.tabletop=createTabletop(next)
    await yieldPreview(signal)
    const packed=await prepareSuit(renderer,next,signal)
    let accessory
    next.fitHarness=enabled=>{
-    if(!fittedS18)return
+    if(!next.canWearHarness)return
     if(enabled&&!accessory){
-     accessory=createHarness(suit,packed)
-     suit.add(accessory.group)
+     try{
+      accessory=createHarness(suit,packed)
+      suit.add(accessory.group)
+     }catch(error){
+      // An old fitting can outlive its topology after a mesh edit.
+      next.canWearHarness=false
+      console.warn('Unable to fit accessory',error)
+      return
+     }
     }
     if(accessory)accessory.group.visible=enabled
     if(enabled)accessory.update()
@@ -231,8 +240,8 @@ export async function createStage(canvas,width,signal,lost){
    await warmPreview(renderer,scene,camera,signal,{remote,queueMs})
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
-   const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,grayDog:rig.grayDog,illustrated:rig.illustrated,
-    canWearHarness:fittedS18,tabletopFrame:rig.tabletop.frame,frame,webgpu,shoulders:shoulders(),
+   const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,camera:rig.camera,calibrated:rig.calibrated,illustrated:rig.illustrated,
+    canWearHarness:rig.canWearHarness,tabletopFrame:rig.tabletop.frame,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined
    if(furOutput&&!next.hasFur){
@@ -264,7 +273,7 @@ export async function createStage(canvas,width,signal,lost){
   ground.visible=shadow
   ground.position.set(frame?.centre.x??0,(frame?.bottom??0)+.002,frame?.centre.z??0)
   ground.scale.setScalar(frame?frame.height/1.87:1)
-  rig.enhanced=enhanced
+  rig.enhanced=rig.canCorrect&&enhanced
   rig.wear(hat)
   if(motion)animate(motion,harness)
   else if(mode!==undefined)pose(mode,0,harness)

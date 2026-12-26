@@ -6,8 +6,6 @@ import {Fn,vec3,vec4,uv,texture,vertexColor,normalWorldGeometry,positionWorld,
         cameraPosition,vertexStage,pass,renderOutput} from 'three/tsl'
 import room from './studio-bake.json' with {type:'json'}
 
-export const tigerName='S18 White Tiger • Live'
-
 function guardHair(base) {
  const mat=new MeshBasicNodeMaterial({map:base.map,side:DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true})
  mat.name=base.name
@@ -46,29 +44,21 @@ function guardHair(base) {
  return mat
 }
 
-export function fitTiger(root) {
+export function fitFur({patches:bindings,detail:[low,high]}) {
  const fitted=new Map(),patches=[]
- root.traverse(o=>{
-  // The portable eye material carries its own dome normals and roughness.
-  // Only the coat needs a custom pass for translucent fibres.
-  if(!o.isMesh||o.material?.name!=='Tiger • Guard hair'||!o.material.map)return
+ for(const [o,minimum] of bindings){
   const base=o.material
   if(!fitted.has(base))fitted.set(base,guardHair(base))
   o.material=fitted.get(base)
   o.castShadow=o.receiveShadow=false
   o.renderOrder=1
-  if(o.userData.tigerGroom&&o.geometry.index){
-   const cards=o.geometry.index.count/6
-   patches.push({mesh:o.geometry,cards,minimum:o.userData.tigerGroom==='head'?.54:.37})
-  }
- })
- for(const base of fitted.keys())base.dispose()
- if(!fitted.size)return
+  if(minimum<1)patches.push({mesh:o.geometry,cards:o.geometry.index.count/6,minimum})
+ }
  // Use screen size in physical pixels. Lowering the studio's resolution
  // under load naturally reduces the number of guard hairs too. Keep the
  // finer whisker, eyelid and chin work intact at every distance.
  return pixelsPerMetre=>{
-  const detail=MathUtils.smoothstep(pixelsPerMetre,200,940)
+  const detail=MathUtils.smoothstep(pixelsPerMetre,low,high)
   for(const {mesh,cards,minimum} of patches){
    mesh.setDrawRange(0,6*Math.round(cards*(minimum+(1-minimum)*detail)))
   }

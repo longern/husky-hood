@@ -21,7 +21,7 @@
     const assets=JSON.parse(document.getElementById('assets').textContent)
     try {
       const studio=await import(new URL(assets.studio.url,document.baseURI).href)
-      studio.mount(document.getElementById('stage'),assets,new AbortController().signal,player=>{
+      await studio.mount(document.getElementById('stage'),assets,new AbortController().signal,player=>{
         Object.defineProperty(window,'vrm',{get:()=>player.vrm})
         window.setview=player.setview
         window.renderOnce=player.renderOnce
@@ -29,7 +29,8 @@
       })
     } catch(error) {
       document.getElementById('stage').innerHTML='<div id="notice">界面加载失败，请刷新重试。<a download="S18-Live-1.0.vrm">下载 VRM</a></div>'
-      document.querySelector('#notice a').href=assets.avatar.url
+      if(assets.avatar)document.querySelector('#notice a').href=assets.avatar.url
+      else document.querySelector('#notice a').remove()
       console.warn(error)
     }
   </script>

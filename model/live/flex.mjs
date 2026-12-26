@@ -3,10 +3,6 @@
 import { Euler, Quaternion, Vector3, MathUtils } from 'three'
 import { axillaCompression } from './elbow.js'
 import sole from './sole.json' with {type:'json'}
-import sleeve from './arm-poses.json' with {type:'json'}
-import elbow from './elbow-poses.json' with {type:'json'}
-const elbowSteps=Object.entries(elbow.profiles)
-const pressStep=elbow.contact[1]-elbow.contact[0]
 const {clamp,smoothstep}=MathUtils
 const fullPress=1-axillaCompression(1.36)
 const sides=[['left',1],['right',-1]]
@@ -34,7 +30,7 @@ function palmPressure(hand,extension,point){
 // One Gaussian per sampled pose. The centres are also used for the
 // offline volume solve. Compute the weights in the chest frame, keeping
 // signed axial turn separate from the elevation shared with the clavicle.
-function sleeveDriver(suit,index,side){
+function sleeveDriver(suit,index,side,sleeve){
  const centres=Object.values(sleeve.poses)
  const keys=Object.keys(sleeve.poses).map(name=>index[side+'Sleeve'+name])
  if(keys.some(k=>k===undefined))return ()=>{}
@@ -50,15 +46,16 @@ function sleeveDriver(suit,index,side){
    const d=((down-c[0])/sd)**2+((reach-c[1])/sr)**2+((turn-c[2])/st)**2+((bend-c[3])/sb)**2
    sum+=weights[i]=Math.exp(-.5*d)
   }
-  for(let i=0;i<keys.length;i++)suit.morphTargetInfluences[keys[i]]=release*weights[i]/sum
+  for(let i=0;i<keys.length;i++)suit.morphTargetInfluences[keys[i]]=sum?release*weights[i]/sum:0
  }
 }
 
-export function flexDriver(suit,bone){
+export function flexDriver(suit,bone,{sleeve,elbow}={}){
  const index=suit?.morphTargetDictionary
  if(index?.ThighContact===undefined)return ()=>{}
- const sleeves={left:sleeveDriver(suit,index,'left'),right:sleeveDriver(suit,index,'right')}
- const put=(key,w)=>{suit.morphTargetInfluences[index[key]]=clamp(w,0,1)}
+ const elbowSteps=Object.entries(elbow.profiles)
+ const sleeves={left:sleeveDriver(suit,index,'left',sleeve),right:sleeveDriver(suit,index,'right',sleeve)}
+ const put=(key,w)=>{if(index[key]!==undefined)suit.morphTargetInfluences[index[key]]=clamp(w,0,1)}
  const rot=new Quaternion(),axis=new Vector3(),e=new Euler()
  function pair(fwd,back,v){
   put(fwd,Math.max(0,v))
@@ -92,7 +89,11 @@ export function flexDriver(suit,bone){
     for(const [key,[,start,end]] of elbowSteps)put(side+key,smoothstep(degrees,start,end))
     if(index[side+'ElbowPress125']!==undefined){
      const d=Math.min(degrees,elbow.contact.at(-1))
-     for(const a of elbow.contact)put(side+'ElbowPress'+a,1-Math.abs(d-a)/pressStep)
+     for(let i=0;i<elbow.contact.length;i++){
+      const a=elbow.contact[i]
+      const neighbour=d<a?elbow.contact[i-1]??2*a-elbow.contact[1]:elbow.contact[i+1]??elbow.contact[i-1]
+      put(side+'ElbowPress'+a,1-Math.abs((d-a)/(neighbour-a)))
+     }
     }
    }else put(side+'ElbowFlex',smoothstep(bend,.08,2.042))
    const wrist=-s*wristBend(q('Hand'))

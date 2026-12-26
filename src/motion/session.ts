@@ -9,5 +9,5 @@ export async function loadSession(host: HTMLElement, assets: Assets, attempt: nu
   signal.throwIfAborted()
   const shadow = host.shadowRoot || host.attachShadow({mode: 'open'})
   signal.addEventListener('abort', () => shadow.replaceChildren(), {once: true})
-  studio.mount(shadow, assets, signal)
+  await studio.mount(shadow, assets, signal)
 }

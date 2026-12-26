@@ -50,35 +50,30 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.
 }
 view={ui,camera,controls,shadow:true,webgpu:rig.webgpu,get rig(){return rig},get vrm(){return preview.vrm},
  get switching(){return switching},setview,render,renderOnce:()=>render()}
-const file=$('vrmFile'),status=$('modelStatus'),enhanced=$('enhanced'),notice=$('avatarNotice')
+const status=$('modelStatus'),enhanced=$('enhanced'),notice=$('avatarNotice')
 const breeds=root.querySelectorAll('[data-breed]')
 const rings=ui.switchRings
-const optionalBreeds={
- husky2:{label:'哈士奇2',filename:'S18-Husky2-1.0.vrm'},
- shiba:{label:'柴犬',filename:'S18-Shiba-1.0.vrm'},
- tiger:{label:'白虎',filename:'S18-Tiger-1.0.vrm'},
- graydog:{label:'灰犬',filename:'GrayDog-1.0.vrm'}
-}
+const library=ui.library
 function describe(breed,initial=false,data=null){
- const selected=optionalBreeds[breed]
+ const selected=library.get(breed)
  root.dataset.breed=breed
  ui.allowHarness(rig.canWearHarness)
  for(const button of breeds)button.setAttribute('aria-pressed',String(button.dataset.breed===breed))
  const download=$('downloadVRM')
  ui.selectedFile=selected?{filename:selected.filename,data}:null
- const title='下载'+(selected?.label??'哈士奇')
+ const title='下载'+(selected?.label??'角色')
  download.setAttribute('aria-label',title)
- download.title=download.querySelector('span').textContent=title+' · VRM 1.0'
+ download.title=download.querySelector('span').textContent=title+' · VRM '+rig.version
  $('modelName').textContent=rig.name
  $('modelVersion').textContent='VRM '+rig.version
  download.hidden=breed==='local'
- root.querySelector('.brand b').textContent=rig.canCorrect||rig.hasFur?'S18 动捕':'VRM 动捕'
+ root.querySelector('.brand b').textContent='VRM 动捕'
  $('enhanceRow').hidden=!rig.canCorrect
  if(!initial)enhanced.checked=rig.enhanced
  updateCorrection()
  root.dataset.vrm=rig.version
 }
-describe('husky',true)
+describe(ui.initial,true,await loading)
 await yieldPreview(signal)
 const {changed,driver}=await bindMotion(root,view,capture,signal)
 await activeDraw
@@ -101,7 +96,6 @@ async function replace(button,local){
  if(replacing||signal.aborted)return
  replacing=true
  const breed=button.dataset.breed??'local'
- const selected=optionalBreeds[breed]
  const name=local?'本机 VRM':button.querySelector('span').textContent
  clearFailure()
  for(const control of rings.keys())control.disabled=true
@@ -110,7 +104,7 @@ async function replace(button,local){
  notice.textContent='正在加载'+name
  try{
   // Keep rendering the current avatar while the selected file is in flight.
-  const data=local??await (selected?ui.loadBreed(breed,ring.update):loading)
+  const data=local??await ui.loadBreed(breed,ring.update)
   if(signal.aborted)return
   switching=true
   ring.busy()
@@ -141,19 +135,11 @@ async function replace(button,local){
   for(const control of rings.keys())control.disabled=false
  }
 }
-$('importVRM').onclick=()=>file.click()
-file.onchange=()=>{const local=file.files[0];file.value='';if(local)replace($('importVRM'),local)}
+ui.openFile=local=>replace($('importVRM'),local)
 for(const button of breeds)button.onclick=()=>{
  if(button.dataset.breed!==root.dataset.breed)return replace(button)
  clearFailure()
  ui.character(false)
 }
-root.addEventListener('dragover',e=>e.preventDefault(),{signal})
-root.addEventListener('drop',e=>{
- e.preventDefault()
- if(!e.dataTransfer.files.length||root.classList.contains('hide'))return
- ui.character(true)
- replace($('importVRM'),e.dataTransfer.files[0])
-},{signal})
 return view
 }

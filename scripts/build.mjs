@@ -2,7 +2,7 @@ import {build as bundle} from 'esbuild'
 import {build} from 'vite'
 import {createHash} from 'node:crypto'
 import {mkdir, readFile, readdir, unlink, writeFile} from 'node:fs/promises'
-import {asset, catalog, page, livePage} from './page.mjs'
+import {asset, catalog, page, livePage, trackingAssets} from './page.mjs'
 
 // Render the same component tree at build time. There is no Node server on
 // Pages. The client hydrates this shell and loads Three.js independently.
@@ -15,35 +15,48 @@ async function prerender(assets) {
   return module.prerender(assets)
 }
 
-const assets = await catalog()
-const [{output}] = await build()
+const playerOnly = process.argv.includes('--player')
+const assets = await catalog(false, playerOnly)
+const [{output}] = await build(playerOnly?{mode:'player'}:{})
 const files = new Map(output.map(file => [file.fileName, file.type === 'chunk' ? file.code : file.source]))
-files.set('viewer.css', await readFile('src/viewer.css'))
 function reference(name) {
   const content = files.get(name)
   return asset(name, Buffer.byteLength(content), createHash('sha256').update(content).digest('hex'))
 }
 assets.motion = reference('mocap.js')
 assets.studio = reference('studio.js')
-const settings = {
-  markup: await prerender(assets),
-  css: reference('viewer.css').url,
-  app: reference('app.js').url
+if (playerOnly) {
+  for (const id of trackingAssets) {
+    const {name} = assets[id]
+    files.set(name, await readFile('docs/' + name))
+  }
+  for (const file of ['THREE-LICENSE.txt','PREACT-LICENSE.txt']) files.set(file, await readFile(file))
+  files.set('APACHE-2.0.txt', await readFile('model/live/vendor/APACHE-2.0.txt'))
+  files.set('THREE-VRM-LICENSE.txt', await readFile('model/live/vendor/THREE-VRM-LICENSE.txt'))
+  files.set('MTOON-LICENSE.txt', await readFile('node_modules/@pixiv/three-vrm-materials-mtoon/LICENSE'))
+  files.set('index.html', (await livePage(assets)).replace('<base href="../docs/">', ''))
+} else {
+  files.set('viewer.css', await readFile('src/viewer.css'))
+  const settings = {
+    markup: await prerender(assets),
+    css: reference('viewer.css').url,
+    app: reference('app.js').url
+  }
+  await writeFile('index.html', await page(assets, {...settings, base:true}))
+  await writeFile('live/index.html', await livePage(assets))
+  files.set('index.html', await page(assets, settings))
 }
-const root = await page(assets, {...settings, base: true})
-files.set('index.html', await page(assets, settings))
+const out = playerOnly ? 'build/player/' : 'docs/'
 
 // Only chunks/ belongs to Vite. Never empty docs/, which also holds the
 // fitted models, print files and standalone tracking packages.
-await mkdir('docs/chunks', {recursive: true})
+await mkdir(out + 'chunks', {recursive: true})
 for (const [name, contents] of files) {
-  await writeFile('docs/' + name, contents)
+  await writeFile(out + name, contents)
   console.log(name, Buffer.byteLength(contents), 'bytes')
 }
-await writeFile('index.html', root)
-await writeFile('live/index.html', await livePage(assets))
-for (const name of await readdir('docs/chunks')) {
+for (const name of await readdir(out + 'chunks')) {
   if (/^[\w.-]+-[\w-]{8}\.js$/.test(name) && !files.has('chunks/' + name)) {
-    await unlink('docs/chunks/' + name)
+    await unlink(out + 'chunks/' + name)
   }
 }

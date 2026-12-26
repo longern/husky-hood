@@ -16,6 +16,7 @@
     <div id="loading">
       <div id="loadProgress" role="progressbar" aria-label="正在加载角色"></div>
       <span id="loadLabel" role="status"></span>
+      <button id="openLocal" class="secondary" hidden>打开本机 VRM</button>
       <button id="liveRetry" class="secondary" hidden>重试预览</button>
     </div>
     <div class="feedback ui">
@@ -145,7 +146,7 @@
           </button>
         </div>
         <input hidden type="file" id="vrmFile" accept=".vrm">
-        <button id="importVRM" disabled aria-label="打开 VRM" title="打开本机 VRM">
+        <button id="importVRM" aria-label="打开 VRM" title="打开本机 VRM">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 14v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>打开本机 VRM
         </button>
         <small id="modelStatus" role="status"></small>

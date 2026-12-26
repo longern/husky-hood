@@ -66,11 +66,10 @@ function sprayEdge(pigment,noise,isHead,p){
 // S18 contact estimates in metres, evaluated after the expression and bone
 // drivers. A single shadow map covers the key. These short-range terms also
 // attenuate indirect light from the room without additional depth passes.
-function contactLighting(root, bone, legacy) {
+function contactLighting(hood, bone, legacy) {
   // After rotateVRM0 the normalized bones still face -Z in their local frame.
   const sign = legacy ? -1 : 1
   const head = bone('head'), chest = bone('upperChest')
-  const hood = root.getObjectByName('Hood')
   const weights = ['jaw25','jaw50','jaw75','open'].map(k=>hood?.morphTargetDictionary?.[k])
   const jaw = uniform(new T.Vector3())
   const arms = ['left','right'].map((side,i)=>({
@@ -125,7 +124,7 @@ function contactLighting(root, bone, legacy) {
 // The VRM uses the horizontal paint coordinate for pigment and the vertical
 // coordinate for baked visibility. Sample the unshaded row for albedo, then
 // apply visibility only to indirect light. Roughness and IOR are independent.
-function latex(base, frontSign, portable, surface, contact, shiba) {
+function latex(base, frontSign, portable, surface, contact, head, noseFit) {
   const mat = new T.MeshPhysicalNodeMaterial({
     name: base.name, map: base.map, side: base.side, normalMap: base.normalMap,
     normalScale: base.normalScale, color: base.color, metalness: 0,
@@ -139,7 +138,7 @@ function latex(base, frontSign, portable, surface, contact, shiba) {
   } else {
     mat.color.multiplyScalar(.85)
   }
-  if (!portable && base.name === 'Bicolor') {
+  if (!portable && !head) {
     mat.map.repeat.y = 0
     mat.map.offset.y = 1 - .5 / mat.map.image.height
     const samples = new Uint8Array(64)
@@ -152,10 +151,9 @@ function latex(base, frontSign, portable, surface, contact, shiba) {
     ao.needsUpdate = true
     mat.aoMap = ao
   }
-  const head = base.name === 'Hood'
   const p = positionGeometry.mul(vec3(frontSign,1,frontSign))
   const white = smoothstep(.09,.57,materialColor.g)
-  const nose = head ? smoothstep(shiba?.212:.225,shiba?.227:.244,p.z).mul(smoothstep(.026,.06,materialColor.r).oneMinus()) : float(0)
+  const nose = head ? smoothstep(noseFit[0],noseFit[1],p.z).mul(smoothstep(.026,.06,materialColor.r).oneMinus()) : float(0)
   // Coating, grain and paint stay in bind space when the character moves.
   const fine = texture(surface,uv(1).mul(head ? .286 : .345)).rg.sub(.5)
   const medium = texture(surface,uv(1).mul(.127)).rg.sub(.5)
@@ -188,7 +186,7 @@ function latex(base, frontSign, portable, surface, contact, shiba) {
     mat.aoNode = ao.mul(contact.visibility(p,head))
     if (head) {
       mat.setupLightingModel = ()=>contact.throatLighting(p)
-      const nostril = vec3(p.x.abs(),p.y,p.z).sub(vec3(.011,1.611,shiba?.226:.242)).div(vec3(.009,.012,.010))
+      const nostril = vec3(p.x.abs(),p.y,p.z).sub(vec3(.011,1.611,noseFit[2])).div(vec3(.009,.012,.010))
       const cavity = smoothstep(.68,1.25,nostril.length()).oneMinus()
       mat.colorNode = mat.colorNode.mul(cavity.mul(-.97).add(1))
       mat.aoNode = mat.aoNode.mul(cavity.mul(-.95).add(1))
@@ -199,18 +197,14 @@ function latex(base, frontSign, portable, surface, contact, shiba) {
 
 // Fit to S18's rest sections, in metres. Proximity follows the skeleton
 // continuously, including imported motions and independent arm movement.
-function movingSurfaces(bone){
+function movingSurfaces(bone,contact){
   const endpoints=[],segments=[]
   function point(name,r,x=0,y=0,z=0){
     const node=uniform(new T.Vector4(0,0,0,r))
     endpoints.push({node,joint:bone(name),offset:new T.Vector3(x,y,z)})
     return node
   }
-  for(const [side,s] of [['left',1],['right',-1]]){
-    segments.push([point(side+'UpperArm',.062),point(side+'LowerArm',.048)])
-    segments.push([point('chest',.102,s*.044,-.05,-.006),point('upperChest',.105,s*.071,.036,.021)])
-    segments.push([point(side+'UpperLeg',.091),point(side+'LowerLeg',.061)])
-  }
+  for(const [a,b] of contact.segments)segments.push([point(...a),point(...b)])
   const q=new T.Vector3()
   function update(){
     for(const {node,joint,offset} of endpoints){
@@ -218,65 +212,63 @@ function movingSurfaces(bone){
       node.value.set(q.x,q.y,q.z,node.value.w)
     }
   }
-  return {visible:capsuleVisibility(segments,.104),update}
+  return {visible:capsuleVisibility(segments,contact.reach),update}
 }
 
 // Use the embedded PBR maps directly. Combine the persistent visibility
 // and moving occluders conservatively so the same fold is not shaded twice.
-function fitPBR(root,bone){
-  const aperture=sheetAperture(root,bone?.('head'))
-  const limbs=movingSurfaces(bone)
+function fitPBR({pbr,sheet,contact},bone){
+  const aperture=sheet&&sheetAperture(sheet,bone('head'))
+  const limbs=contact&&movingSurfaces(bone,contact)
+  const receiver=contact?.mesh.material
   const replacements=new Map()
-  function fit(base,mesh){
-    if(replacements.has(base))return replacements.get(base)
+  for(const mesh of pbr){
+    const base=mesh.material
+    // A shared material (e.g. torso and tail) also shares the same graph.
+    // Eye visibility is specific to one sheet, even with a shared atlas.
+    const key=mesh===aperture?.eyes?mesh:base
+    if(replacements.has(key)){
+      mesh.material=replacements.get(key)
+      continue
+    }
     const mat=new T.MeshStandardNodeMaterial()
-    for(const key of ['name','color','map','side','roughness','metalness','normalMap','normalScale',
-      'aoMap','aoMapIntensity','roughnessMap','metalnessMap'])mat[key]=base[key]
+    for(const property of ['name','color','map','side','roughness','metalness','normalMap','normalScale',
+      'aoMap','aoMapIntensity','roughnessMap','metalnessMap','alphaMap','alphaTest','transparent','opacity',
+      'emissive','emissiveMap','emissiveIntensity','vertexColors','depthWrite','flatShading'])mat[property]=base[property]
     let access=mat.aoMap?materialAO:null
     if(mat.normalMap)mat.normalNode=grainNormal(mat.normalMap,mat.normalScale)
     if(mesh===aperture?.eyes){
       access=access?access.mul(aperture.visible):aperture.visible
       mat.addEventListener('dispose',aperture.dispose)
     }
-    if(mesh.name==='Suit'&&access)access=access.min(limbs.visible)
+    if(base===receiver)access=access?access.min(limbs.visible):limbs.visible
     lightSurface(mat,access)
-    replacements.set(base,mat)
-    return mat
+    replacements.set(key,mat)
+    mesh.material=mat
   }
-  root.traverse(mesh=>{
-    if(!mesh.isMesh)return
-    mesh.castShadow=mesh.receiveShadow=true
-    mesh.material=fit(mesh.material,mesh)
-  })
-  for(const base of replacements.keys())base.dispose()
-  return ()=>{aperture?.update();limbs.update()}
+  return ()=>{aperture?.update();limbs?.update()}
 }
 
-export function fitStudioMaterials(root, legacy = false, portable = false, bone, {shiba=false,embedded=false}={}) {
-  if(embedded)return fitPBR(root,bone)
-  const replacements = new Map(), surface = surfaceNoise()
-  const contact = bone && contactLighting(root,bone,legacy)
-  function fit(base) {
-    if (replacements.has(base)) return replacements.get(base)
-    const rubber = base.name === 'Bicolor' || base.name === 'Hood'
-    const mat = rubber ? latex(base, legacy ? -1 : 1, portable, surface, contact, shiba) : base
-    replacements.set(base, mat)
-    return mat
+// Build bounded TSL graphs once per rig. Node references and measurements
+// come from the file. The renderer owns the shader code and pipeline cache.
+export function fitStudioMaterials(profile,legacy,bone) {
+  if(profile.pbr)return fitPBR(profile,bone)
+  if(!profile.coat)return
+  const {hood,body,nose,cornea}=profile.coat
+  const portable=!!body[0].material.aoMap
+  const surface=surfaceNoise()
+  const contact=contactLighting(hood,bone,legacy)
+  const replacements=new Map()
+  for(const mesh of [...body,hood]){
+    const base=mesh.material
+    if(!replacements.has(base)){
+      replacements.set(base,latex(base,legacy?-1:1,portable,surface,contact,mesh===hood,nose))
+    }
+    mesh.material=replacements.get(base)
   }
-  root.traverse(mesh => {
-    if (!mesh.isMesh) return
-    mesh.castShadow = mesh.receiveShadow = true
-    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fit) : fit(mesh.material)
-  })
-  for (const [base,mat] of replacements) if (mat !== base) base.dispose()
-  // This shared texture is referenced only by nodes, outside the VRM texture list.
-  const owner = [...replacements].find(([base,mat])=>base !== mat)?.[1]
-  owner?.addEventListener('dispose',()=>surface.dispose())
-  const updateEyes = bone && fitEyes(root,bone('head'),legacy,shiba)
-  return () => {
-    contact?.update()
-    updateEyes?.()
-  }
+  hood.material.addEventListener('dispose',()=>surface.dispose())
+  const updateEyes=cornea&&fitEyes(cornea,bone('head'),legacy)
+  return ()=>{contact.update();updateEyes?.()}
 }
 
 export function createStudio(renderer, scene, width = globalThis.innerWidth) {

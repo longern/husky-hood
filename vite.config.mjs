@@ -3,7 +3,7 @@ import {catalog, page, livePage} from './scripts/page.mjs'
 
 // The published pages are generated. Serve the source entry in development
 // at both Pages paths without copying the binary assets or modifying docs/.
-export default defineConfig({
+export default defineConfig(({mode})=>({
   base: './',
   publicDir: false,
   server: {port: 5173, host: '127.0.0.1'},
@@ -37,7 +37,7 @@ export default defineConfig({
     // Each entry runs as a native ES module, including inside workers.
     // Avoid a DOM-based preload helper shared with the landing page.
     lib: {
-      entry: {app: 'src/main.tsx', mocap: 'src/motion/player.ts', studio: 'src/motion/studio.ts'},
+      entry: {...(mode==='player' ? {} : {app: 'src/main.tsx'}), mocap: 'src/motion/player.ts', studio: 'src/motion/studio.ts'},
       formats: ['es']
     },
     rolldownOptions: {
@@ -53,4 +53,4 @@ export default defineConfig({
       }
     }
   }
-})
+}))

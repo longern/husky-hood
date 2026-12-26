@@ -15,6 +15,8 @@ function unpack(bytes){
 export async function sourceS18(source=live('S18-Live-1.0.vrm')){
   const {doc,views}=unpack(await readFile(source))
   if(doc.extensions.VRMC_vrm.meta.name!=='S18 Husky • Live'||doc.buffers.length!==1)throw Error('Expected S18 Live')
+  // Derived finishes get their own bindings when the release is packaged.
+  if(doc.extras)delete doc.extras['men.pupplay.avatar']
   const cut=doc.images.findIndex(img=>img.name==='Hood finish')
   if(cut<0)return {doc,views}
   const stock=unpack(await readFile(live('S18-Live.vrm')))

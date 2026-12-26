@@ -75,7 +75,7 @@ export function suitSurface(mesh,packed){
  const p=vec(),q=vec()
  function update(){
   mesh.updateWorldMatrix(true,false)
-  joints.getBoneByName('hips').updateWorldMatrix(true,true)
+  for(const joint of joints.bones)if(!joint.parent?.isBone)joint.updateWorldMatrix(true,true)
   joints.update()
   const m=joints.boneMatrices
   for(const {i,base,pos,shapes} of vertices.values()){

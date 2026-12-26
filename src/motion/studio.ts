@@ -1,4 +1,5 @@
 import {startStudio} from '../../model/live/stage-session.mjs'
+import {setupLibrary} from '../../model/live/avatar-library.mjs'
 import {loadAvatar} from '../../model/live/avatar-source.mjs'
 import {readMotionAsset} from '../../model/live/remote-assets.mjs'
 import style from '../../model/live/stage.css?inline'
@@ -24,16 +25,19 @@ async function readTracking(asset: Asset, signal: AbortSignal) {
 }
 
 let retries = 0
-export function mount(host: ShadowRoot | HTMLElement, assets: Assets, signal: AbortSignal, onReady?: (view: unknown) => void) {
+export async function mount(host: ShadowRoot | HTMLElement, assets: Assets, signal: AbortSignal, onReady?: (view: unknown) => void) {
   host.innerHTML = '<style>' + style + '</style>' + stage
   const root = host.querySelector('.studio')!
   const sources = {base: assets.tracking, full: assets.poseFull, lite: assets.poseLite, face: assets.face, hands: assets.hands, hmr: assets.hmr, glr: assets.glr}
+  const library = await setupLibrary(root, assets, signal)
+  if (signal.aborted) return
   startStudio(root, {
+    library,
     signal, onReady,
-    loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void, key: 'avatar' | 'husky2' | 'shiba' | 'tiger' | 'graydog' = 'avatar') =>
+    loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void, asset: Asset) =>
       loadAvatar(() => new Worker(new URL('../../model/live/avatar-worker.mjs', import.meta.url),
         {type: 'module', name: 'Husky avatar'}),
-        {...assets[key], url: new URL(assets[key].url, document.baseURI).href}, transfer, progress),
+        {...asset, url: new URL(asset.url, document.baseURI).href}, transfer, progress),
     async loadRenderer() {
       const entry = new URL(assets.motion.url, document.baseURI)
       if (retries) entry.searchParams.set('retry', String(retries))

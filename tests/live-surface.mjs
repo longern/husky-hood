@@ -128,7 +128,9 @@ function fixture(legacy, {reverse=false, mismatch=false}={}) {
   const [eyes,lids]=eyeMeshes(legacy,reverse)
   if(mismatch)eyes.geometry.deleteAttribute('uv')
   root.add(eyes,lids)
-  const update=fitStudioMaterials(root,legacy,true,bone)
+  suit.material.aoMap=new T.Texture()
+  const coat={hood,body:[suit],nose:[.225,.244,.242],cornea:{eyes,lid:lids}}
+  const update=fitStudioMaterials({coat},legacy,bone)
   update()
   return {hood,suit,eyes,lids,update,bone}
 }

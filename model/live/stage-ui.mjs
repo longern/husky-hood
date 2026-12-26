@@ -132,7 +132,7 @@ export function bindStage(root,$,signal){
  harness.onclick=()=>{accessories(ui.hat,!ui.harness);dismiss(true)}
  ui.allowHarness=enabled=>{
   harness.disabled=!enabled
-  harness.title=enabled?'':'适用于哈士奇、哈士奇2和柴犬'
+  harness.title=enabled?'':'当前角色未提供束带适配'
   if(!enabled)accessories(ui.hat,false)
  }
  function outside(e){

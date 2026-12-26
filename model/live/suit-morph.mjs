@@ -45,11 +45,12 @@ export async function packSuit(geometry,signal) {
 
 export async function prepareSuit(renderer,rig,signal) {
  if(!renderer.backend.isWebGPUBackend||!rig.canCorrect)return
- const mesh=rig.vrm.scene.getObjectByName('Suit')
+ const mesh=rig.garment
+ if(!mesh)return
  const geometry=mesh.geometry,weights=mesh.morphTargetInfluences
  const {position,normal}=geometry.morphAttributes
  const count=geometry.attributes.position.count
- // Only specialize the built-in S18 geometry. Other VRMs, small meshes
+ // Only specialize validated relative garment shapes. Other VRMs, small meshes
  // and WebGL continue to use the renderer's own morph path.
  if(!geometry.morphTargetsRelative||!position||position.length!==weights.length||
     normal?.length!==weights.length||geometry.morphAttributes.color||
