@@ -385,6 +385,8 @@ root.addEventListener('click',event=>{
  if(!cam&&lastDraw&&event.target.closest('button'))paintControls=true
 },{signal})
 function draw(){
+ // Leave the last frame in place for the library transition.
+ if(root.inert)return
  const now=performance.now()
  if(cam&&now-lastDraw<hmr.frameInterval(now)){
   frameId=requestAnimationFrame(draw)

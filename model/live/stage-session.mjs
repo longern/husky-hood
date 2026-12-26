@@ -13,15 +13,12 @@ export async function startStudio(root,options){
  const query=new URLSearchParams(location.search)
  const preferences=new Map()
  const browserState={query:'',display:'grid',group:'all',collapsed:false}
- let visit,scroll=0,background=''
- async function showLibrary(initial){
+ let visit,background=''
+ function showLibrary(shelf,initial){
+  if(signal.aborted)return
   if(!initial){
    visit.abort()
    onReady?.(null)
-  }
-  const shelf=await openShelf(catalog)
-  if(signal.aborted)return
-  if(!initial){
    const next=template.cloneNode(true)
    root.replaceWith(next)
    root=next
@@ -46,7 +43,7 @@ export async function startStudio(root,options){
    for(const el of settings)preferences.set(el.id,el.type==='checkbox'?el.checked:el.value)
    background=root.querySelector('[data-bg].selected').dataset.bg
    if(history.state?.vrmStage)history.back()
-   showLibrary(false)
+   returnToLibrary(root,signal,catalog,shelf=>showLibrary(shelf,false))
   }
   $('stageBack').onclick=ui.back
   // A native back gesture from a manually opened avatar returns to its
@@ -59,14 +56,13 @@ export async function startStudio(root,options){
    if(!automatic&&!history.state?.vrmStage){
     try{history.pushState({...history.state,vrmStage:true},'')}catch{}
    }
-   scroll=$('libraryScroll').scrollTop
    host?.setAttribute('data-stage','')
   })
   if(!initial){
-   $('libraryScroll').scrollTop=scroll
-   root.classList.add('returning')
-   const last=Array.from(root.querySelectorAll('[data-avatar]')).find(el=>el.dataset.avatar===shelf.recent[0])
-   const target=last?.getClientRects().length?last:$('openLocal')
+   const list=$('libraryScroll')
+   const last=Array.from(list.querySelectorAll('[data-avatar]')).find(el=>
+    el.dataset.avatar===shelf.recent[0]&&el.getClientRects().length&&el.getBoundingClientRect().bottom>0)
+   const target=last??$('openLocal')
    target.focus({preventScroll:true,focusVisible:false})
    return
   }
@@ -78,7 +74,31 @@ export async function startStudio(root,options){
   automatic=false
  }
  signal.addEventListener('abort',()=>host?.removeAttribute('data-stage'),{once:true})
- await showLibrary(true)
+ showLibrary(await openShelf(catalog),true)
+}
+
+// The WebGPU canvas is removed synchronously on abort. Capture the outgoing
+// frame before disposal and render the restored list in the same update.
+async function returnToLibrary(stage,signal,catalog,replace){
+ stage.inert=true
+ const shelf=await openShelf(catalog)
+ if(signal.aborted)return
+ if(document.hidden||matchMedia('(prefers-reduced-motion:reduce)').matches){
+  replace(shelf)
+ }else if(document.startViewTransition){
+  const transition=document.startViewTransition(()=>replace(shelf))
+  const skip=()=>transition.skipTransition()
+  signal.addEventListener('abort',skip,{once:true})
+  try{await transition.finished}
+  finally{signal.removeEventListener('abort',skip)}
+ }else{
+  const parent=stage.parentNode
+  const fade=stage.animate([{opacity:1},{opacity:0}],{duration:110,easing:'ease-in',fill:'forwards'})
+  await Promise.allSettled([fade.finished])
+  if(signal.aborted)return
+  replace(shelf)
+  parent.querySelector('.studio').animate([{opacity:0},{opacity:1}],{duration:140,easing:'ease-out'})
+ }
 }
 
 function bindVisit(root,$,ui,shelf,{loadAvatar,loadRenderer,readTracking,signal,onReady,browserState},enter){
@@ -111,7 +131,7 @@ function bindVisit(root,$,ui,shelf,{loadAvatar,loadRenderer,readTracking,signal,
   first=entry
   start(null,cacheOnly)
  }
- const addChoice=bindLibrary(root,$,shelf,signal,choose,(entry,progress)=>transfer(entry,progress,true),ui.hint,browserState)
+ const {addChoice,rememberPosition}=bindLibrary(root,$,shelf,signal,choose,(entry,progress)=>transfer(entry,progress,true),ui.hint,browserState)
  ui.library=library
  ui.loadBreed=(id,progress)=>id===first?.id&&blob?Promise.resolve(blob):transfer(library.get(id),progress)
  let picker
@@ -185,6 +205,7 @@ function bindVisit(root,$,ui,shelf,{loadAvatar,loadRenderer,readTracking,signal,
   preview?.abort()
   const entering=root.dataset.phase==='library'
   if(entering){
+   rememberPosition()
    enter()
    picker=root.querySelectorAll('#avatarControls [data-breed],#importVRM')
    ui.switchRings=new Map(Array.from(picker,button=>[button,loadRing(button,signal,$('avatarToggle'))]))

@@ -18,11 +18,10 @@
 #libraryBar {
   position:absolute;inset:0 0 auto;z-index:1;display:flex;align-items:center;justify-content:center;
   height:var(--nav);padding-top:var(--nav-top,12px);padding-bottom:6px;
-  background:linear-gradient(#f2f2f7 70%,#f2f2f700);transition:background-color .18s;
+  background:linear-gradient(#f2f2f7 calc(100% - 9px),#f2f2f700)
 }
-#libraryBar strong {font-size:17px;font-weight:600;opacity:0;transition:opacity .18s}
-#libraryBar.scrolled {background:#f2f2f7f7}
-#libraryBar.scrolled strong {opacity:1}
+#libraryBar strong {font-size:17px;font-weight:600;opacity:var(--compact-title,0)}
+.libraryContent>h1 {opacity:var(--large-title,1)}
 #stageBack,#libraryBar #prefs {
   padding:0;width:44px;height:44px;
   pointer-events:auto;border-radius:50%;color:inherit;
@@ -195,7 +194,7 @@
   @media(max-width:760px),(max-height:530px){
     #avatarActions[data-closed] {transform:translateY(100%)}
   }
-  .returning #libraryScreen,.studio[data-phase=loading] #viewport,
+  .studio[data-phase=loading] #viewport,
   .studio[data-phase=ready] #viewport>canvas,.studio[data-phase=loading] .actions {animation:surfaceIn .22s ease-out}
   @keyframes surfaceIn {from{opacity:0}to{opacity:1}}
 }

@@ -32,7 +32,6 @@ export function bindLibrary(root,$,shelf,signal,choose,download,speak,state){
  const pending=new Set()
  const browser=libraryBrowser(root,$,shelf,signal,state)
  const size=entry=>entry.asset?.size||((entry.asset?.bytes??entry.bytes)/1e6).toFixed(1)+' MB'
- list.onscroll=()=>$('libraryBar').classList.toggle('scrolled',list.scrollTop>48)
  $('closeActions').onclick=close
  dialog.oncancel=e=>{e.preventDefault();close()}
  dialog.onpointerdown=e=>{
@@ -153,5 +152,6 @@ export function bindLibrary(root,$,shelf,signal,choose,download,speak,state){
  }
  render()
  if(recent[0]==='local')status.textContent='上次的本机文件未保存，请重新打开。'
- return addChoice
+ browser.restorePosition()
+ return {addChoice,rememberPosition:browser.rememberPosition}
 }

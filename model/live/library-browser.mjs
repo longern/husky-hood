@@ -3,6 +3,42 @@
 export function libraryBrowser(root,$,shelf,signal,state){
  const wide=matchMedia('(min-width:761px) and (min-height:531px)')
  const screen=$('libraryScreen'),list=$('libraryScroll'),search=$('librarySearch')
+ const large=screen.querySelector('.libraryContent>h1'),small=$('libraryBar').querySelector('strong')
+ // Interpolate both headings from the same offset. A timed transition would
+ // keep running after scrolling stops or changes direction.
+ const collapse=44
+ let previous
+ function title(){
+  const y=Math.min(collapse,Math.max(0,list.scrollTop))
+  if(previous===y)return
+  previous=y
+  const clamp=t=>Math.max(0,Math.min(1,t))
+  large.style.setProperty('--large-title',clamp((28-y)/20))
+  small.style.setProperty('--compact-title',clamp((y-15)/(collapse-15)))
+ }
+ list.onscroll=title
+
+ // Adding Recents can push the entire grid down. Keep its visible row
+ // anchored when scrolled, but show the new section at the top.
+ function rememberPosition(){
+  const top=list.scrollTop
+  state.position={top}
+  if(top<collapse)return
+  const edge=$('libraryBar').getBoundingClientRect().bottom
+  for(const card of list.querySelectorAll('.avatarGrid [data-avatar]')){
+   const rect=card.getBoundingClientRect()
+   if(rect.bottom<=edge||rect.top>=innerHeight)continue
+   state.position={top,id:card.dataset.avatar,y:rect.top}
+   break
+  }
+ }
+ function restorePosition(){
+  if(!state.position)return
+  const {top,id,y}=state.position
+  const card=id&&list.querySelector('.avatarGrid [data-avatar="'+CSS.escape(id)+'"]')
+  list.scrollTop=card?.getClientRects().length?list.scrollTop+card.getBoundingClientRect().top-y:top
+  title()
+ }
  const sidebar=$('librarySidebar'),toggle=$('sidebarToggle')
  const groups=Array.from(sidebar.querySelectorAll('[data-group]'))
  const displays=screen.querySelectorAll('[data-display]')
@@ -64,6 +100,7 @@ export function libraryBrowser(root,$,shelf,signal,state){
    $('libraryStatus').after(recent)
   }
   update()
+  title()
  }
  function changed(){
   list.scrollTop=0
@@ -81,5 +118,5 @@ export function libraryBrowser(root,$,shelf,signal,state){
  display(state.display)
  layout()
  wide.addEventListener('change',layout,{signal})
- return {update,wide}
+ return {update,wide,rememberPosition,restorePosition}
 }
