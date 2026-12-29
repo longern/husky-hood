@@ -39,7 +39,7 @@ blender -b build/Husky-S18.blend --python-exit-code 1 -P model/spray_blender.py 
 
 [首页](https://husky-hood.pupplay.men/)　·　[独立动捕页](https://husky-hood.pupplay.men/live/)　·　[查看角色三视图](live/S18-Views.png)　·　[下载 VRM 0.x](https://husky-hood.pupplay.men/live/S18-Live.vrm)　·　[下载 VRM 1.0](https://husky-hood.pupplay.men/live/S18-Live-1.0.vrm)　·　[下载直播版 Blender 工程](https://husky-hood.pupplay.men/live/S18-Live.blend)
 
-手机底栏从左到右依次为**角色、配件、摄像头、动作、视角**。「视角」可切换半身、全身或面部，调节缩放、回正、进入全屏或切换纯净画面。未开启摄像头时，可在「动作」里暂停或继续演示。开启摄像头后，轻点顶部的追踪状态可重新校准。
+手机底栏从左到右依次为**角色、配件、摄像头、动作、视角**。「视角」可切换半身、全身或面部，调节缩放、回正、进入全屏或切换纯净画面。未开启摄像头时，可在「动作」里选择「站立」或「演示」，默认演示。开启摄像头后，轻点顶部的追踪状态可重新校准。
 
 在「角色」里选择[哈士奇](live/S18-Live-1.0.vrm)、[哈士奇2](live/S18-Husky2-1.0.vrm)、[柴犬](live/S18-Shiba-1.0.vrm)、[白虎](live/S18-Tiger-1.0.vrm)或[灰犬](live/GrayDog-1.0.vrm)。每个角色都有独立的 VRM 1.0 文件。在线版默认加载哈士奇，其余角色在首次选中时才下载并缓存。柴犬保留原有骨架和表情，调整了耳朵、脸颊、吻部和口腔。金黄与奶白的分区参考[赤柴实拍](https://commons.wikimedia.org/wiki/File:Redshibaurajiro.jpg)。
 
@@ -53,7 +53,9 @@ blender -b build/Husky-S18.blend --python-exit-code 1 -P model/spray_blender.py 
 
 「动作」里的挥手、欢呼来自 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations) 的 Waving 和 Cheering，点头来自 [Quaternius 的 RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive) 的 Yes。三段均为 CC0，已按 S18 的关节和臂长重新适配。点击播放一次，结束后自动回到演示、静止或实时追踪。动作期间可以继续眨眼、说话。
 
-内置角色和导入的 VRM 角色都可以选择「动作 → 四点支撑」。角色用双手和双膝着地，镜头自动切到斜侧面全身。保持姿势时仍可转头、眨眼和说话。再点一次即可起身，选择其他动作会先起身再播放。
+选择「动作 → 摇摆爪舞」可循环播放八拍舞蹈（120 BPM，每轮 4 秒）。跳舞时，窄屏默认取景会拉远以容纳双爪。开启摄像头后，头部和表情继续跟随面捕。直接选其他动作即可切换，选「实时追踪」可恢复身体追踪。
+
+内置角色和导入的 VRM 角色都可以选择「动作 → 四点支撑」。角色用双手和双膝着地，镜头自动切到斜侧面全身。保持姿势时仍可转头、眨眼和说话。选择站立、演示、实时追踪或其他动作时，角色会先起身。
 
 手机上点右上角齿轮或从屏幕底边上滑打开设置，向下拖动标题栏或轻点面板外即可收起。横竖屏下设置都从底部展开，角色取景保持不变。桌面端的设置默认在预览右侧，点底栏「设置」可收起。两端都支持拖动旋转、滚轮或双指缩放，默认使用白棚背景，可在「设置 → 画面」切换为深色或绿幕。
 

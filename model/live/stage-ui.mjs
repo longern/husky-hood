@@ -19,7 +19,7 @@ export function bindStage(root,$,signal){
   hintTimer=setTimeout(()=>{hint.setAttribute('aria-hidden','true')},2000)
  }
  signal.addEventListener('abort',()=>clearTimeout(hintTimer),{once:true})
- const ui={hint:showHint,settings,shot:0,tracking:trackingUI(root,$,signal)}
+ const ui={hint:showHint,settings,shot:0,baseMotion:'demo',tracking:trackingUI(root,$,signal)}
  const presets=Array.from(root.querySelectorAll('[data-shot]'))
  let currentShot
  function selectShot(number){
@@ -92,7 +92,7 @@ export function bindStage(root,$,signal){
  $('closeAvatars').onclick=closePicker
  swipeDismiss($('avatarGrip'),closePicker)
  const actions=root.querySelector('.actions'),zero=$('zero')
- const motion=$('motion'),characterMenu=avatar.closest('.character')
+ const characterMenu=avatar.closest('.character')
  const tips=bindHelp(root,$,signal)
  // WebKit can draw a keyboard ring when script restores focus after a tap.
  // Preserve focus for assistive technology and follow the last input type.
@@ -154,14 +154,22 @@ export function bindStage(root,$,signal){
   if(activeMenu===zoom)dismiss(true)
  }
  zero.addEventListener('click',closeFraming,{signal})
- const gestures=root.querySelectorAll('[data-gesture]')
+ const gestures=$('gestureMenu').querySelectorAll('[data-gesture]')
  for(const button of gestures){
   button.onclick=()=>{
    ui.gesture?.(button.dataset.gesture)
    dismiss(true)
   }
  }
- motion.addEventListener('click',()=>dismiss(true),{signal})
+ const modes=$('gestureMenu').querySelectorAll('[data-base-motion]')
+ for(const button of modes){
+  button.onclick=()=>{
+   if(button.dataset.baseMotion!=='live')ui.baseMotion=button.dataset.baseMotion
+   ui.gesture?.(null)
+   updateActions()
+   dismiss(true)
+  }
+ }
  const none=root.querySelector('[data-hat=none]'),santa=root.querySelector('[data-hat=santa]')
  const harness=$('harness')
  ui.hat='none'
@@ -260,26 +268,33 @@ export function bindStage(root,$,signal){
  ui.cameraState=phase=>{
   ui.tracking.camera(phase)
   setup=phase==='setup'
-  motionLabel()
+  updateActions()
   details(!ui.compact||!measures.hidden)
  }
- // A stream can open before the tracker or renderer is ready. Preserve
- // the rehearsal state if the user cancels during that handoff.
- let action=motion.dataset.state
- function motionLabel(state=action){
-  action=state
-  const label=state==='pause'?'暂停演示':'继续演示'
-  motion.hidden=setup||root.dataset.camera==='tracking'
-  motion.disabled=root.dataset.phase!=='ready'
-  for(const button of gestures)button.disabled=root.dataset.phase!=='ready'
-  motion.dataset.state=state
-  motion.title=motion.querySelector('span').textContent=label
-  motion.setAttribute('aria-label',label)
-  root.toggleAttribute('data-paused',!motion.hidden&&state==='play')
+ // Live tracking temporarily takes the place of the selected base motion.
+ function updateActions(){
+  const live=root.dataset.camera==='tracking'
+  const current=live?'live':ui.baseMotion
+  const id=root.dataset.gesture
+  const disabled=root.dataset.phase!=='ready'
+  $('gestureToggle').classList.toggle('playing',!!id)
+  for(const button of gestures){
+   const active=button.dataset.gesture===id
+   button.disabled=disabled
+   button.classList.toggle('playing',active)
+   if(button.hasAttribute('aria-pressed'))button.setAttribute('aria-pressed',String(active))
+  }
+  for(const button of modes){
+   button.disabled=disabled
+   const mode=button.dataset.baseMotion
+   button.hidden=setup||(mode==='live')!==live
+   button.setAttribute('aria-pressed',String(!id&&mode===current))
+  }
+  root.toggleAttribute('data-standing',!id&&current==='stand')
   ui.tracking.update()
  }
- ui.motionLabel=motionLabel
- motionLabel()
+ ui.updateActions=updateActions
+ updateActions()
  function layout(){
   ui.compact=!wide.matches
   drawer.layout(ui.compact)

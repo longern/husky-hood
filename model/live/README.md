@@ -337,11 +337,13 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 
 ## 动作和表情
 
-手机底栏的「动作」提供挥手、点头、欢呼。播放器按 15 Hz 采样曲线插值，复用直播角色的手臂解算和手指绑定。动作只在播放期间混入当前姿势，不会重启摄像头或改动 VRM 文件。开启摄像头前可在这个菜单里暂停或继续演示。
+手机底栏的「动作」提供挥手、点头、欢呼。播放器按 15 Hz 采样曲线插值，复用直播角色的手臂解算和手指绑定。动作只在播放期间混入当前姿势，不会重启摄像头或改动 VRM 文件。未开启摄像头时，选择「站立」或「演示」可设定单次动作结束后回到的姿势。开启摄像头后，这两个选项会替换为「实时追踪」。
 
-「四点支撑」对所有通过 Humanoid 骨架检查的角色开放。`quadruped.mjs` 在归一化骨架上插值同一组下蹲、前伸和落地关键姿势。加载时，`plant-contacts.mjs` 在蒙皮数据上传到 GPU 前测量膝盖、掌垫和脚底，优先复用模型提供的鞋底采样点。播放器据此调整脚踝、手腕、躯干倾角和取景。左右对称的模型适配最好，缺少可测表面时按骨长估算。头部和表情保留实时输入，镜头匹配暂时停用。再次点选会从当前进度反向起身，恢复站姿取景。动作由播放器驱动，下载的 VRM 只包含角色本身。
+「摇摆爪舞」由 `gestures.mjs` 按 120 BPM 生成，八拍循环。左右交替抬爪、双爪齐抬和屈膝共用一个节拍时钟。仅在开始和停止时混合姿势。切换动作时退出循环并恢复原取景。开启摄像头时保留头部和表情输入。
 
-动作数据采用 CC0。挥手和欢呼取自 Kay Lousberg 的 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations)，点头取自 Tomás Laulhé（Quaternius）的 [RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive)，由 Don McCurdy 转换。要重新生成曲线，请取回 [Rig_Medium_Simulation.glb](https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/character-animations-1.1/Animations/gltf/Rig_Medium/Rig_Medium_Simulation.glb) 和 [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/RobotExpressive/RobotExpressive.glb)，安装 NumPy、SciPy，从仓库根目录运行以下命令。脚本会核对源文件的 SHA-256。
+「四点支撑」对所有通过 Humanoid 骨架检查的角色开放。`quadruped.mjs` 在归一化骨架上插值同一组下蹲、前伸和落地关键姿势。加载时，`plant-contacts.mjs` 在蒙皮数据上传到 GPU 前测量膝盖、掌垫和脚底，优先复用模型提供的鞋底采样点。播放器据此调整脚踝、手腕、躯干倾角和取景。左右对称的模型适配最好，缺少可测表面时按骨长估算。头部和表情保留实时输入，镜头匹配暂时停用。选择其他动作会从当前进度反向起身，恢复站姿取景。动作由播放器驱动，下载的 VRM 只包含角色本身。
+
+三段外部动作数据采用 CC0。挥手和欢呼取自 Kay Lousberg 的 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations)，点头取自 Tomás Laulhé（Quaternius）的 [RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive)，由 Don McCurdy 转换。要重新生成曲线，请取回 [Rig_Medium_Simulation.glb](https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/character-animations-1.1/Animations/gltf/Rig_Medium/Rig_Medium_Simulation.glb) 和 [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/RobotExpressive/RobotExpressive.glb)，安装 NumPy、SciPy，从仓库根目录运行以下命令。脚本会核对源文件的 SHA-256。
 
 ```sh
 python3 model/live/gesture_tracks.py Rig_Medium_Simulation.glb RobotExpressive.glb

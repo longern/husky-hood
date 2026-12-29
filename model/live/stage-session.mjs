@@ -245,7 +245,7 @@ function bindVisit(root,$,ui,shelf,{loadAvatar,loadRenderer,readTracking,signal,
    root.dataset.phase='ready'
    previewRing.finish()
    ui.present(ui.initial,loaded)
-   ui.motionLabel()
+   ui.updateActions()
    for(const button of picker)button.disabled=false
    $('clean').disabled=false
    onReady?.(view)

@@ -33,6 +33,36 @@ test('three body clips retain facial expressions and return control at both ends
  }
 })
 
+test('paw dance loops, preserves face capture and releases to the selected pose',()=>{
+ const labels=[],player=gesturePlayer(id=>labels.push(id))
+ const step=()=>{
+  const p=frame()
+  p.dt=1/32
+  p.head.yaw=.37
+  p.joints={waist:0,tilt:[0,0],shoulders:[0,0,0,0]}
+  p.legs=p.arms.map((arm,i)=>{
+   arm.s=i===0?1:-1
+   return {hip:0,knee:0,ankle:0,open:0}
+  })
+  player.apply(p)
+  return p
+ }
+ player.play('dance')
+ const cycle=()=>Array.from({length:32*duration('dance')},step)
+ const first=cycle(),second=cycle()
+ assert.deepEqual(first.slice(16),second.slice(16))
+ assert.ok(second.every(p=>p.arms.every(a=>a.glove?.weight===1)&&p.legs[0].knee>0))
+ assert.ok(second[16].arms[0].down<second[16].arms[1].down)
+ assert.ok(second[48].arms[0].down>second[48].arms[1].down)
+ assert.deepEqual(second[0].head,{...frame().head,yaw:.37})
+ player.play('dance')
+ assert.equal(step().arms[0].glove.weight,1)
+ player.play(null)
+ assert.ok(step().arms[0].glove.weight<1)
+ assert.equal(cycle().at(-1).arms[0].glove,undefined)
+ assert.deepEqual(labels,['dance',null])
+})
+
 test('switching cues releases the old action, pausing cancels the queue',()=>{
  const labels=[],player=gesturePlayer(id=>labels.push(id))
  const step=n=>{for(let i=0;i<n;i++)player.apply(frame())}
@@ -68,7 +98,7 @@ test('tabletop holds, reverses in place and stands up before the next gesture',(
  player.play('tabletop')
  const halfway=step(42).tabletop
  assert.ok(halfway>.45&&halfway<.55)
- player.play('tabletop')
+ player.play(null)
  assert.ok(step().tabletop<halfway)
  step(70)
  assert.deepEqual(labels,['tabletop',null])

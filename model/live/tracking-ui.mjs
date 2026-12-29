@@ -28,7 +28,7 @@ export function trackingUI(root,$,signal){
    !face?(body?'仅身体':'等待入镜'):
    !calibrated&&canCalibrate?'待校准':missingBody?'仅面部':'追踪中'
   set(status,text)
-  set(title,phase?text:root.hasAttribute('data-paused')?'演示已暂停':'动作演示中')
+  set(title,phase?text:root.hasAttribute('data-standing')?'站立':'动作演示中')
   set(bodyState,faceOnly.checked?'已关闭':body?'已识别':root.dataset.bodyModel?'双肩未入镜':'准备中')
   set(faceRate,source?issues[source][1]:face?faceFPS||'已识别':'未入镜')
   monitor.disabled=settings.disabled=!tracking||!!source

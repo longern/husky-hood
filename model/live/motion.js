@@ -14,9 +14,7 @@ const {selectShot}=ui
 const gestures=gesturePlayer(id=>{
  if(id)root.dataset.gesture=id
  else delete root.dataset.gesture
- $('gestureToggle').classList.toggle('playing',!!id)
- root.querySelector('[data-gesture=tabletop]').setAttribute('aria-pressed',String(id==='tabletop'))
- for(const el of root.querySelectorAll('[data-gesture]'))el.classList.toggle('playing',el.dataset.gesture===id)
+ ui.updateActions()
 })
 ui.gesture=gestures.play
 function shoulders(a,b){
@@ -25,8 +23,8 @@ function shoulders(a,b){
  b.fromArray(points[1])
 }
 const $=id=>root.querySelector('#'+id)
-let tabletop=0,poseShot=1
-let shot=ui.shot,demo=true,cam=false,worker,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1
+let tabletop=0,dance=0,poseShot=1
+let shot=ui.shot,cam=false,worker,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1
 let arms={}
 const budget=liveBudget()
 function liveStats(now){
@@ -72,7 +70,7 @@ function framing(i=shot,preserve=false){
  const clean=!ui.compact&&root.classList.contains('hide')
  const small=width<=720, short=height<430
  // Keep the same framing under the mobile settings drawer.
- const toolbar=(full||tabletop)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
+ const toolbar=(full||tabletop||dance)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
  const portrait=ui.compact&&height>width
  const chrome=ui.compact?Math.max(0,$('prefs').getBoundingClientRect().bottom-viewport.getBoundingClientRect().top):0
  const top=clean?height*.035:ui.compact?Math.max(chrome+4,height*.07):short?height*.09:small?(cam?88:66):height*.068
@@ -120,6 +118,15 @@ function framing(i=shot,preserve=false){
  const usable=Math.max(height*.5,height-top-(full?bottom:0))
  let h=Math.max(span*height/usable,across/aspect)
  let cy=full?focus+(top-bottom)*.5*h/height:Math.min(focus+top*.5*h/height,focus+span*.5-h*(.5-top/height))
+ // Open narrow shots enough for both paws. Keep the headroom until
+ // the whole character fits, then centre it above the toolbar.
+ if(dance&&!face){
+  const target=Math.max(h,.7*(model?.height??1.9)/aspect)
+  const centre=model?(model.top+model.bottom)*.5:.946
+  const y=Math.max(cy-(target-h)*(.5-top/height),centre+(top-bottom)*.5*target/height)
+  cy=T.MathUtils.lerp(cy,y,dance)
+  h=T.MathUtils.lerp(h,target,dance)
+ }
  let yaw=0,pitch=0
  if(tabletop){
   // Follow the transfer of weight without moving the planted toes.
@@ -252,12 +259,6 @@ ui.calibrate=()=>{
  ui.tracking.success()
 }
 $('zero').onclick=()=>{setMatch(false);framing();if(cam)msg('已重置镜头',1250)}
-$('motion').onclick=()=>{
- if(cam)return
- gestures.play(null)
- demo=!demo
- ui.motionLabel(demo?'pause':'play')
-}
 function resetBody(){
  if(cam&&!faceOnly.checked)ui.tracking.reset()
  stabilize=createBodyDriver()
@@ -286,7 +287,7 @@ function applyBody(sample,captured,now){
 const driver={
  start(source){
   worker=source
-  cam=true;demo=false
+  cam=true
   budget.reset(performance.now())
   lowered=true
   refreshFraming()
@@ -305,9 +306,8 @@ const driver={
    if(wasMatched)framing()
    else refreshFraming()
   }
-  face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;prevResult=0;delay=150;demo=true
+  face=body=null;base={};arms={};lastCapture=-1;ft=bt=lastPose=0;prevResult=0;delay=150
   $('fps').textContent=''
-  ui.motionLabel('pause')
  },
  result(time){
   busy=false
@@ -339,7 +339,12 @@ async function present(motion){
  pendingDraw=true
  const owner=worker
  try{
-  gestures.apply(motion)
+  gestures.apply(motion,!cam)
+  const nextDance=motion.dance??0
+  if(dance!==nextDance){
+   dance=nextDance
+   refreshFraming()
+  }
   const next=motion.tabletop??0
   if(tabletop!==next){
    if(!tabletop){
@@ -393,13 +398,15 @@ function draw(){
   return
  }
  const delta=clock.getDelta(),dt=Math.min(.09,delta)
+ const demo=!cam&&ui.baseMotion==='demo'
  // Restore the fine surface detail for paused inspection, even if a
  // slow frame during the demo reduced the live rendering resolution.
- if(!demo&&!cam&&lowered){
+ const animated=demo||!!root.dataset.gesture
+ if(!animated&&!cam&&lowered){
    view.ratio=fullRatio()
    lowered=false
  }
- if(demo&&!cam&&average>.068 && !lowered && elapsed>.48){
+ if(animated&&!cam&&average>.068 && !lowered && elapsed>.48){
    lowered=true
    view.ratio=Math.max(.52,Math.min(1,Math.sqrt(445000/(width*height))))
  }
@@ -488,7 +495,7 @@ if(!view.webgpu){
 draw()
 function changed(){
  gestures.reset()
- tabletop=0
+ tabletop=dance=0
  match.clear()
  match=createCameraMatch(camera,controls,shoulders)
  framing()
