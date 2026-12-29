@@ -1,5 +1,7 @@
 // Bake the portable S18 finish once for both preview and download.
 import {writeFile,mkdir} from 'node:fs/promises'
+import {execFileSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {sourceS18,packS18} from './s18-source.mjs'
 import {dirname,resolve} from 'node:path'
 import {PNG} from 'pngjs'
@@ -225,7 +227,9 @@ function surfaceDetail(layout,rgba,tile){
 }
 
 function print(){
-  const image=pixels('Eyes'),{width,height,data}=image
+  // Regenerate the iris layer before the ink and highlights are flattened.
+  const source=fileURLToPath(new URL('./iris.py',import.meta.url))
+  const image=PNG.sync.read(execFileSync('python3',[source])),{width,height,data}=image
   for(let i=0;i<data.length;i+=4){
     const u=(i/4%width+.5)/width,v=(Math.floor(i/4/width)+.5)/height
     const gain=u<.5?finish.amber:finish.blue

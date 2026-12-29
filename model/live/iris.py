@@ -1,6 +1,19 @@
 """S18 iris and pupil behind a separate pair of printed eyelids."""
 import numpy as np
 
+CENTER = 36.37
+HEIGHT = 177.15
+
+def axis(x):
+ return HEIGHT + .14*(x-CENTER)
+
+# Sample the same tilted patch for the mesh, stock print and PVC finish.
+def grid(n,m):
+ row,col=np.mgrid[0:m,0:n]
+ u=col.ravel()/(n-1);t=row.ravel()/(m-1)
+ x=CENTER+39*(u-.5)
+ return x,axis(x)+30*(.5-t),u,t
+
 def s(a,b,t):
  r=np.clip((t-a)/(b-a),0.,1.)
  return r**3*(10+r*(-15+6*r))
@@ -8,10 +21,9 @@ def s(a,b,t):
 def G(*args):return np.exp(-sum(t*t for t in args))
 def blend(a,b,t):return np.asarray(a)+(np.asarray(b)-a)*t[:,None]
 def spot(x,y,w,h):return G(x/w,y/h)
-def print_eye(pos,side):
- xx,y,_=pos.T
- x=(xx-36.37)*side
- Y=y-177.15
+def print_eye(xx,y,side,shade):
+ x=(xx-CENTER)*side
+ Y=y-HEIGHT
  t=np.arctan2(Y,x)
  r=np.hypot(x,Y)
  # Leave the iris complete behind the moving lids, so the edge of the
@@ -31,9 +43,12 @@ def print_eye(pos,side):
   inner,mid,end=[.152,.044,.002],[.426,.118,.008],[.815,.329,.036]
  iris=blend(inner,mid,s(-.26,.38,z+.7*fringe))
  iris=blend(iris,end,s(.28,.79,z+fringe))
- lum=(.51+.84*s(3.9,-5.7,Y))*(1+grain+.087*np.cos(t*15+r*3)+.044*np.cos(t*257-r*8))
- lum*=1-.55*s(4.1,8.1,Y)
- iris*=lum[:,None]
+ # Reduce only the illustrated shadow relative to the lit lower iris.
+ # Apply it before the limbal ring, pupil and printed catchlights.
+ gradient=(.51+.84*s(3.9,-5.7,Y))*(1-.55*s(4.1,8.1,Y))
+ gradient+=(1.35-gradient)*(1-shade)*s(.92,.72,z)
+ fibres=1+grain+.087*np.cos(t*15+r*3)+.044*np.cos(t*257-r*8)
+ iris*=(gradient*fibres)[:,None]
  iris=blend(iris,[.006,.005,.005] if side>0 else [.012,.005,.001],s(.58,.985,z+.29*fringe))
  iris=blend(iris,[.006,.005,.006],s(radius-.16,radius+.26,r))
  iris=blend(iris,[.004,.004,.005],s(pupil+.23,pupil-.22,r))
@@ -47,3 +62,14 @@ def print_eye(pos,side):
  ink+=.28*glow[:,None]
  ink=blend(ink,[1.,1.,1.],np.clip(highlight,0,1))
  return np.clip(ink,0,1)
+
+def atlas(shade=1.):
+ x,y,_,_=grid(384,240)
+ return np.hstack([print_eye(x,y,side,shade).reshape(240,384,3) for side in (-1,1)])
+
+if __name__=='__main__':
+ import sys
+ from PIL import Image
+ # Same sRGB encoding as the base export in geom.py.
+ rgb=np.clip(1.055*atlas(shade=.40)**(1/2.4)-.055,0,1)
+ Image.fromarray((rgb*255+.5).astype('uint8')).save(sys.stdout.buffer,format='PNG')

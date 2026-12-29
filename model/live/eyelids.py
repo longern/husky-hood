@@ -3,13 +3,7 @@ import numpy as np
 from scipy.interpolate import LinearNDInterpolator, PchipInterpolator
 from scipy.ndimage import gaussian_filter
 from geom import smooth, lerp, linear, png, Path, source
-
-CENTER = 36.37
-HEIGHT = 177.15
-
-
-def axis(x):
-    return HEIGHT + .14*(x-CENTER)
+from iris import CENTER, axis
 
 
 # Inner margins of the original black liner, sampled in front projection.

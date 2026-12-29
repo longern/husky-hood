@@ -5,7 +5,7 @@ import oral, collar, eyelids
 from collections import OrderedDict
 from scipy.spatial.transform import Rotation
 from scipy.ndimage import gaussian_filter1d
-from iris import print_eye
+import iris
 H=1488.
 # Fit the wearable hood to the character sheet about the front cut edge.
 # The input GLB, print measurements and all local lip/iris coordinates stay in mm.
@@ -371,10 +371,7 @@ def eyes():
  # Fit two low-poly convex inserts under the existing openings. Retain
  # the original eye illustration without thousands of subpixel holes.
  def patch(n,m,s):
-  row,col=np.mgrid[0:m,0:n]
-  u=col.ravel()/(n-1);t=row.ravel()/(m-1)
-  x=eyelids.CENTER+39*(u-.5)
-  y=eyelids.axis(x)+30*(.5-t)
+  x,y,u,t=iris.grid(n,m)
   z=eye_surface(x,y)-.48
   return np.c_[x*s,y,z],np.c_[u*.5+(s>0)*.5,t]
  eye=[patch(41,25,s) for s in [-1,1]]
@@ -383,12 +380,7 @@ def eyes():
  v=np.vstack([p for p,t in eye])
  mesh('Eyes',v+[0,H,0],np.r_[f[:,::-1],f+1025],'Eyes',np.vstack([t for p,t in eye]),keys=expression(v,True))
  eyelids.build(mesh,eye_surface,H,sides)
- colors=[]
- for s in [-1,1]:
-  pts=patch(384,240,1)[0]
-  cols=print_eye(pts,s)
-  colors.append(linear(cols.reshape(240,384,3)))
- Path('Iris.png').write_bytes(png(np.hstack(colors)))
+ Path('Iris.png').write_bytes(png(linear(iris.atlas())))
 def materials():
  gradient=np.array([[.025,.024,.026],[.028,.026,.029],[.119,.106,.105],[.749,.673,.611],[.749,.673,.611]])
  u=np.arange(257)/64
