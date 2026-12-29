@@ -4,7 +4,7 @@ import {sourceS18,packS18} from './s18-source.mjs'
 import {dirname,resolve} from 'node:path'
 import {PNG} from 'pngjs'
 import {finish,contactWeights,gazeNormals,noseGrain,smooth} from './s18-surface.mjs'
-import {depositedCoat,filmSlopes,reliefLayout} from './s18-coat.mjs'
+import {depositedCoat,filmSlopes,reliefLayout,suitPigment} from './s18-coat.mjs'
 
 const output=resolve(process.argv[2]??'build/live/S18-Live-1.0.vrm')
 const {doc,views}=await sourceS18()
@@ -81,10 +81,14 @@ function garment(){
   const ao=contactWeights('Suit',p.length/3)
   const factor=pbr('Bicolor').baseColorFactor[0],coat={}
   for(let i=0;i<ao.length;i++){
-    const u=uv[2*i]
-    depositedCoat(coat,p[3*i]*1000,p[3*i+1]*1000,p[3*i+2]*1000,1)
+    const x=p[3*i]*1000,y=p[3*i+1]*1000,z=p[3*i+2]*1000
+    const u=suitPigment(x,y,z,uv[2*i])
+    depositedCoat(coat,x,y,z,1)
     const density=Math.tanh(.78*coat.coverage)
-    const edge=smooth(.562,.63,u)*(1-smooth(.63,.705,u))
+    // Silver covers a broad area. Keep the stronger overspray at the
+    // ivory boundary and preserve the existing collar match.
+    const mist=mix(.18,1,Math.max(smooth(.612,.647,u),smooth(1430,1488,y)))
+    const edge=mist*smooth(.562,.63,u)*(1-smooth(.63,.705,u))
     uv[2*i]=mix(u+coat.overspray*.078*edge,.75+.020*density,smooth(.672,.709,u))
     // Invert the stock visibility ramp in portable.py at texel centres.
     // Replace the anatomical bands; multiplying them would shade twice.

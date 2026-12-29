@@ -1,5 +1,50 @@
 // Offline paint model. Distances are millimetres on the resting garment.
 // The maps encode local material properties, never a light or a view.
+import {smooth} from './s18-surface.mjs'
+
+const blend=t=>t*t*(3-2*t)
+const mix=(a,b,t)=>a+(b-a)*t
+
+// Bicolor's U ramp runs from charcoal (.50) to ivory (.75). Shape the
+// live husky only, before applying the spray grain. In the T pose +Z is
+// forward and distance from the centreline runs along each outstretched arm.
+function ivory(edge,span){
+  return .5+.25*Math.max(0,Math.min(1,.46+edge/span))
+}
+
+export function suitPigment(x,y,z,base){
+  const side=Math.abs(x)
+  const sleeve=smooth(238,315,side)
+  if(y>=1488&&sleeve===0)return base
+
+  // Turn the white forearm up towards the elbow on its inner face.
+  const edge=side-472-.87*(y-1412)+.38*z+15*Math.tanh((z+4)/30)
+  const arm=Math.max(.548+.047*smooth(1453,1360,y)*sleeve,ivory(edge,168))
+  if(sleeve===1)return arm
+
+  // Widen over the ribs, then taper to a shallow rounded V. Blend back
+  // into the authored bib before it meets the hood at the neck.
+  const width=-97+181*smooth(700,1057,y)+74*smooth(1080,1356,y)-63*smooth(1356,1475,y)
+  const tip=15*smooth(1010,880,y)
+  const bib=ivory(width+tip-Math.hypot(side,tip),125+10*smooth(1030,878,y))
+  const front=smooth(9,65,z)*smooth(752,826,y)*smooth(212,170,side)
+  const chest=mix(base,bib,front)
+
+  // A dark saddle broadens at the shoulders. Silver wraps over the
+  // flanks and lightens the inner hind legs, leaving the outer knee dark.
+  const back=smooth(44,-62,z)
+  const saddle=74+42*smooth(1100,660,y)+63*smooth(1100,1420,y)
+  const ribs=smooth(saddle-25,saddle+99,side)*smooth(246,182,side)*smooth(544,941,y)*smooth(1520,1380,y)
+  const hip=smooth(45,173,side)*smooth(242,194,side)*smooth(412,758,y)*smooth(1130,958,y)
+  const waist=smooth(44,-17,z)*smooth(27,104,side)*smooth(585,1030,y)*smooth(1490,1304,y)
+  const silver=.564+.043*Math.max(ribs,.92*hip)+.006*back+.012*waist
+  const inner=smooth(145,52,side)*smooth(1010-1.14*side,643-.56*side,y)*smooth(249,447,y)
+  const thigh=.564+(.025+.022*back)*inner
+  const stocking=368+65*Math.tanh((132-side)/37)+.23*z
+  const body=Math.max(chest,silver,thigh,ivory(stocking-y,233))
+  return mix(mix(base,body,smooth(1488,1430,y)),arm,sleeve)
+}
+
 // A continuous 3D field keeps variations in spray density connected across
 // the chart boundaries of the face, arm and chest. Two grid orientations
 // avoid streaks parallel to the axes. The table contains signed unit noise.
@@ -9,8 +54,6 @@ for(let i=0;i<field.length;i++){
   seed=Math.imul(1664525,seed)+1013904223>>>0
   field[i]=(seed/4294967296-.5)*Math.sqrt(12)
 }
-const blend=t=>t*t*(3-2*t)
-const mix=(a,b,t)=>a+(b-a)*t
 function noise(x,y,z){
   const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z)
   const u=blend(x-i),v=blend(y-j),w=blend(z-k)
