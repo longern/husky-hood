@@ -51,6 +51,26 @@ export async function sourceS18(source=live('S18-Live-1.0.vrm')){
       views[dest.bufferView]=PNG.sync.write({width,height:1,data:rgba.subarray(-4*width)},{colorType:2})
     }
   }
+  // The unpadded 0.x sole is the master for sibling exports. Undo its
+  // half turn about Y to recover the 1.0 rest frame, including normals.
+  const sole=d=>d.meshes.find(m=>m.name==='Outsole').primitives[0]
+  const fields=p=>({...p.attributes,indices:p.indices})
+  if(doc.materials[sole(doc).material].name==='Paw sole'){
+    const base=fields(sole(stock.doc))
+    for(const [key,i] of Object.entries(fields(sole(doc)))){
+      const dst=doc.accessors[i],src=stock.doc.accessors[base[key]]
+      const data=Buffer.from(stock.views[src.bufferView])
+      if(key==='POSITION'||key==='NORMAL'){
+        for(let offset=0;offset<data.length;offset+=12){
+          data.writeFloatLE(-data.readFloatLE(offset),offset)
+          data.writeFloatLE(-data.readFloatLE(offset+8),offset+8)
+        }
+      }
+      dst.count=src.count
+      views[dst.bufferView]=data
+    }
+    sole(doc).material=sole(stock.doc).material
+  }
   doc.materials=stock.doc.materials
   for(const m of doc.materials){
     if(m.name==='Bicolor'||m.name==='Hood')m.pbrMetallicRoughness.baseColorFactor=[.85,.85,.85,1]

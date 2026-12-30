@@ -1,6 +1,6 @@
 // Bake the portable S18 finish once for both preview and download.
 import {writeFile,mkdir} from 'node:fs/promises'
-import {execFileSync} from 'node:child_process'
+import {execFile,execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {sourceS18,packS18} from './s18-source.mjs'
 import {dirname,resolve} from 'node:path'
@@ -286,11 +286,43 @@ function sheetNormals(){
   }
 }
 
+// Keep the outsole on its existing skin and primitive. The hands still use Ink.
+async function pawSole(){
+  const p=part('Outsole')
+  const fields={...p.attributes,indices:p.indices}
+  const data={}
+  for(const [name,i] of Object.entries(fields)){
+    const a=doc.accessors[i]
+    if(a.byteOffset||a.sparse||doc.bufferViews[a.bufferView].byteStride)throw Error('Unexpected outsole layout')
+    data[name]=views[a.bufferView].toString('base64')
+  }
+  const script=fileURLToPath(new URL('./paw_sole.py',import.meta.url))
+  const result=await new Promise((resolve,reject)=>{
+    const proc=execFile('python3',[script],{maxBuffer:4*1024*1024},(e,out)=>e?reject(e):resolve(out))
+    proc.stdin.on('error',reject)
+    proc.stdin.end(JSON.stringify(data))
+  })
+  const baked=JSON.parse(result)
+  const buffer=name=>Buffer.from(baked[name],'base64')
+  const count=Buffer.byteLength(baked.POSITION,'base64')/12
+  for(const [name,i] of Object.entries(fields)){
+    const a=doc.accessors[i]
+    const bytes=views[a.bufferView]=buffer(name)
+    a.count=name==='indices'?bytes.length/2:count
+  }
+  const map=name=>texture(name,PNG.sync.read(buffer(name)))
+  const baseColorTexture=map('Sole paint'),orm=map('Sole finish')
+  p.material=doc.materials.push({name:'Paw sole',occlusionTexture:orm,pbrMetallicRoughness:{
+    metallicFactor:0,baseColorTexture,metallicRoughnessTexture:orm
+  }})-1
+}
+
 shell()
 garment()
 print()
 occlusion()
 sheetNormals()
+await pawSole()
 
 const bytesOut=packS18({doc,views})
 await mkdir(dirname(output),{recursive:true})
