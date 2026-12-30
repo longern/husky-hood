@@ -82,6 +82,18 @@ export async function prepareSuit(renderer,rig,signal) {
  // Initialize storage before the first vertex binding. Use the same
  // buffers in the colour and shadow passes, before skeletal skinning.
  renderer.compute(update)
+ // Palm calibration is lazy. Restore the CPU skin only for its synchronous
+ // measurements, before returning to the WebGPU buffers.
+ const bindPosition=geometry.attributes.position,morphs=geometry.morphAttributes
+ rig.measureSkin=measure=>{
+  geometry.setAttribute('position',bindPosition)
+  geometry.morphAttributes=morphs
+  try{return measure()}
+  finally{
+   geometry.setAttribute('position',points)
+   geometry.morphAttributes={}
+  }
+ }
  geometry.setAttribute('position',points)
  geometry.setAttribute('normal',normals)
  geometry.morphAttributes={}

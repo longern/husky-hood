@@ -2,7 +2,7 @@ import {measureBody,measureFaces} from '../model/live/landmarks.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Euler,Object3D,Quaternion} from 'three'
-import {createFaceDriver,poseHead,rehearsal,vowels,jawDriver} from '../model/live/face-motion.mjs'
+import {createFaceDriver,poseHead,vowels,jawDriver} from '../model/live/face-motion.mjs'
 
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6, a+' vs '+b)
 
@@ -62,20 +62,6 @@ test('neck and torso compose to the requested world orientation and have a soft 
  poseHead(bone,{yaw:1,pitch:.5,roll:.5},-.48,-.79,-.39)
  const joint=bone('neck').quaternion.clone().multiply(bone('head').quaternion)
  assert.ok(joint.angleTo(new Quaternion())<=1.15)
-})
-
-test('demo cycles smoothly without clipping the eyelids, brow or jaw channels',()=>{
- const drive=createFaceDriver()
- let previous
- for(let i=0;i<1460;i++){
-  const m=drive(null,{},1/60,.38,1.2,rehearsal(i/60))
-  assert.ok(Object.values(m.expressions).every(x=>x>=0 && x<=1))
-  if(previous){
-   assert.ok(Math.abs(m.yaw-previous.yaw)<.05)
-   assert.ok(Math.abs(m.jaw-previous.jaw)<.14)
-  }
-  previous=m
- }
 })
 
 test('gaze and jaw stay stable across camera crops and head roll',()=>{

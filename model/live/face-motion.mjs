@@ -22,32 +22,6 @@ export function vowels(jaw, round, wide) {
  return weights
 }
 
-// A sequence of glances leading the head, phrases with pauses and
-// occasional paired blinks. Seconds on a seamless 12-second loop.
-export function rehearsal(time) {
- const t = time % 12
- const pulse = (start, rise, hold, fall) => {
-  const end = start+rise+hold
-  return smooth(t,start,start+rise) - smooth(t,end,end+fall)
- }
- const a=pulse(.67,.55,1.06,.61), b=pulse(4.22,.67,1.21,.72), c=pulse(8.2,.55,.6,.56)
- const blink = [1.84,4.35,7.65,7.98,10.77].reduce((v,k)=>v+pulse(k,.07,.043,.115),0)
- const jaw = .45*pulse(.31,.12,.045,.17)+.28*pulse(.59,.09,.02,.12)+.59*pulse(.85,.14,.06,.2)
-  +.35*pulse(1.27,.085,.12,.18)+.51*pulse(2.74,.15,.06,.16)+.3*pulse(3.05,.13,.02,.15)
-  +.39*pulse(4.78,.12,.035,.13)+.55*pulse(5.07,.11,.04,.19)+.21*pulse(5.49,.1,.11,.16)
-  +.35*pulse(8.74,.12,.06,.19)+.53*pulse(9.12,.18,.07,.16)+.25*pulse(9.57,.1,.15,.18)
- return {
-  yaw:.41*a-.55*b+.32*c, roll:-.115*a+.07*b-.16*pulse(6.81,.45,.64,.5),
-  pitch:.13*pulse(1.2,.16,.015,.28)-.09*b+.18*pulse(5.23,.23,.08,.34)+.05*c,
-  gx:.56*pulse(.48,.1,.18,.57)-.25*pulse(1.99,.11,.13,.4)-.62*pulse(4.03,.09,.31,.51)
-      +.38*pulse(6.02,.09,.17,.44)+.4*pulse(8.03,.08,.15,.58),
-  gy:.18*b-.23*pulse(7.04,.15,.43,.32), left:blink, right:blink, jaw,
-  round:.93*pulse(.8,.1,.13,.18)+.88*pulse(4.88,.2,.08,.24)+.72*pulse(8.62,.17,.18,.22),
-  wide:.63*pulse(.22,.16,.17,.2)+.57*pulse(2.79,.23,.24,.3)+.62*pulse(9.33,.21,.34,.18),
-  smile:.15+.45*a+.29*c, brow:.39*pulse(.3,.2,.35,.4)+.46*b, angry:0
- }
-}
-
 function targets(face, base, gain) {
  const value = (k, home=0) => (face[k]??home) - (base[k]??home)
  // GLR already estimates a calibrated lid fraction. Applying the
@@ -79,8 +53,8 @@ function targets(face, base, gain) {
 // in the iris estimate while the eyelids occlude it.
 export function createFaceDriver() {
  const state={}, closing={left:false,right:false}
- return (face,base,dt,ease,gain,demo) => {
-  const target=demo?{...demo}:face?targets(face,base,gain):{}
+ return (face,base,dt,ease,gain) => {
+  const target=face?targets(face,base,gain):{}
   const follow=(k,tau)=>{
    const a=state[k]??0
    const b=Number.isFinite(target[k])?target[k]:0
@@ -103,10 +77,10 @@ export function createFaceDriver() {
   }
   for(const k of ['yaw','pitch','roll']){
    const fast=smooth(Math.abs((target[k]??0)-(state[k]??0)),.014,.13)
-   follow(k,(!face&&!demo) ? .14 : .026+.05*ease+(1-fast)*(.018+.051*ease))
+   follow(k,!face ? .14 : .026+.05*ease+(1-fast)*(.018+.051*ease))
   }
   for(const k of ['gx','gy']){
-   if(Math.min(state.left,state.right)>.42 && (face||demo))target[k]=state[k]??0
+   if(Math.min(state.left,state.right)>.42 && face)target[k]=state[k]??0
    follow(k,.03+.054*ease)
   }
   // Retract before the lower incisors rise. Raise to clear the teeth
@@ -177,8 +151,12 @@ export function poseHead(bone, face, lean, sy, sp, follow=0, joints) {
  segment(bone('spine'),.32/total,joints?.spine)
  if(chest)segment(chest,.70/total,joints?.chest)
  if(upper)segment(upper,1)
+ aimHead(bone,face,follow,torso)
+}
+
+export function aimHead(bone,face,follow,chest){
  relative.setFromEuler(euler.set(face.pitch,face.yaw,face.roll,'YXZ'))
- relative.premultiply(torso.invert()).slerp(neutral,follow)
+ relative.premultiply(chest.invert()).slerp(neutral,follow)
  const angle=relative.angleTo(neutral)
  if(angle>.94)relative.slerp(neutral,1-(.94+.21*Math.tanh((angle-.94)/.21))/angle)
  const neck=bone('neck')?.quaternion

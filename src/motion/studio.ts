@@ -34,7 +34,7 @@ export async function mount(host: ShadowRoot | HTMLElement, assets: Assets, sign
   const library = await setupLibrary(root, assets, signal)
   if (signal.aborted) return
   await startStudio(root, {
-    library,
+    library, assets,
     signal, onReady,
     loadAvatar: (transfer: AbortSignal, progress: (percent: number, cached: boolean) => void, asset: Asset) =>
       loadAvatar(() => new Worker(new URL('../../model/live/avatar-worker.mjs', import.meta.url),

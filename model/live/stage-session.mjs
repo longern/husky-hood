@@ -28,6 +28,7 @@ export async function startStudio(root,options){
   const lifetime=AbortSignal.any([signal,visit.signal])
   const $=id=>root.querySelector('#'+id)
   const ui=bindStage(root,$,lifetime)
+  ui.assets=options.assets
   const settings=root.querySelectorAll('#panel input,#panel select')
   for(const el of settings){
    if(!preferences.has(el.id))continue

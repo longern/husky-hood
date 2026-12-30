@@ -114,8 +114,8 @@ export function createArmDriver(bone,setArm,profile){
   // Leave scapular rotation free. Only ease the last degrees of axial
   // roll when the proximal sleeve is pressed against the flank.
   turn-=.205*smoothstep(turn,1.12,1.45)*smoothstep(down,.69,1.13)
-  const apply=()=>{
-   setArm(side,s,down,forward,bend,plane,up,wave,rest,turn,clavicles)
+  const apply=(swing,flex,twist)=>{
+   setArm(side,s,swing,forward,flex,plane,up,wave,rest,twist,clavicles)
    wristPose?.()
   }
   // Leave room for the rotating inside seam when the elbow tucks in.
@@ -123,7 +123,38 @@ export function createArmDriver(bone,setArm,profile){
   // The rotating sleeve meets the chest sooner during forward elevation.
   const tucked=smoothstep(turn,.55,1.37)*smoothstep(forward,-.10,.62)
   down=Math.min(down,1.36-.39*tucked)
-  apply()
+  apply(down,bend,turn)
+  project(side,down,bend,turn,apply,clearanceMargin)
+ }
+
+ // Retarget an authored pose without rebuilding it from camera angles.
+ // Corrections are relative to the sampled clavicle and elbow orientations.
+ const swing=new T.Quaternion(),flexion=new T.Quaternion(),clavicle=new T.Quaternion()
+ const change=new T.Quaternion(),rotation=new T.Euler()
+ fit.fromClip=(side,s,margin)=>{
+  const upper=bone(side+'UpperArm'),fore=bone(side+'LowerArm')
+  clavicle.copy(bone(side+'Shoulder').quaternion)
+  swing.multiplyQuaternions(clavicle,upper.quaternion)
+  flexion.copy(fore.quaternion)
+  rotation.setFromQuaternion(swing,'ZYX')
+  const down=-s*rotation.z-.075,forward=-s*rotation.y
+  const bend=2*Math.atan2(Math.abs(flexion.y),Math.abs(flexion.w))
+  const record=pair[s===1?0:1]
+  record.aim=null
+  record.high=smoothstep(-down,-.12,.26)
+  let actual=down
+  const adjust=(angle,flex)=>{
+   actual=angle
+   change.setFromEuler(rotation.set(0,0,-s*(angle-down)))
+   upper.quaternion.copy(clavicle).invert().multiply(change).multiply(swing)
+   fore.quaternion.copy(flexion)
+   fore.rotateY(s*(bend-flex))
+  }
+  if(margin&&down>1.25)adjust(1.25,bend)
+  project(side,actual,bend,0,adjust,margin)
+  return axillaWeight(actual,forward)
+ }
+ function project(side,down,bend,turn,apply,clearanceMargin){
   bone(side+'UpperLeg').getWorldPosition(elbow)
   bone(side+'LowerLeg').getWorldPosition(wrist)
   for(const {centre,t} of thigh)centre.lerpVectors(elbow,wrist,t)
@@ -144,7 +175,7 @@ export function createArmDriver(bone,setArm,profile){
    const step=Math.min(correction,.14)
    down=Math.max(-1.3,down-step)
    if(turn<0)turn=Math.min(0,turn+step)
-   apply()
+   apply(down,bend,turn)
   }
   if(bend<.55 || down>profile.highSwing)return
   const head=bone('head')
@@ -163,7 +194,7 @@ export function createArmDriver(bone,setArm,profile){
    if(gap>=0)break
    const angle=bone(side+'LowerArm').rotation.y
    bend=Math.max(.25,Math.min(bend,Math.abs(angle))-Math.min(.30,.004-gap/.29))
-   apply()
+   apply(down,bend,turn)
   }
  }
 

@@ -6,9 +6,10 @@ import {prepareSuit} from './suit-morph.mjs'
 import {yieldPreview,warmPreview,measureStudioQueue} from './preview-setup.mjs'
 import {loadRig} from './avatar-runtime.mjs'
 import {maxAvatarBytes} from './avatar-profile.mjs'
-import {createHandDriver,relaxDigits,gestureHand,limitPawFlexion} from './hand-motion.mjs'
+import {createHandDriver,relaxDigits,limitPawFlexion} from './hand-motion.mjs'
 import {poseHead} from './face-motion.mjs'
-import {createTabletop,transferEnd} from './quadruped.mjs'
+import {transferEnd} from './quadruped.mjs'
+import {motionClips} from './motion-clips.mjs'
 import {headwear} from './santa-hat.mjs'
 import {createHarness,harnessClearance} from './harness.mjs'
 import {createFurOutput} from './fibre-cards.mjs'
@@ -115,19 +116,16 @@ export async function createStage(canvas,width,signal,lost){
  const studioQueue=remote?measureStudioQueue(backend.device.queue):null
  scene.add(ground)
  scene.onBeforeRender=()=>rig.prepareDraw?.()
- function pose(mode='stand',t=0,harness=false){
+ function pose(mode='stand',harness=false){
   const {bone,expr}=rig
   const setArm=rig.fitPreview?rig.fitArm:rig.setArm
   rig.reset()
   if(mode!=='T'){
    for (const [l,s] of [['left',1],['right',-1]]){
-    let lift=mode==='wave'&&s===1
     const down=harness?harnessClearance(relaxedArm.swing,1.25):relaxedArm.swing
-    setArm(l,s,lift?.632:down,lift?.33:relaxedArm.lift,
-            lift?1.91:relaxedArm.flex,lift?1:0,lift?1:0,lift?.3*Math.sin(t*6):0,lift?0:1)
-    relaxDigits(bone,l,s,lift?.05:.19)
+    setArm(l,s,down,relaxedArm.lift,relaxedArm.flex,0,0,0,1)
+    relaxDigits(bone,l,s,.19)
    }
-   if(mode==='wave'){expr('happy',.66);bone('head').rotation.z=-.095}
    if(mode==='blink')expr('blink',1)
    if(mode==='talk')expr('aa',1)
    if(mode==='turn') {bone('head').rotation.set(.17,.47,-.06);bone('neck')?.rotation.set(0,.21,0)}
@@ -135,7 +133,10 @@ export async function createStage(canvas,width,signal,lost){
   rig.update(0)
  }
 
- function animate({tabletop,head,lean,sy,sp,follow,joints,legs,arms,hands,now,dt,ease},harness){
+ const clips=motionClips()
+ function animate(motion,harness){
+  const {tabletop,head,lean,sy,sp,follow,joints,arms,hands,now,dt,ease}=motion
+  let {legs}=motion
   const {bone,fitArm,hand}=rig
   rig.reset()
   if(hands.sample)hand.sample(...hands.sample)
@@ -143,20 +144,16 @@ export async function createStage(canvas,width,signal,lost){
    poseHead(bone,head,lean,sy,sp,follow,joints)
    if(harness)legs=legs.map(leg=>({...leg,open:-harnessClearance(-leg.open,.035,.02)}))
    rig.setLegs(legs,joints?sy+joints.waist:0)
-   for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked,glove} of arms){
+   for(const {side,s,down,forward,bend,plane,up,wave,rest,turn,tracked} of arms){
     relaxDigits(bone,side,s,.19-.155*up)
-    const aim=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
-    const wrist=glove?gestureHand(bone,side,s,glove,up,aim):aim
+    const wrist=hand.drive(side,s,now,dt,ease,up,tracked,hands.ready)
     if(rig.mitt)limitPawFlexion(bone,side,true)
     const swing=harness?harnessClearance(down,1.25):down
-    // Open the elbow arc of the library gestures around the larger head.
-    // Camera arm measurements still pass through unchanged.
-    const wide=rig.mitt&&glove?glove.weight:0
-    fitArm(side,s,swing,forward-.31*wide,bend-.12*wide,plane,up,wave,rest,turn+.31*wide,wrist,joints?.shoulders,harness ? .021 : 0)
+    fitArm(side,s,swing,forward,bend,plane,up,wave,rest,turn,wrist,joints?.shoulders,harness ? .021 : 0)
    }
    fitArm.separate?.()
   }
-  if(tabletop)rig.tabletop(tabletop,head)
+  clips.apply(motion,harness)
   rig.driveFace(head.expressions)
   rig.update(dt)
  }
@@ -206,8 +203,6 @@ export async function createStage(canvas,width,signal,lost){
    }
    await yieldPreview(signal)
    const suit=next.garment
-   next.tabletop=createTabletop(next)
-   await yieldPreview(signal)
    const packed=await prepareSuit(renderer,next,signal)
    let accessory
    next.fitHarness=enabled=>{
@@ -241,13 +236,16 @@ export async function createStage(canvas,width,signal,lost){
    signal.throwIfAborted()
    const {name,version,enhanced,canCorrect,frame}=rig
    const info={name,version,enhanced,canCorrect,hasFur:rig.hasFur,camera:rig.camera,calibrated:rig.calibrated,illustrated:rig.illustrated,
-    canWearHarness:rig.canWearHarness,tabletopFrame:rig.tabletop.frame,frame,webgpu,shoulders:shoulders(),
+    canWearHarness:rig.canWearHarness,frame,webgpu,shoulders:shoulders(),
     hasTongue:!!rig.vrm.expressionManager?.getExpression('tongueOut')}
    portraitHat=undefined
    if(furOutput&&!next.hasFur){
     furOutput.dispose()
     furOutput=null
    }
+   next.reset()
+   clips.attach(next)
+   pose()
    previous?.dispose()
    return info
   }catch(error){
@@ -276,7 +274,7 @@ export async function createStage(canvas,width,signal,lost){
   rig.enhanced=rig.canCorrect&&enhanced
   rig.wear(hat)
   if(motion)animate(motion,harness)
-  else if(mode!==undefined)pose(mode,0,harness)
+  else if(mode!==undefined)pose(mode,harness)
   floorShadows()
   rig.fitHarness(harness)
   if(rig.hasFur){
@@ -290,5 +288,5 @@ export async function createStage(canvas,width,signal,lost){
   await backend.device?.queue.onSubmittedWorkDone()
   return {shoulders:shoulders(),image:thumbnail?.getImageData(0,0,132,132)}
  }
- return {load,draw,get vrm(){return rig?.vrm}}
+ return {load,draw,install:clips.install,get vrm(){return rig?.vrm}}
 }

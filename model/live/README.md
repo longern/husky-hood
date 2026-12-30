@@ -338,17 +338,17 @@ Three.js r180 的矩形灯没有原生阴影。主灯中心的零强度聚光灯
 
 ## 动作和表情
 
-手机底栏的「动作」提供挥手、点头、欢呼。播放器按 15 Hz 采样曲线插值，复用直播角色的手臂解算和手指绑定。动作只在播放期间混入当前姿势，不会重启摄像头或改动 VRM 文件。未开启摄像头时，选择「站立」或「演示」可设定单次动作结束后回到的姿势。开启摄像头后，这两个选项会替换为「实时追踪」。
+[动作目录](../../docs/motions/catalog.json)中的每个条目对应一个同名的二进制 VRMA 1.0 文件。站立、演示、挥手、点头、欢呼、摇摆爪舞和四点支撑都以这些文件为动作源。迁移时以 60 Hz 采样旧版归一化骨架，保留髋部平移、关节和手指旋转，演示和舞蹈另含表情或视线轨道。动作可用支持 VRM Animation 的工具单独编辑，下载 VRM 时不打包动作。
 
-「摇摆爪舞」由 `gestures.mjs` 按 120 BPM 生成，八拍循环。左右交替抬爪、双爪齐抬和屈膝共用一个节拍时钟。仅在开始和停止时混合姿势。切换动作时退出循环并恢复原取景。开启摄像头时保留头部和表情输入。
+要增加动作，把 `<id>.vrma` 放入 `docs/motions/`，在目录中增加同名键并运行 `npm run build`。例如 `"bow": {"label":"鞠躬","play":"once"}`。目录顺序决定各组内的排列。构建会计算大小和 SHA-256，`npm run build:player` 也会复制这些文件。
 
-「四点支撑」对所有通过 Humanoid 骨架检查的角色开放。`quadruped.mjs` 在归一化骨架上插值同一组下蹲、前伸和落地关键姿势。加载时，`plant-contacts.mjs` 在蒙皮数据上传到 GPU 前测量膝盖、掌垫和脚底，优先复用模型提供的鞋底采样点。播放器据此调整脚踝、手腕、躯干倾角和取景。左右对称的模型适配最好，缺少可测表面时按骨长估算。头部和表情保留实时输入，镜头匹配暂时停用。选择其他动作会从当前进度反向起身，恢复站姿取景。动作由播放器驱动，下载的 VRM 只包含角色本身。
+- `play` 支持基础姿势 `base`、单次 `once`、循环 `loop` 和保持末帧 `hold`。保持动作通过 `reverseSeconds` 指定起身时间。舞蹈的八拍循环为 4 秒，`framing: "wide"` 让窄屏取景适当拉远。
+- `mask` 限定躯干、左右手臂或双腿，`head: "add"` 将点头等头颈动作叠加到当前姿态。`restEnds` 表示片段两端已有站立过渡。`quietArms` 在特写和其他动作期间淡出演示的手臂。`face: "replace"` 让舞蹈表情接管演示表情。摄像头开启时，口型、眨眼、视线和舌头始终由实时输入控制。
+- `floor: "feet"` 校正双脚高度。`floor: "palms"` 用于四点支撑，`quadruped.mjs` 按当前角色测量掌垫、膝盖和鞋底，调整脚踝、手腕、躯干倾角及取景。切换角色后首次使用会重新测量。缺少可测表面时按骨长估算。接地、镜头和实时叠加由播放器执行，其他软件可按自己的规则播放同一段 VRMA。
 
-三段外部动作数据采用 CC0。挥手和欢呼取自 Kay Lousberg 的 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations)，点头取自 Tomás Laulhé（Quaternius）的 [RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive)，由 Don McCurdy 转换。要重新生成曲线，请取回 [Rig_Medium_Simulation.glb](https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/character-animations-1.1/Animations/gltf/Rig_Medium/Rig_Medium_Simulation.glb) 和 [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/RobotExpressive/RobotExpressive.glb)，安装 NumPy、SciPy，从仓库根目录运行以下命令。脚本会核对源文件的 SHA-256。
+`gestures.mjs` 按需获取动作，校验后存入 Cache Storage。渲染线程用 `@pixiv/three-vrm-animation` 解析一次，在切换角色时重新绑定骨架。逐帧只传动作编号、时间和混合参数。「打开 VRMA」直接读取本机单片段文件并播放一次，支持内嵌二进制、浮点关键帧及 LINEAR 或 STEP 插值，文件上限为 16 MiB。临时文件不上传，也不写入缓存。
 
-```sh
-python3 model/live/gesture_tracks.py Rig_Medium_Simulation.glb RobotExpressive.glb
-```
+三段外部动作数据采用 CC0。挥手和欢呼取自 Kay Lousberg 的 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations)，点头取自 Tomás Laulhé（Quaternius）的 [RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive)，由 Don McCurdy 转换。原始文件见 [Rig_Medium_Simulation.glb](https://raw.githubusercontent.com/GeorgeQLe/assets-kaykit-3d-characters/af08a62d3669370ec4636ae6314b38cdcd5dd759/assets/kaykit/character-animations-1.1/Animations/gltf/Rig_Medium/Rig_Medium_Simulation.glb) 和 [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/r180/examples/models/gltf/RobotExpressive/RobotExpressive.glb)。
 
 哈士奇、哈士奇2和柴犬分别发布为 `live/S18-Live-1.0.vrm`、`live/S18-Husky2-1.0.vrm`、`live/S18-Shiba-1.0.vrm`。网页按需读取、校验和缓存。制作阶段可从仓库根目录运行 `node model/live/shiba.mjs`，根据哈士奇 VRM 重建柴犬的网格、表情位移、法线、切线和四张贴图。导出保留同一套骨架、权重、弹簧骨和表情通道。这个变体依赖当前 S18 的静止姿势和贴图布局，更新 S18 后需要重新核对。圣诞帽由 `santa-hat.mjs` 在首次佩戴时生成，依附原始头骨，属于播放器配件。
 

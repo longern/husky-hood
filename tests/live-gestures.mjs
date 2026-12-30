@@ -1,118 +1,100 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {Bone,Vector3} from 'three'
-import {gesturePlayer,applyGesture,duration} from '../model/live/gestures.mjs'
+import {Bone,Quaternion,Vector3} from 'three'
+import {gesturePlayer} from '../model/live/gestures.mjs'
+import {motionClips} from '../model/live/motion-clips.mjs'
+import {parseVRMA,bindRotations} from '../model/live/vrma.mjs'
+import catalog from '../docs/motions/catalog.json' with {type:'json'}
 import {createTabletop} from '../model/live/quadruped.mjs'
 import {loadRig} from '../model/live/avatar-runtime.mjs'
-import {gestureHand} from '../model/live/hand-motion.mjs'
 import {headwear} from '../model/live/santa-hat.mjs'
 
-function frame(){
- return {dt:1/60,lean:0,sp:0,sy:0,follow:.3,
-  head:{pitch:0,yaw:0,roll:0,expressions:{aa:.61,blinkLeft:.7,tongueOut:.2}},
-  arms:['left','right'].map(side=>({side,down:1.3,forward:0,bend:.24,plane:0,rest:1,wave:0,turn:0,up:0}))}
+async function vrma(id){
+ const b=await readFile(new URL('../docs/motions/'+id+'.vrma',import.meta.url))
+ return b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)
 }
+const plantClip=await parseVRMA(await vrma('tabletop'))
 
-test('three body clips retain facial expressions and return control at both ends',()=>{
- for(const id of ['wave','nod','cheer']){
-  for(const t of [0,duration(id)]){
-   const p=frame()
-   applyGesture(p,id,t)
-   assert.deepEqual(p,frame())
-  }
-  const p=frame()
-  applyGesture(p,id,duration(id)*.4)
-  assert.deepEqual(p.head.expressions,frame().head.expressions)
-  assert.deepEqual(p.arms.filter(a=>a.glove).map(a=>a.side),{wave:['right'],nod:[],cheer:['left','right']}[id])
-  if(id==='nod')assert.ok(p.head.pitch>.15)
-  else for(const arm of p.arms.filter(a=>a.glove)){
-   assert.equal(arm.glove.fold,id==='wave'?0:1)
-   assert.ok(Number.isFinite(arm.down+arm.forward+arm.bend+arm.plane+arm.glove.fan))
-  }
+test('VRMA library retargets to a live humanoid without overwriting face capture',async t=>{
+ const {rig}=await supportRig('S18-Live-1.0.vrm')
+ t.after(()=>rig.dispose())
+ const library=motionClips()
+ library.attach(rig)
+ const expressions={aa:.61,blinkLeft:.7,lookRight:.4,tongueOut:.2}
+ for(const [id,config] of Object.entries(catalog)){
+  const {duration}=await library.install({id,data:await vrma(id)})
+  assert.ok(duration>0)
+  const head={pitch:.14,yaw:.3,roll:0,expressions:{...expressions}}
+  rig.reset()
+  library.apply({head,live:true,follow:0,action:{id,time:duration*.4,weight:1},
+   tabletop:config.floor==='palms'?.4:0})
+  assert.deepEqual(head.expressions,expressions)
+  assert.ok(rig.bone('head').quaternion.angleTo(new Quaternion())>.01)
+  assert.ok(Number.isFinite(rig.bone('hips').position.y))
  }
 })
 
-test('paw dance loops, preserves face capture and releases to the selected pose',()=>{
- const labels=[],player=gesturePlayer(id=>labels.push(id))
- const step=()=>{
-  const p=frame()
-  p.dt=1/32
-  p.head.yaw=.37
-  p.joints={waist:0,tilt:[0,0],shoulders:[0,0,0,0]}
-  p.legs=p.arms.map((arm,i)=>{
-   arm.s=i===0?1:-1
-   return {hip:0,knee:0,ankle:0,open:0}
-  })
-  player.apply(p)
-  return p
+test('a short-legged avatar keeps planted ankles during the dance',async t=>{
+ const {rig}=await supportRig('GrayDog-1.0.vrm')
+ t.after(()=>rig.dispose())
+ const library=motionClips()
+ library.attach(rig)
+ const id='dance'
+ const {duration}=await library.install({id,data:await vrma(id)})
+ const foot=rig.bone('rightFoot'),rest=foot.getWorldPosition(new Vector3()),p=new Vector3()
+ for(let time=0;time<duration;time+=.125){
+  rig.reset()
+  library.apply({head:{expressions:{}},action:{id,time,weight:1}})
+  foot.getWorldPosition(p)
+  assert.ok(Math.hypot(p.x-rest.x,p.z-rest.z)<.002)
  }
- player.play('dance')
- const cycle=()=>Array.from({length:32*duration('dance')},step)
- const first=cycle(),second=cycle()
- assert.deepEqual(first.slice(16),second.slice(16))
- assert.ok(second.every(p=>p.arms.every(a=>a.glove?.weight===1)&&p.legs[0].knee>0))
- assert.ok(second[16].arms[0].down<second[16].arms[1].down)
- assert.ok(second[48].arms[0].down>second[48].arms[1].down)
- assert.deepEqual(second[0].head,{...frame().head,yaw:.37})
- player.play('dance')
- assert.equal(step().arms[0].glove.weight,1)
- player.play(null)
- assert.ok(step().arms[0].glove.weight<1)
- assert.equal(cycle().at(-1).arms[0].glove,undefined)
- assert.deepEqual(labels,['dance',null])
 })
 
-test('switching cues releases the old action, pausing cancels the queue',()=>{
- const labels=[],player=gesturePlayer(id=>labels.push(id))
- const step=n=>{for(let i=0;i<n;i++)player.apply(frame())}
- player.play('wave')
- step(37)
- player.play('nod')
- step(3)
- player.play('cheer')
- step(160)
- assert.deepEqual(labels,['wave','cheer',null])
- player.play('nod')
- step(40)
- player.play(null)
- step(20)
- assert.deepEqual(labels.slice(-2),['nod',null])
- player.play('wave')
- player.play('cheer')
- player.reset()
- step(160)
- assert.deepEqual(labels.slice(-2),['wave',null])
+test('demo and dance use continuous loops, including the mouth and eyelids',async()=>{
+ for(const id of ['demo','dance']){
+  const clip=await parseVRMA(await vrma(id))
+  for(const track of clip.rotations.values()){
+   const start=[...track.evaluate(0)]
+   assert.deepEqual([...track.evaluate(clip.duration)],start)
+  }
+  let peak=0,previous
+  for(let i=0;i<=Math.round(clip.duration*60);i++){
+   const face={}
+   clip.face(i/60,face,1)
+   assert.ok(Object.values(face).every(x=>x>=0&&x<=1))
+   if(previous)assert.ok(Math.abs(face.aa-previous.aa)<.14)
+   peak=Math.max(peak,face.blinkLeft)
+   previous=face
+  }
+  assert.ok(peak>.8)
+ }
 })
 
-test('tabletop holds, reverses in place and stands up before the next gesture',()=>{
- const labels=[],player=gesturePlayer(id=>labels.push(id))
+test('delayed loads cannot replace a newer cue, and hold reverses before switching',async()=>{
+ const labels=[]
+ let resolve
+ const late=new Promise(r=>resolve=r)
+ const player=gesturePlayer(id=>labels.push(id),async id=>{
+  if(id==='nod')await late
+  return {id,...catalog[id],duration:1}
+ },assert.fail)
  function step(n=1){
   let p
-  for(let i=0;i<n;i++){
-   p=frame()
-   player.apply(p)
-  }
+  for(let i=0;i<n;i++)player.apply(p={dt:1/30})
   return p
  }
- player.play('tabletop')
- const halfway=step(42).tabletop
- assert.ok(halfway>.45&&halfway<.55)
- player.play(null)
- assert.ok(step().tabletop<halfway)
- step(70)
- assert.deepEqual(labels,['tabletop',null])
- player.play('tabletop')
- const held=step(400)
- assert.equal(held.tabletop,1)
- assert.deepEqual(held.head,frame().head)
- player.play('wave')
- assert.ok(step(30).tabletop>0)
- assert.equal(labels.at(-1),'tabletop')
- assert.equal(step(50).tabletop,undefined)
- assert.equal(labels.at(-1),'wave')
- player.reset()
- assert.equal(labels.at(-1),null)
+ const pending=player.play('nod')
+ await player.play('tabletop')
+ resolve()
+ await pending
+ assert.equal(step(90).tabletop,1)
+ await player.play('dance')
+ assert.ok(step(15).tabletop>0)
+ assert.equal(step(60).action.id,'dance')
+ await player.play(null)
+ step(30)
+ assert.deepEqual(labels,['tabletop','dance',null])
 })
 
 async function supportRig(file){
@@ -140,7 +122,7 @@ test('both S18 rigs plant both knees and palms and allow head motion without sli
  const v=new Vector3()
  for(const breed of ['Live','Shiba']){
   const {rig,lowest}=await supportRig('S18-'+breed+'-1.0.vrm')
-  const pose=createTabletop(rig)
+  const pose=createTabletop(rig,plantClip)
   function apply(t,yaw=0){
    rig.reset()
    pose(t,{yaw,pitch:0,roll:0})
@@ -205,7 +187,7 @@ test('the four-finger mitts, knees and claws plant without precomputed sole data
  const {rig,lowest}=await supportRig('GrayDog-1.0.vrm')
  assert.ok(rig.mitt)
  rig.sole=undefined
- const pose=createTabletop(rig)
+ const pose=createTabletop(rig,plantClip)
  pose(1,{yaw:.3,pitch:0,roll:0})
  rig.update(1/30)
  rig.vrm.scene.updateMatrixWorld(true)
@@ -213,14 +195,17 @@ test('the four-finger mitts, knees and claws plant without precomputed sole data
  rig.dispose()
 })
 
-test('a glove cue crossfades from already tracked fingers and wrist',()=>{
- const bones={},bone=name=>bones[name]??=new Bone()
- const finger=bone('rightIndexProximal'),wrist=bone('rightHand')
- finger.rotation.z=1.23
- const cue=gestureHand(bone,'right',-1,{weight:.1,roll:1.2,fan:0,fold:0},.9,()=>{wrist.rotation.x=.8})
- cue()
- assert.ok(finger.rotation.z>1.08&&finger.rotation.z<1.15)
- assert.ok(wrist.rotation.x>.8&&wrist.rotation.x<.86)
+test('VRMA blends from tracked fingers and wrist, and rejects non-motion files',async()=>{
+ const bones={rightIndexProximal:new Bone(),rightHand:new Bone()}
+ for(const node of Object.values(bones))node.rotation.z=1.23
+ const play=bindRotations(await parseVRMA(await vrma('wave')),name=>bones[name])
+ const start=bones.rightHand.quaternion.clone()
+ play(.9,.1)
+ for(const node of Object.values(bones)){
+  const angle=node.quaternion.angleTo(start)
+  assert.ok(angle>.01&&angle<.32)
+ }
+ await assert.rejects(parseVRMA(new ArrayBuffer(512)),/binary VRMA/)
 })
 
 test('Santa hat follows a rotated raw head, detaches visually and reuses the mesh',()=>{

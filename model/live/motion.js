@@ -3,9 +3,9 @@ import {liveBudget} from './live-budget.mjs'
 import {yieldPreview} from './preview-setup.mjs'
 
 import {createBodyDriver,createCameraMatch,torsoBaseline,torsoPose,wrap} from './body-motion.mjs'
-import {createFaceDriver, rehearsal} from './face-motion.mjs'
+import {createFaceDriver} from './face-motion.mjs'
 import {relaxedArm,trackedArm} from './elbow.js'
-import {gesturePlayer} from './gestures.mjs'
+import {gesturePlayer,motionLibrary} from './gestures.mjs'
 
 export async function bindMotion(root, view, capture, signal) {
 const {glr,hmr,hands,msg}=capture
@@ -15,15 +15,21 @@ const gestures=gesturePlayer(id=>{
  if(id)root.dataset.gesture=id
  else delete root.dataset.gesture
  ui.updateActions()
+},motionLibrary(view,signal),error=>{
+ if(signal.aborted)return
+ console.warn('Motion unavailable',error)
+ ui.hint('动作加载失败，请重试')
 })
 ui.gesture=gestures.play
+ui.selectBase=gestures.select
+gestures.select(ui.baseMotion)
 function shoulders(a,b){
  const points=view.rig.shoulders
  a.fromArray(points[0])
  b.fromArray(points[1])
 }
 const $=id=>root.querySelector('#'+id)
-let tabletop=0,dance=0,poseShot=1
+let tabletop=0,wideMotion=0,poseShot=1
 let shot=ui.shot,cam=false,worker,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1
 let arms={}
 const budget=liveBudget()
@@ -70,7 +76,7 @@ function framing(i=shot,preserve=false){
  const clean=!ui.compact&&root.classList.contains('hide')
  const small=width<=720, short=height<430
  // Keep the same framing under the mobile settings drawer.
- const toolbar=(full||tabletop||dance)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
+ const toolbar=(full||tabletop||wideMotion)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
  const portrait=ui.compact&&height>width
  const chrome=ui.compact?Math.max(0,$('prefs').getBoundingClientRect().bottom-viewport.getBoundingClientRect().top):0
  const top=clean?height*.035:ui.compact?Math.max(chrome+4,height*.07):short?height*.09:small?(cam?88:66):height*.068
@@ -120,12 +126,12 @@ function framing(i=shot,preserve=false){
  let cy=full?focus+(top-bottom)*.5*h/height:Math.min(focus+top*.5*h/height,focus+span*.5-h*(.5-top/height))
  // Open narrow shots enough for both paws. Keep the headroom until
  // the whole character fits, then centre it above the toolbar.
- if(dance&&!face){
+ if(wideMotion&&!face){
   const target=Math.max(h,.7*(model?.height??1.9)/aspect)
   const centre=model?(model.top+model.bottom)*.5:.946
   const y=Math.max(cy-(target-h)*(.5-top/height),centre+(top-bottom)*.5*target/height)
-  cy=T.MathUtils.lerp(cy,y,dance)
-  h=T.MathUtils.lerp(h,target,dance)
+  cy=T.MathUtils.lerp(cy,y,wideMotion)
+  h=T.MathUtils.lerp(h,target,wideMotion)
  }
  let yaw=0,pitch=0
  if(tabletop){
@@ -339,10 +345,10 @@ async function present(motion){
  pendingDraw=true
  const owner=worker
  try{
-  gestures.apply(motion,!cam)
-  const nextDance=motion.dance??0
-  if(dance!==nextDance){
-   dance=nextDance
+  gestures.apply(motion,cam?null:ui.baseMotion,shot===2)
+  const nextWide=motion.wide??0
+  if(wideMotion!==nextWide){
+   wideMotion=nextWide
    refreshFraming()
   }
   const next=motion.tabletop??0
@@ -412,7 +418,7 @@ function draw(){
  }
  if(cam){liveStats(now);consume(now);hands.capture(video,now)}
  elapsed+=dt
- const t=elapsed,ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
+ const ease=Number($('ease').value),sm=1-Math.exp(-dt/(.028+.19*ease))
  // A long GPU frame can span the entire dropout grace period.
  // Present each new result at least once, then expire stale samples.
  const f=cam&&face&&(ft>lastDraw||faceFresh(now))?face:null
@@ -421,12 +427,12 @@ function draw(){
  const {rig}=view
  // Avoid forcing the S18 jaw clearance on imported avatars without a tongue.
  const input=f?.tongueOut&&!rig.hasTongue?{...f,tongueOut:0}:f
- const head=drive(input,base,dt,ease,Number($('gain').value),demo?rehearsal(t):null)
+ const head=drive(input,base,dt,ease,Number($('gain').value))
  // A nose moving across the image does not imply a shoulder tilt.
  // If tracking is lost, release to neutral instead of changing drivers.
  const torsoEase=cam&&!b?1-Math.exp(-dt/.38):sm
- const lean=mix('lean',b?sat(b.lean-(base.sl??0),-.5,.5):demo?.03*Math.sin(t*Math.PI/3):0,torsoEase)
- const yaw=b?b.yaw-(base.sy??0):demo?.32*head.yaw:0
+ const lean=mix('lean',b?sat(b.lean-(base.sl??0),-.5,.5):0,torsoEase)
+ const yaw=b?b.yaw-(base.sy??0):0
  // Take the short path through the rear profile, including on reacquisition.
  const from=state.sy??0
  const sy=state.sy=wrap(from+wrap(yaw-from)*torsoEase)
@@ -447,20 +453,18 @@ function draw(){
   return {hip,knee,open,ankle:sat(hip-knee+foot,-.419,.559)}
  })
  const armPose=[]
- const wave=demo&&!root.dataset.gesture&&shot!==2?sat((Math.sin(.85*t+.2)-.39)*2.48):0
  for(const [side,s] of [['left',1],['right',-1]]){
   // Ignore one or two dropped arm detections before relaxing the hand.
   const last=arms[side]
   const fresh=b&&$('arms').checked&&last&&(last.time>lastDraw||bodyFresh(now,last.time))
-  const a=fresh?trackedArm(last.pose,rig.calibrated):null,go=s===1?wave:0
-  const down=mix('down'+side,a?a.swing:T.MathUtils.lerp(relaxedArm.swing,.632,go),sm)
-  const forward=mix('fwd'+side,a?a.lift:T.MathUtils.lerp(relaxedArm.lift,.29,go),sm)
-  const bend=mix('bend'+side,a?a.flex:T.MathUtils.lerp(relaxedArm.flex,1.91,go),sm)
-  const up=mix('up'+side,a?a.up:go,sm)
-  const rest=mix('rest'+side,a?0:1-go,sm)
+  const a=fresh?trackedArm(last.pose,rig.calibrated):null
+  const down=mix('down'+side,a?a.swing:relaxedArm.swing,sm)
+  const forward=mix('fwd'+side,a?a.lift:relaxedArm.lift,sm)
+  const bend=mix('bend'+side,a?a.flex:relaxedArm.flex,sm)
+  const up=mix('up'+side,a?a.up:0,sm)
+  const rest=mix('rest'+side,a?0:1,sm)
   const turn=mix('turn'+side,a?.turn??0,sm)
-  const plane=mix('plane'+side,go,sm)
-  armPose.push({side,s,down,forward,bend,plane,up,wave:go*.28*Math.sin(6*t),rest,turn,tracked:!!a})
+  armPose.push({side,s,down,forward,bend,plane:0,up,wave:0,rest,turn,tracked:!!a})
  }
  if(cam){$('mt').value=head.tongueOut;$('mm').value=head.jaw;$('mb').value=Math.max(head.left,head.right);$('ms').value=b?sat(Math.abs(lean)*2+Math.abs(sy)):0}
  if(!root.classList.contains('hide')&&!match.draw(dt,base))controls.update()
@@ -495,7 +499,7 @@ if(!view.webgpu){
 draw()
 function changed(){
  gestures.reset()
- tabletop=dance=0
+ tabletop=wideMotion=0
  match.clear()
  match=createCameraMatch(camera,controls,shoulders)
  framing()

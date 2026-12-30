@@ -1,0 +1,9 @@
+{
+  "stand":    {"label":"站立",     "play":"base", "floor":"feet"},
+  "demo":     {"label":"演示",     "play":"base", "floor":"feet", "quietArms":true},
+  "wave":     {"label":"挥手",     "play":"once", "restEnds":true, "mask":["torso","rightArm"], "head":"add"},
+  "nod":      {"label":"点头",     "play":"once", "restEnds":true, "mask":[], "head":"add"},
+  "cheer":    {"label":"欢呼",     "play":"once", "restEnds":true, "mask":["torso","leftArm","rightArm"], "head":"add"},
+  "dance":    {"label":"摇摆爪舞", "play":"loop", "floor":"feet", "framing":"wide", "face":"replace"},
+  "tabletop": {"label":"四点支撑", "play":"hold", "floor":"palms", "reverseSeconds":1.22}
+}

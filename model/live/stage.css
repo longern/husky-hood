@@ -138,9 +138,11 @@ header {
 }
 #accessoryMenu {left:0;width:min(288px,100%);grid-template-columns:repeat(3,1fr);transform-origin:47% bottom}
 #gestureMenu {right:0;width:min(332px,100%);transform-origin:74% bottom}
-#gestureMenu [role="group"] {display:flex;gap:4px}
+#gestureMenu [role="group"] {display:flex;flex-wrap:wrap;gap:4px}
 #gestureMenu [role="group"] + [role="group"] {border-top:1px solid var(--rule);padding-top:5px}
-#gestureMenu button {flex:1}
+#gestureMenu button {flex:1 0 22%}
+#gestureMenu #importMotion {height:40px;flex-direction:row;gap:7px;color:var(--accent);background:var(--tint)}
+#gestureMenu #importMotion svg {width:19px;height:19px}
 .actions .dockMenu button {
   height:72px;min-width:0;padding:0;flex-direction:column;gap:4px;
   border-radius:15px;font-size:14px;font-weight:550

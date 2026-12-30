@@ -1,4 +1,5 @@
 docs/*.bin binary
+docs/motions/*.vrma binary
 
 # Generated Pages files are checked in because Pages serves the repository root.
 /index.html linguist-generated=true

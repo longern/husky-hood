@@ -3,9 +3,14 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {Quaternion,Vector3} from 'three'
 import {inspectVRM,loadRig} from '../model/live/avatar-runtime.mjs'
+import {parseVRMA,bindRotations} from '../model/live/vrma.mjs'
 import {createTabletop} from '../model/live/quadruped.mjs'
-import {gestureHand,limitPawFlexion} from '../model/live/hand-motion.mjs'
+import {limitPawFlexion} from '../model/live/hand-motion.mjs'
 import {relaxedArm} from '../model/live/elbow.js'
+async function motion(name){
+ const b=readFileSync(new URL('../docs/motions/'+name+'.vrma',import.meta.url))
+ return parseVRMA(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength))
+}
 
 const src=readFileSync(new URL('../live/S18-Tiger-1.0.vrm',import.meta.url))
 const bytes=src.buffer.slice(src.byteOffset,src.byteOffset+src.byteLength)
@@ -155,7 +160,7 @@ test('thick paws relax inwards, flex without bottoming out, and plant on both si
   rig.setArm(side,s,a.swing,a.lift,a.flex,0,0,0,1)
   point.set(0,-1,0).applyQuaternion(bone(side+'Hand').getWorldQuaternion(new Quaternion()))
   assert.ok(s*point.x<-.84)
-  gestureHand(bone,side,s,{weight:1,roll:0,fan:.15,fold:1},1)()
+  bindRotations(await motion('dance'),bone)(.5,1,(name,w)=>name.startsWith(side)?w:0)
   // Simulate the little finger opening inside the shared outer tip.
   const little=bone(side+'LittleDistal').quaternion
   little.identity()
@@ -167,7 +172,7 @@ test('thick paws relax inwards, flex without bottoming out, and plant on both si
    assert.ok(curl>2&&curl<2.73)
   }
  }
- const tabletop=createTabletop(rig)
+ const tabletop=createTabletop(rig,await motion('tabletop'))
  for(const yaw of [0,.41,-.52]){
   rig.reset()
   tabletop(1,{yaw,pitch:.11,roll:-.09})

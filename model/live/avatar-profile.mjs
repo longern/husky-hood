@@ -1,6 +1,7 @@
 // Optional, data-only avatar graph. Resolve glTF indices before any material
 // is replaced. No lookups by display name or model-specific URL at runtime.
 export const profileKey='men.pupplay.avatar'
+export const maxMotionBytes=16*1024*1024
 export const maxAvatarBytes=128*1024*1024
 const range=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
 const list=(xs,max)=>Array.isArray(xs)&&xs.length>0&&xs.length<=max

@@ -1,3 +1,5 @@
+import {maxMotionBytes} from './avatar-profile.mjs'
+import motions from '../../docs/motions/catalog.json' with {type:'json'}
 import {desktopCommands} from './desktop-commands.mjs'
 import {modalMotion,swipeDismiss} from './dialog-motion.mjs'
 import {cleanOutput} from './clean-output.mjs'
@@ -154,7 +156,30 @@ export function bindStage(root,$,signal){
   if(activeMenu===zoom)dismiss(true)
  }
  zero.addEventListener('click',closeFraming,{signal})
- const gestures=$('gestureMenu').querySelectorAll('[data-gesture]')
+ const menu=$('gestureMenu')
+ // The catalogue defines order, label and group. Keep only the glyphs
+ // in the template, with a play icon as fallback for new entries.
+ const glyphs=new Map([...menu.querySelector('template').content.querySelectorAll('svg')].map(icon=>[icon.dataset.icon,icon]))
+ const groups=menu.querySelectorAll('[role=group]')
+ for(const [id,clip] of Object.entries({live:{play:'base',label:'实时追踪'},...motions})){
+  const button=document.createElement('button')
+  button.dataset[clip.play==='base'?'baseMotion':'gesture']=id
+  const once=clip.play==='once'
+  if(!once)button.setAttribute('aria-pressed','false')
+  button.append((glyphs.get(id)??glyphs.get('demo')).cloneNode(true),clip.label)
+  groups[once?0:1].append(button)
+ }
+ const open=$('importMotion'),file=$('motionFile')
+ open.onclick=()=>file.click()
+ file.onchange=()=>{
+  const chosen=file.files[0]
+  file.value=''
+  if(!chosen)return
+  dismiss(true)
+  if(chosen.size>maxMotionBytes)return showHint('动作文件过大，最大 16 MB')
+  ui.gesture?.(null,chosen)
+ }
+ const gestures=menu.querySelectorAll('[data-gesture]')
  for(const button of gestures){
   button.onclick=()=>{
    ui.gesture?.(button.dataset.gesture)
@@ -164,7 +189,10 @@ export function bindStage(root,$,signal){
  const modes=$('gestureMenu').querySelectorAll('[data-base-motion]')
  for(const button of modes){
   button.onclick=()=>{
-   if(button.dataset.baseMotion!=='live')ui.baseMotion=button.dataset.baseMotion
+   if(button.dataset.baseMotion!=='live'){
+    ui.baseMotion=button.dataset.baseMotion
+    ui.selectBase?.(ui.baseMotion)
+   }
    ui.gesture?.(null)
    updateActions()
    dismiss(true)
@@ -277,6 +305,8 @@ export function bindStage(root,$,signal){
   const current=live?'live':ui.baseMotion
   const id=root.dataset.gesture
   const disabled=root.dataset.phase!=='ready'
+  open.disabled=disabled
+  open.classList.toggle('playing',!!id?.startsWith('local-'))
   $('gestureToggle').classList.toggle('playing',!!id)
   for(const button of gestures){
    const active=button.dataset.gesture===id

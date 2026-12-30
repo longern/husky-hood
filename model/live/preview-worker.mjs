@@ -13,7 +13,7 @@ if(typeof document==='undefined'&&typeof self!=='undefined'){
     postMessage({id})
     return
    }
-   const result=op==='load'?await stage.load(value):await stage.draw(value)
+   const result=op==='load'?await stage.load(value):op==='install'?await stage.install(value):await stage.draw(value)
    postMessage({id,result})
   }catch(error){
    postMessage({id,error:String(error?.stack||error)})
@@ -77,7 +77,7 @@ export async function openPreview(loading,signal,lost){
    signal.throwIfAborted()
    const rig=await client.call('load',avatar)
    return {canvas,rig,thread:'worker',draw:frame=>client.call('draw',frame),
-    load:data=>client.call('load',data)}
+    load:data=>client.call('load',data),install:value=>client.call('install',value,value.data?[value.data]:[])}
   }catch(error){
    client?.close(error)
    signal.throwIfAborted()
@@ -91,5 +91,5 @@ export async function openPreview(loading,signal,lost){
  const local=document.createElement('canvas')
  const stage=await createStage(local,innerWidth,signal,lost)
  const rig=await stage.load(avatar)
- return {canvas:local,rig,thread:'main',draw:stage.draw,load:stage.load,get vrm(){return stage.vrm}}
+ return {canvas:local,rig,thread:'main',draw:stage.draw,load:stage.load,install:stage.install,get vrm(){return stage.vrm}}
 }

@@ -3,8 +3,11 @@ import {createReadStream} from 'node:fs'
 import {readFile, stat} from 'node:fs/promises'
 import files from '../src/assets.json' with {type: 'json'}
 
+import motions from '../docs/motions/catalog.json' with {type: 'json'}
+
+export const motionFiles = Object.fromEntries(Object.keys(motions).map(id => ['clip_'+id, 'motions/'+id+'.vrma']))
 export const trackingAssets = ['tracking','poseFull','poseLite','face','hands','hmr','glr']
-const liveAssets = ['avatar','husky2','shiba','tiger','graydog',...trackingAssets]
+const liveAssets = ['avatar','husky2','shiba','tiger','graydog',...trackingAssets,...Object.keys(motionFiles)]
 
 // Keep the old cache keys for large binaries, including the longer HMR key.
 export function asset(name, bytes, hash) {
@@ -15,8 +18,8 @@ export function asset(name, bytes, hash) {
 
 export async function catalog(dev = false, playerOnly = false) {
   const result = {}
-  for (const [id, name] of Object.entries(files)) {
-    if (playerOnly && !trackingAssets.includes(id)) continue
+  for (const [id, name] of Object.entries({...files,...motionFiles})) {
+    if (playerOnly && !trackingAssets.includes(id) && !motionFiles[id]) continue
     const path = 'docs/' + name
     const {size} = await stat(path)
     const hash = createHash('sha256')

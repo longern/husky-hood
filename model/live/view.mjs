@@ -48,7 +48,7 @@ function setview(yaw=0,cy=.956,height=2.06,mode='stand',pitch=0,cx=0,cz=cy>1.4?.
  controls.update()
  if(draw)return render(undefined,mode)
 }
-view={ui,camera,controls,shadow:true,webgpu:rig.webgpu,get rig(){return rig},get vrm(){return preview.vrm},
+view={ui,camera,controls,install:preview.install,shadow:true,webgpu:rig.webgpu,get rig(){return rig},get vrm(){return preview.vrm},
  get switching(){return switching},setview,render,renderOnce:()=>render()}
 const status=$('modelStatus'),enhanced=$('enhanced'),notice=$('avatarNotice')
 const breeds=root.querySelector('.breeds')

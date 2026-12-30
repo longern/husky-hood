@@ -2,7 +2,7 @@ import {build as bundle} from 'esbuild'
 import {build} from 'vite'
 import {createHash} from 'node:crypto'
 import {mkdir, readFile, readdir, unlink, writeFile} from 'node:fs/promises'
-import {asset, catalog, page, livePage, trackingAssets} from './page.mjs'
+import {asset, catalog, page, livePage, trackingAssets, motionFiles} from './page.mjs'
 
 // Render the same component tree at build time. There is no Node server on
 // Pages. The client hydrates this shell and loads Three.js independently.
@@ -26,7 +26,7 @@ function reference(name) {
 assets.motion = reference('mocap.js')
 assets.studio = reference('studio.js')
 if (playerOnly) {
-  for (const id of trackingAssets) {
+  for (const id of [...trackingAssets, ...Object.keys(motionFiles)]) {
     const {name} = assets[id]
     files.set(name, await readFile('docs/' + name))
   }
@@ -51,6 +51,7 @@ const out = playerOnly ? 'build/player/' : 'docs/'
 // Only chunks/ belongs to Vite. Never empty docs/, which also holds the
 // fitted models, print files and standalone tracking packages.
 await mkdir(out + 'chunks', {recursive: true})
+if (playerOnly) await mkdir(out + 'motions', {recursive: true})
 for (const [name, contents] of files) {
   await writeFile(out + name, contents)
   console.log(name, Buffer.byteLength(contents), 'bytes')

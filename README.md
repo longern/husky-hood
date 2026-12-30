@@ -49,7 +49,9 @@ blender -b build/Husky-S18.blend --python-exit-code 1 -P model/spray_blender.py 
 
 [哈士奇2](review/Husky2-Views.png)沿用哈士奇的网格、骨骼、权重和全部表情，改用平涂色块、双色虹膜和随视角变化的轮廓线。选择哈士奇2或灰犬时，播放器自动切换到三渲二。下载的 VRM 内含 MToon 材质、表情、手指和尾部弹簧骨。在其他播放器中，描边效果取决于它对 VRM 1.0 和 MToon 1.0 的支持。
 
-所有内置角色都能戴圣诞帽。硅胶束带适配哈士奇、哈士奇2和柴犬，可以和圣诞帽叠加，切换到白虎或灰犬时会自动取下。再点一次可取下单件，选「无配件」可全部取下。切换到「视角 → 全身」可查看腿带。配件和菜单动作只在播放器里生效，不写入下载的 VRM。
+所有内置角色都能戴圣诞帽。硅胶束带适配哈士奇、哈士奇2和柴犬，可以和圣诞帽叠加，切换到白虎或灰犬时会自动取下。再点一次可取下单件，选「无配件」可全部取下。切换到「视角 → 全身」可查看腿带。配件和动作与下载的 VRM 分开保存。
+
+七个内置动作都可在[动作目录](docs/motions/)单独下载。也可以点「动作 → 打开 VRMA」播放本机的单片段 `.vrma` 文件（最大 16 MiB）。文件留在本机。角色接地、循环、取景和实时面捕由播放器处理，其他软件播放同一文件时可能有差异。
 
 「动作」里的挥手、欢呼来自 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations) 的 Waving 和 Cheering，点头来自 [Quaternius 的 RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive) 的 Yes。三段均为 CC0，已按 S18 的关节和臂长重新适配。点击播放一次，结束后自动回到演示、静止或实时追踪。动作期间可以继续眨眼、说话。
 
