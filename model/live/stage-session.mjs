@@ -137,7 +137,13 @@ function bindVisit(root,$,ui,shelf,{loadAvatar,loadRenderer,readTracking,signal,
  ui.loadBreed=(id,progress)=>id===first?.id&&blob?Promise.resolve(blob):transfer(library.get(id),progress)
  let picker
  let unsaved
+ let sentTimer
+ function clearSent(){
+  clearTimeout(sentTimer)
+  delete save.dataset.sent
+ }
  ui.present=(id,data)=>{
+  if(save.dataset.sent!==id)clearSent()
   shelf.remember(id)
   unsaved=id==='local'?data:null
   keep.hidden=!unsaved
@@ -181,11 +187,13 @@ function bindVisit(root,$,ui,shelf,{loadAvatar,loadRenderer,readTracking,signal,
   if(!root.classList.contains('hide'))open(e.dataTransfer.files[0])
  },{signal})
  signal.addEventListener('abort',()=>{
+  clearSent()
   preview?.abort()
   for(const job of jobs.values())if(!job.download)job.controller.abort()
  },{once:true})
 
  save.onclick=async()=>{
+  clearSent()
   save.disabled=true
   saveRing.busy()
   try{
@@ -193,6 +201,10 @@ function bindVisit(root,$,ui,shelf,{loadAvatar,loadRenderer,readTracking,signal,
    const data=selected?.data??blob??await transfer(first,saveRing.update,true)
    downloadFile(data,selected?.filename??first.filename)
    saveRing.finish()
+   if(ui.compact&&!signal.aborted){
+    save.dataset.sent=root.dataset.breed??ui.initial
+    sentTimer=setTimeout(clearSent,1300)
+   }
    $('avatarNotice').textContent='已开始下载 VRM'
    if($('avatarControls').hidden)ui.hint('已开始下载 VRM')
   }catch{
