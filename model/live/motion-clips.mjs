@@ -20,6 +20,7 @@ function bind(clip,rig,config,rest){
  const {bone}=rig
  const rotate=bindRotations(clip,bone),move=bindHips(clip,bone('hips'),rest)
  const {mask,head,quietArms}=config
+ const acrobatic=config.floor==='contacts'
  const q=new Quaternion(),add=new Quaternion(),swing=new Euler()
  const arms=sides.filter(([side])=>!mask||mask.includes(side+'Arm'))
  const parts=new Map()
@@ -31,7 +32,7 @@ function bind(clip,rig,config,rest){
   const armWeight=quietArms?1-(quiet??0):1
   const active=(name,w)=>{
    const part=parts.get(name)
-   if(part==='head')return additive||motion.live?0:w
+   if(part==='head')return additive||(motion.live&&!acrobatic)?0:w
    if(mask&&!mask.includes(part))return 0
    return part.endsWith('Arm')?armWeight*w:w
   }
@@ -43,7 +44,13 @@ function bind(clip,rig,config,rest){
    }
    clip.face(time,values,weight)
   }
-  else if(!mask||mask.includes('torso')){
+  else if(acrobatic){
+   // On a spin or inversion, follow the neck in the dancer's frame.
+   // A world-facing gaze can twist the head through 180 degrees.
+   const {pitch=0,yaw=0,roll=0}=motion.head
+   q.setFromEuler(swing.set(pitch,yaw,roll,'YXZ'))
+   bone('head').quaternion.multiply(add.identity().slerp(q,.45*weight))
+  }else if(!mask||mask.includes('torso')){
    q.identity()
    for(const key of ['hips','spine','chest','upperChest']){
     const joint=bone(key)
@@ -56,6 +63,10 @@ function bind(clip,rig,config,rest){
    if(track)(bone(name)??bone('head')).quaternion.multiply(q.identity().slerp(add.fromArray(track.evaluate(time)),weight))
   }
   if(rig.mitt&&armWeight)for(const [side,s] of arms){
+   if(acrobatic){
+    limitPawFlexion(bone,side,true)
+    continue
+   }
    const wrist=bone(side+'Hand')
    const track=clip.rotations.get(side+'Hand')
    if(!track)continue
@@ -86,7 +97,7 @@ function bind(clip,rig,config,rest){
 // tracks across avatar switches, and refit contact only on first use.
 export function motionClips(){
  const clips=new Map()
- let bound,rig,ground,lastLocal,rest
+ let bound,rig,ground,clearFloor,lastLocal,rest
  function attach(next){
   bound=new Map()
   rig=next
@@ -113,6 +124,27 @@ export function motionClips(){
    const shift=midpoint().sub(anchor).multiplyScalar(weight)
    shift.y=height()-floor
    hips.getWorldPosition(right).sub(shift)
+   hips.position.copy(hips.parent.worldToLocal(right))
+  }
+  // A floor routine can transfer weight to either palm or forearm. Keep
+  // the recorded jumps and only lift the root to clear the lowest contact.
+  const contacts=[]
+  const scale=(hips.getWorldPosition(left).y-floor)/.915
+  for(const [side] of sides){
+   const add=(name,radius)=>{
+    const joint=bone(side+name)
+    if(joint)contacts.push({joint,radius:radius*scale})
+   }
+   add('Hand',rig.mitt?.075:.042)
+   add('LowerArm',.055)
+   add('LowerLeg',rig.mitt?.15:.069)
+   for(const finger of ['Thumb','Index','Middle','Ring','Little'])add(finger+'Distal',rig.mitt?.038:.012)
+  }
+  clearFloor=weight=>{
+   let y=height()
+   for(const {joint,radius} of contacts)y=Math.min(y,joint.getWorldPosition(left).y-radius)
+   if(y>=floor)return
+   hips.getWorldPosition(right).y+=(floor-y)*weight
    hips.position.copy(hips.parent.worldToLocal(right))
   }
  }
@@ -147,6 +179,11 @@ export function motionClips(){
   // for catalogue entries that declare the constraint.
   const body=cue&&!cue.config.mask?cue:base
   if(body?.config.floor==='feet')ground(motion.live?action.weight:1)
+  // The upright arm solver would pull a supporting arm off the floor.
+  else if(body?.config.floor==='contacts'){
+   clearFloor(action.weight)
+   return
+  }
   if(rig.fitArm.fromClip){
    for(const [side,s] of sides){
     const weight=rig.fitArm.fromClip(side,s,harness?.021:0)

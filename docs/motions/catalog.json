@@ -5,5 +5,6 @@
   "nod":      {"label":"点头",     "play":"once", "restEnds":true, "mask":[], "head":"add"},
   "cheer":    {"label":"欢呼",     "play":"once", "restEnds":true, "mask":["torso","leftArm","rightArm"], "head":"add"},
   "dance":    {"label":"摇摆爪舞", "play":"loop", "floor":"feet", "framing":"wide", "face":"replace"},
+  "breaking": {"label":"霹雳舞",   "play":"loop", "floor":"contacts", "framing":"full", "span":1.23, "face":"replace"},
   "tabletop": {"label":"四点支撑", "play":"hold", "floor":"palms", "reverseSeconds":1.22}
 }

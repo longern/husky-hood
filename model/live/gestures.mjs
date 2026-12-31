@@ -26,12 +26,13 @@ export function motionLibrary(view,signal){
 }
 
 export function gesturePlayer(onChange,load,onError){
- let playing,queued,time=0,fade=1,request=0
+ let playing,queued,time=0,fade=1,request=0,lastSample
  let base,requested,prior,baseTime=0,blend=0,quiet=0
  function start(clip){
   playing=clip
   queued=undefined
   time=0
+  lastSample=undefined
   fade=1
   onChange(clip?.id??null)
  }
@@ -85,7 +86,11 @@ export function gesturePlayer(onChange,load,onError){
    return
   }
   const loop=mode==='loop'
-  time+=dt
+  // The physics step is capped at 90 ms. Do not slow a dance down when
+  // the GPU drops frames, but ignore long pauses in a background tab.
+  const elapsed=(motion.now-lastSample)/1000
+  lastSample=motion.now
+  time+=loop&&elapsed>0&&elapsed<1?elapsed:dt
   fade=exiting?Math.max(0,fade-dt/(loop?.32:.16)):Math.min(1,fade+dt/.32)
   if(!fade||(!loop&&time>=duration)){start(queued??null);return}
   const smooth=x=>{const t=Math.min(1,Math.max(0,x));return t*t*(3-2*t)}
@@ -95,6 +100,10 @@ export function gesturePlayer(onChange,load,onError){
   const envelope=smooth(time/attack)*(loop?1:smooth((duration-time)/release))
   const weight=fade*(playing.restEnds&&!motion.live?1:envelope)
   if(framing==='wide')motion.wide=weight
+  if(framing==='full'){
+   motion.fullBody=weight
+   motion.span=playing.span??1
+  }
   motion.action={id,time:loop?time%duration:time,weight}
  }
  return {play,select,apply,reset(){request++;if(playing)start(null)}}

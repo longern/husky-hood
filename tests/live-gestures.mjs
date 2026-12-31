@@ -51,10 +51,10 @@ test('a short-legged avatar keeps planted ankles during the dance',async t=>{
  }
 })
 
-test('demo and dance use continuous loops, including the mouth and eyelids',async()=>{
- for(const id of ['demo','dance']){
+test('demo and dances use continuous loops, including hips, mouth and eyelids',async()=>{
+ for(const id of ['demo',...Object.keys(catalog).filter(id=>catalog[id].play==='loop')]){
   const clip=await parseVRMA(await vrma(id))
-  for(const track of clip.rotations.values()){
+  for(const track of [...clip.rotations.values(),clip.translation]){
    const start=[...track.evaluate(0)]
    assert.deepEqual([...track.evaluate(clip.duration)],start)
   }
@@ -69,6 +69,28 @@ test('demo and dance use continuous loops, including the mouth and eyelids',asyn
   }
   assert.ok(peak>.8)
  }
+})
+
+test('a breaking freeze transfers support to the arms without losing the beat',async t=>{
+ const {rig}=await supportRig('S18-Husky2-1.0.vrm')
+ t.after(()=>rig.dispose())
+ const library=motionClips(),id='breaking'
+ library.attach(rig)
+ const clip=await library.install({id,data:await vrma(id)})
+ const player=gesturePlayer(()=>{},async()=>({id,...catalog[id],...clip}),assert.fail)
+ await player.play(id)
+ let motion
+ for(let i=0;i<=175;i++){
+  motion={now:i*120,dt:.09,head:{expressions:{}}}
+  player.apply(motion,'stand')
+ }
+ assert.ok(Math.abs(motion.action.time-21.09)<.001)
+ rig.reset()
+ library.apply(motion)
+ const y=name=>rig.bone(name).getWorldPosition(new Vector3()).y
+ assert.ok(Math.min(y('leftFoot'),y('rightFoot'))>y('hips'))
+ assert.ok(Math.min(y('leftLowerArm'),y('leftHand'))<.12)
+ assert.ok(y('hips')>.45)
 })
 
 test('delayed loads cannot replace a newer cue, and hold reverses before switching',async()=>{

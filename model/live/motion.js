@@ -30,6 +30,7 @@ function shoulders(a,b){
 }
 const $=id=>root.querySelector('#'+id)
 let tabletop=0,wideMotion=0,poseShot=1
+let fullBody=0,manualShot=false,bodySpan=1
 let shot=ui.shot,cam=false,worker,busy=false,stamp=0,face=null,body=null,ft=0,bt=0,base={},lastCapture=-1
 let arms={}
 const budget=liveBudget()
@@ -71,12 +72,12 @@ $('zoomOut').onclick=()=>zoom(1/1.15)
 controls.addEventListener('change',zoomLabel)
 function framing(i=shot,preserve=false){
  shot=i
- selectShot(tabletop?poseShot:i)
+ selectShot(tabletop?poseShot:fullBody?1:i)
  const aspect=width/height,full=i===1,face=i===2
  const clean=!ui.compact&&root.classList.contains('hide')
  const small=width<=720, short=height<430
  // Keep the same framing under the mobile settings drawer.
- const toolbar=(full||tabletop||wideMotion)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
+ const toolbar=(full||tabletop||wideMotion||fullBody)&&!clean?Math.max(0,viewport.getBoundingClientRect().bottom-shutter.getBoundingClientRect().top):0
  const portrait=ui.compact&&height>width
  const chrome=ui.compact?Math.max(0,$('prefs').getBoundingClientRect().bottom-viewport.getBoundingClientRect().top):0
  const top=clean?height*.035:ui.compact?Math.max(chrome+4,height*.07):short?height*.09:small?(cam?88:66):height*.068
@@ -113,8 +114,9 @@ function framing(i=shot,preserve=false){
    focus=1.892-span*.5
   }
  }
+ let extra=0
  if(ui.hat==='santa'){
-  const extra=view.rig.camera?.hatExtra??(model?(model.top-model.head.y)*.68:.102)
+  extra=view.rig.camera?.hatExtra??(model?(model.top-model.head.y)*.68:.102)
   // The off-centre pompom reaches 19 cm from the S18 midline, before
   // perspective. Allow for the ink and a small margin on tall screens.
   if(!model&&face)across=.41
@@ -132,6 +134,19 @@ function framing(i=shot,preserve=false){
   const y=Math.max(cy-(target-h)*(.5-top/height),centre+(top-bottom)*.5*target/height)
   cy=T.MathUtils.lerp(cy,y,wideMotion)
   h=T.MathUtils.lerp(h,target,wideMotion)
+ }
+ // Use the clip's envelope to reveal the feet and return to the user's
+ // shot. Manual framing during playback takes priority.
+ if(fullBody){
+  const stature=model?.height??1.9
+  // Allow a full arm span, plus room for lateral steps on broad avatars.
+  const reach=Math.max(bodySpan*stature,(view.rig.camera?.across[0]??0)+.75*stature)
+  const fit=Math.max((stature*1.12+extra)*height/Math.max(height*.48,height-top-bottom),reach/aspect)
+  const centre=(model?(model.top+model.bottom)*.5:.946)+extra*.5
+  h=T.MathUtils.lerp(h,fit,fullBody)
+  cy=T.MathUtils.lerp(cy,centre+(top-bottom)*.5*fit/height,fullBody)
+  cx=T.MathUtils.lerp(cx,model?.centre.x??0,fullBody)
+  cz=T.MathUtils.lerp(cz,model?.centre.z??0,fullBody)
  }
  let yaw=0,pitch=0
  if(tabletop){
@@ -225,6 +240,7 @@ $('match').onchange=()=>{
 $('lens').addEventListener('input',()=>updateMatch(true),{signal})
 ui.frame=number=>{
  setMatch(false)
+ if(fullBody){manualShot=true;fullBody=0}
  if(tabletop){poseShot=number;framing()}
  else framing(number)
 }
@@ -347,8 +363,12 @@ async function present(motion){
  try{
   gestures.apply(motion,cam?null:ui.baseMotion,shot===2)
   const nextWide=motion.wide??0
-  if(wideMotion!==nextWide){
+  if(!motion.fullBody)manualShot=false
+  const nextFull=manualShot?0:(motion.fullBody??0)
+  if(wideMotion!==nextWide||fullBody!==nextFull){
    wideMotion=nextWide
+   fullBody=nextFull
+   bodySpan=motion.span??1
    refreshFraming()
   }
   const next=motion.tabletop??0
@@ -499,7 +519,8 @@ if(!view.webgpu){
 draw()
 function changed(){
  gestures.reset()
- tabletop=wideMotion=0
+ tabletop=wideMotion=fullBody=0
+ manualShot=false
  match.clear()
  match=createCameraMatch(camera,controls,shoulders)
  framing()

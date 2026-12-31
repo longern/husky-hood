@@ -51,11 +51,16 @@ blender -b build/Husky-S18.blend --python-exit-code 1 -P model/spray_blender.py 
 
 所有内置角色都能戴圣诞帽。硅胶束带适配哈士奇、哈士奇2和柴犬，可以和圣诞帽叠加，切换到白虎或灰犬时会自动取下。再点一次可取下单件，选「无配件」可全部取下。切换到「视角 → 全身」可查看腿带。配件和动作与下载的 VRM 分开保存。
 
-七个内置动作都可在[动作目录](docs/motions/)单独下载。也可以点「动作 → 打开 VRMA」播放本机的单片段 `.vrma` 文件（最大 16 MiB）。文件留在本机。角色接地、循环、取景和实时面捕由播放器处理，其他软件播放同一文件时可能有差异。
+内置动作都可在[动作目录](docs/motions/)单独下载。也可以点「动作 → 打开 VRMA」播放本机的单片段 `.vrma` 文件（最大 16 MiB）。文件留在本机。角色接地、循环、取景和实时面捕由播放器处理，其他软件播放同一文件时可能有差异。
 
 「动作」里的挥手、欢呼来自 [KayKit Character Animations 1.1](https://kaylousberg.itch.io/kaykit-character-animations) 的 Waving 和 Cheering，点头来自 [Quaternius 的 RobotExpressive](https://github.com/mrdoob/three.js/tree/r180/examples/models/gltf/RobotExpressive) 的 Yes。三段均为 CC0，已按 S18 的关节和臂长重新适配。点击播放一次，结束后自动回到演示、静止或实时追踪。动作期间可以继续眨眼、说话。
 
-选择「动作 → 摇摆爪舞」可循环播放八拍舞蹈（120 BPM，每轮 4 秒）。跳舞时，窄屏默认取景会拉远以容纳双爪。开启摄像头后，头部和表情继续跟随面捕。直接选其他动作即可切换，选「实时追踪」可恢复身体追踪。
+「动作」里有两支循环舞蹈，点选时才下载。开启摄像头后，口型和表情继续跟随面捕。直接选其他动作即可切换，选「实时追踪」可恢复身体追踪。
+
+- 「摇摆爪舞」共 8 拍，120 BPM，每轮 4 秒。窄屏默认取景会拉远以容纳双爪。
+- 「[霹雳舞](docs/motions/breaking.vrma)」每轮 30 秒，从站立交叉步转入地板扫腿、倒立定格，再起身收势。适合 104 BPM 的 4/4 拍放克或嘻哈碎拍。剪辑时将首拍对准动作起点，前 4 拍引入，随后是 6 个八拍。VRMA 不含音乐。镜头默认拉到全身，转身和倒立时面捕的头部朝向跟随舞者的身体。
+
+霹雳舞改编自 [CMU 动捕库 85_12，LongSequenceGood](https://github.com/una-dinosauria/cmu-mocap/blob/09a07f54f3bbb58797325f009282d0b2048a2871/data/085/85_12.bvh)，使用 Bruce Hahne 的 [BVH 转换版](https://sites.google.com/a/cgspeed.com/cgspeed/motion-capture/the-motionbuilder-friendly-bvh-conversion-release-of-cmus-motion-capture-database/readme-file-for-the-bvh-conversion-release)。The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 内置角色和导入的 VRM 角色都可以选择「动作 → 四点支撑」。角色用双手和双膝着地，镜头自动切到斜侧面全身。保持姿势时仍可转头、眨眼和说话。选择站立、演示、实时追踪或其他动作时，角色会先起身。
 

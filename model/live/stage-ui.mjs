@@ -167,7 +167,7 @@ export function bindStage(root,$,signal){
   const once=clip.play==='once'
   if(!once)button.setAttribute('aria-pressed','false')
   button.append((glyphs.get(id)??glyphs.get('demo')).cloneNode(true),clip.label)
-  groups[once?0:1].append(button)
+  groups[once?0:clip.play==='loop'?2:1].append(button)
  }
  const open=$('importMotion'),file=$('motionFile')
  open.onclick=()=>file.click()
