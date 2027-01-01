@@ -14,7 +14,7 @@ def lip(x):
     # The tiny central split gives way to two round pads. Lift the
     # outer thirds only, preserving the channel between the canines.
     cleft = np.exp(-.64*(a/18.1)**2-.36*(a/18.1)**4)
-    return -114.4+10.4*cleft+13.3*(a/HALF)**3.25+14.8*ease(35,68,a)
+    return -113.4+7.15*cleft+13.3*(a/HALF)**3.25+13.8*ease(35,68,a)
 
 
 def lip_z(x):
@@ -24,7 +24,7 @@ def lip_z(x):
 
 def chin_edge(x):
     a = np.abs(x)
-    seam = 3.75*np.exp(-(x/11.00)**2-.22*(x/11.6)**4)+.045*ease(58, 50, a)
+    seam = 3.50*np.exp(-(x/14.0)**2-.22*(x/15.4)**4)+.045*ease(58, 50, a)
     return lip(x)-seam*ease(58, 53, a)
 
 
@@ -54,8 +54,8 @@ def lower_jaw(u, v):
     x = 2*HALF*(u-.5)*(.82+.18*np.sin(.5*v*PI))
     edge = chin_edge(x)
     width = ease(128, 0, abs(x))
-    chin = curve([[0, -9, 77], [.19, -31, 122], [.42, -39, 164], [.67, -28, 204],
-                  [.85, -14, 225], [1, 0, 235]])
+    chin = curve([[0, -9, 77], [.19, -24.0, 122], [.42, -29.7, 164], [.67, -20.4, 204],
+                  [.85, -10.6, 225], [1, 0, 235]])
     h, z = chin(v).T
     oval = -126+23*(x/HALF)**2
     y = oval+(edge-oval)*ease(.6, 1, v)+h*(.49+.51*width)
@@ -63,59 +63,52 @@ def lower_jaw(u, v):
     # Let the side rolls make contact at rest. Only the short central
     # cleft and the space behind the two canines remain recessed.
     contact = pads(u, np.zeros_like(u))[:, 2]
-    recess = (1.2+.8*ease(4,18,abs(x)))*ease(46, 18, abs(x))
+    recess = (5.8+4.5*np.exp(-((abs(x)-24.5)/12)**4))*ease(49, 31, abs(x))
     rest = lip_z(2*HALF*(u-.5))-2
-    z += (contact-rest-recess)*ease(.81, 1, v)
+    z += (contact-rest)*ease(.81, 1, v)
+    z -= recess*ease(.70, .97, v)
     z -= ease(65, HALF, abs(x))*(1-v)*57
     return xyz(x, H+y, z)
 
 
 def jaw_delta(p):
+    """Rotate the mandible about a transverse hinge, feathering into the cheeks."""
     x, y, z = p.T
-    # The padding follows the hinge around the back of the cheek. Fall
-    # off into both commissures to preserve their attachment when speaking.
-    hinge = np.maximum(0, 1-(abs(x)/85)**2.48)**1.25
-    return xyz(-.052*x, -.35*(z-86), .31*(y-H+96)-.06*(z-88))*hinge[:,None]
+    hinge = np.maximum(0, 1-(x/91)**2)**1.20
+    angle = .364*hinge
+    c, s = np.cos(angle)-1, np.sin(angle)
+    rise, reach = y-H+92, z-80
+    return xyz(-.04*x*hinge, c*rise-s*reach, s*rise+c*reach)
 
 
-def chin_delta(p):
-    x, y, z = p.T
-    # Relax the padding that is pressed up into the philtrum at rest.
-    contact = np.exp(-(x/20.4)**2)*ease(-149, -119, y-H)*ease(204, 226, z)
-    return jaw_delta(p)+xyz(0, -10.5*contact, 5*contact)
-
-
-# From the centre to the commissure: rest distance across a half lip,
-# open half-width, and the open upper and lower borders. Keep the mouth
-# round even when the viewer has no procedural facial solver.
+# The short, rounded opening sits under two nearly stationary whisker pads.
+# Rows are distance from the centre at rest, half-width, upper and lower rim.
 speech = curve([
-    [0, 0, -105.7, -167.6], [10, 9.7, -107.6, -166.7],
-    [24, 23.6, -112.3, -162.8], [34, 33.5, -113.6, -157.4],
-    [42, 41.2, -115.2, -151.1], [48, 46.3, -118.4, -144.4],
-    [52, 48.6, -122.6, -139.1], [56, 49.7, -127.7, -133.0],
-    [58, 50.0, -129.7, -129.7], [60, 50.6, -129, -129],
-    [64, 54.3, -124.2, -124.2], [70, 62.8, -113.8, -113.8],
-    [78, 75.1, -99, -99], [88, 88, -86.1, -86.1]
+    [0, 0, -106.35, -161.8], [10, 9.6, -107.5, -160.6],
+    [24, 23, -111.9, -155.3], [34, 32, -112.3, -148.5],
+    [42, 38.9, -111.4, -141.3], [48, 43.6, -111.2, -134.3],
+    [52, 45.9, -112.2, -128.4], [56, 47.2, -114.8, -121.1],
+    [58, 48.05, -117.4, -117.4], [60, 49.0, -117, -117],
+    [64, 52.0, -113.3, -113.3], [70, 62.8, -106.6, -106.6],
+    [78, 75.1, -96, -96], [88, 88, -86.1, -86.1]
 ])
 
 
 def speech_delta(u):
-    """Shape both rims together, then keep the outer cheeks in contact."""
+    """The two rims end at the same point just behind each mouth corner."""
     low = lower_jaw(u, np.ones_like(u))
     high = pads(u, np.zeros_like(u))
     x = low[:,0]
     a = abs(x)
     width, top, bottom = speech(a).T
-    top = np.where(a < 58, top, bottom+lip(x)-chin_edge(x))
-    turn = chin_delta(low)
-    # The margins share a turn into the cheek. The outer part of the
-    # seam follows the hinge and stays closed through the motion.
-    blend = ease(85, 74, a)
-    horizontal = (np.sign(x)*width-x)*blend+turn[:,0]*(1-blend)
-    z = turn[:,2]-10*ease(28,57,a)*ease(81,58,a)
-    lower = xyz(horizontal, (H+bottom-low[:,1])*blend+turn[:,1]*(1-blend), z)
-    upper = xyz(horizontal, (H+top-high[:,1])*blend+turn[:,1]*(1-blend),
-                z*ease(35,58,a))
+    horizontal = np.sign(x)*width-x
+    set_back = -14.5*ease(31,58,a)*ease(81,58,a)
+    # Release the lip from behind both fangs into one continuous lower arc.
+    lower_z = 219.8-35.2*(np.minimum(a,58)/58)**2.4
+    lower_z += (high[:,2]+set_back-lower_z)*ease(49,58,a)
+    lower_z -= 4.0*ease(54,17,a)
+    lower = xyz(horizontal, H+bottom-low[:,1], lower_z-low[:,2])
+    upper = xyz(horizontal, H+top-high[:,1], set_back)
     return lower, upper
 
 
@@ -124,10 +117,15 @@ def pad_delta(u, v):
 
 
 def lower_delta(grid):
-    # Keep the rotating volume of the chin, rolling only the edge.
-    delta = chin_delta(grid.p)
+    turn = jaw_delta(grid.p)
     edge = lower_jaw(grid.u, np.ones_like(grid.u))
-    return delta+(speech_delta(grid.u)[0]-chin_delta(edge))*ease(.45, .97, grid.v)[:,None]
+    delta = turn+(speech_delta(grid.u)[0]-jaw_delta(edge))*ease(.56, 1, grid.v)[:,None]
+    # Round the lip back over the foam. The frontmost point should sit
+    # just below the lining, leaving both stitched boundary rows intact.
+    roll = ease(54, 17, abs(edge[:,0]))
+    t = 1-grid.v
+    delta[:,2] += 5.85*roll*ease(0, .046, t)*ease(.33, .052, t)
+    return delta
 
 
 def lip_warp(p):
@@ -156,13 +154,15 @@ def mouth(model, coat):
     plush = model.velvet
     salmon = model.material("Tiger • Rose nose", roughness=.38)
     materials = model.doc["materials"]
-    materials[salmon]["pbrMetallicRoughness"]["baseColorTexture"] = (
-        materials[plush]["pbrMetallicRoughness"]["baseColorTexture"])
     materials[salmon]["extensions"] = {"KHR_materials_sheen": {
         "sheenColorFactor": [.30,.16,.14], "sheenRoughnessFactor": .47}}
     ivory = model.material("Tiger • Milk teeth", "fffaf1", .47)
     cavity = model.material("Tiger • Inner mouth")
-    pink = model.material("Tiger • Tongue", roughness=.49)
+    pink = model.material("Tiger • Tongue", roughness=.72)
+    # Reuse the neutral nap texture for the fabric inside the mouth.
+    for cloth in (salmon, pink, cavity):
+        materials[cloth]["pbrMetallicRoughness"]["baseColorTexture"] = (
+            materials[plush]["pbrMetallicRoughness"]["baseColorTexture"])
     from types import SimpleNamespace
     from inset import panel, closest
     upper, cap = panel(LIP_STEPS)
@@ -277,10 +277,10 @@ def mouth(model, coat):
         # An oval back wall keeps a little room at the sides even in
         # the closed pose. Unfold the lining as the jaw rotates down.
         span=np.maximum(0.,1.-(x/58.)**2)
-        corner=184. if opened else pads(np.array([.5+29/LIP_STEPS]),np.array([0.]))[0,2]
-        back=172. if opened else 204.
-        bend=1. if opened else 13.
-        roll=3.2 if opened else 18.
+        corner=high[np.argmax(x), 2]  # Both boundary rows include the shared end point.
+        back=160. if opened else 196.
+        bend=5.0 if opened else 17.
+        roll=3.35 if opened else 18.
         wall=corner+(back-corner)*span-bend*(1.-span)*np.sqrt(span)
         pos[:,2]-=(pos[:,2]-wall)*depth**.94
         pos[:,1]-=(roll+(6.5-roll)*ease(53,30,abs(x)))*np.sin(2*PI*v)*span**.54
@@ -294,6 +294,13 @@ def mouth(model, coat):
     g.p=interior(g.u,g.v)
     rows=np.arange(len(g.u)).reshape(37,59)
     strip=g.tri.reshape(36,58,2,3)
+    # Split the wider end quads along their short diagonal on each
+    # side so the mouth corners stay smooth through the full opening.
+    for cells in (strip[0,29:], strip[-1,:29]):
+        a,b,c = cells[:,0].T.copy()
+        d = cells[:,1,1].copy()
+        cells[:,0] = np.stack([a,b,d],axis=1)
+        cells[:,1] = np.stack([a,d,c],axis=1)
     middle=strip[1:-1].reshape(-1,3)
     end=strip[[0,-1]].reshape(-1,3)
     faces=[end,middle]
@@ -307,7 +314,8 @@ def mouth(model, coat):
     g.tri=np.vstack(faces)
     g.normals_at=lambda p,t=g.tri:topology_normals(p,t)
     g.n=g.normals_at(g.p)
-    tint = mix(colors("8b3e4c"), colors("351722"), ease(.015, .49, g.v))
+    tint = mix(colors("903f49"), colors("36191e"), ease(.015, .50, g.v))
+    tint *= (.42+.58*ease(0,.15,g.v)*ease(1.,.62,g.v))[:,None]
     tint *= (.53+.46*ease(1, .36, abs(2*g.u-1)))[:,None]
     # The lips draw the lining sideways only at its two edges. Let the
     # middle of the pocket lag behind so it cannot cut through the chin
@@ -315,6 +323,7 @@ def mouth(model, coat):
     lining = lip_warp(g.p)
     slack = .25 * ease(24., 49., abs(g.p[:, 0])) * np.sin(PI * g.v)
     lining["spread"][:, 0] *= 1 - slack
+    g.uv = .25+.50*g.uv
     model.add("Mouth", cavity, g, color=tint, deform_normals=True,
               targets={"open": interior(g.u, g.v, True)-g.p, **lining})
 
@@ -324,7 +333,7 @@ def mouth(model, coat):
         def fang(x, y, z):
             return xyz(x*(.78+.365*y)+s*(.26*y-.06*y*y), y, z*(.82+.28*y)-.49*y-.04*y*y)
         tooth = sphere([s*24.8, H-111.5, 232.1], [8.3, 11.8, 7.6], 28, 20, fang)
-        shade = .59+.41*ease(H-112, H-119, tooth.p[:,1])
+        shade = .44+.56*ease(H-110, H-119, tooth.p[:,1])
         model.add("Upper teeth", ivory, tooth, color=shade[:,None], targets=tooth_warp(tooth))
         # Locate the lower pair behind the rolled lip on the same
         # section as the chin. Leave a channel for the moving tongue.
@@ -335,7 +344,7 @@ def mouth(model, coat):
         base = ease(-2, 6, lower.p[:,1]-centre[1])
         tint = mix(colors("71383c"), colors("e7d9c6"), base)
         # Each tooth stays rigid and follows its socket, behind the lip.
-        move = jaw_delta(np.array([[root, H+chin_edge(root), lip_z(root)-22]]))
+        move = jaw_delta(np.array([centre]))
         model.add("Lower teeth", ivory, lower, color=tint,
                   targets={"open": np.broadcast_to(move,lower.p.shape)})
     for i in range(-2, 3):
@@ -347,8 +356,11 @@ def mouth(model, coat):
     def tongue(u, v):
         a = u*2*PI
         width = np.sqrt(1-(v*2-1)**4)
-        x = 31*width*np.sin(a)
-        y = -126-9*width*np.cos(a)-1.5*np.exp(-(x/4)**2)*width
+        x = (31+1.5*ease(.48,.83,v))*width*np.sin(a)
+        y = -126-9*width*np.cos(a)-2.3*np.exp(-(x/5.2)**2)*width*ease(1.,.8,v)
+        # A soft crown slopes into the sides of the tongue. Taper only the
+        # upper face, keeping clearance underneath during speech.
+        y -= 2.35*(x/32.5)**2*ease(-124, -118, y)
         return xyz(x, H+y, 144+74*v)
     g = Grid(40, 42, tongue)
     x, y, z = g.p.T
@@ -362,15 +374,21 @@ def mouth(model, coat):
     # the root seated and let the tip curl freely after crossing the lip.
     arch = ease(.35, .61, g.v)*ease(1.03, .91, g.v)
     arch *= .42+.58*ease(-119, -135, y-H)
-    tone = mix(colors("712439"), colors("e68381"), ease(.39, .98, g.v))
-    tone *= (1-.23*np.exp(-(x/4)**2))[:, None]
+    tone = mix(colors("732b39"), colors("e4887e"), ease(.625, 1., g.v))
+    g.uv = .5+.31*np.column_stack((x/33.,g.v-.5))
+    tone *= (1.-.44*ease(12,34,abs(x))-.29*ease(-122,-134,y-H))[:,None]
+    tone *= (1-.19*np.exp(-(x/3.6)**2)*ease(.99, .78, g.v))[:, None]
+    # Show the arched middle of the tongue above the lower lip. Unroll
+    # it during extension, so the tip passes through the tooth gap.
+    dorsum = ease(.25, .72, g.v)*ease(1.,.75,g.v)
+    fold = 10.7*dorsum - 8.1*ease(.76,1.,g.v)
     model.add("Tongue", pink, g, color=tone, deform_normals=True, targets={
-        "open": xyz(-.036*x, -39+8*g.v, -6*free),
-        "tongueLift": xyz(0, 13*free+5.5*arch, 10.6*free),
-        "tongueOut": xyz(-.09*x*free, 13*ease(.06,.46,g.v)-35*tip+10*arch, 104*free),
+        "open": xyz(-.05*x, -39+8*g.v+fold, -10*free),
+        "tongueLift": xyz(0, 13*free+4.8*arch, 12*free),
+        "tongueOut": xyz(-.09*x*free, 13*ease(.06,.46,g.v)-35*tip+10*arch-.87*fold, 105*free),
         "tongueLeft": xyz(40*tip, 0, -6*tip),
         "tongueRight": xyz(-40*tip, 0, -6*tip),
-        "tongueUp": xyz(0, 41*tip, -4*curl),
+        "tongueUp": xyz(0, 41*ease(.61,1.,g.v), -4*curl),
         "tongueDown": xyz(0, -25*tip, -6*curl),
         "tongueCurlUp": xyz(0, 24*curl, -13*curl),
         "tongueCurlDown": xyz(0, -21*curl, -12*curl)
