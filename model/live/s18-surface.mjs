@@ -16,6 +16,8 @@ export function contactWeights(name,count) {
 }
 
 export const finish={
+  // Shared diffuse pigment in sRGB, including the glTF base colour factor.
+  charcoalRGB:[70,71,76],
   dark:[1.07,1.10,1.12],
   shell:[1.021,1.086,1.142],
   suit:[1.112,1.185,1.25],

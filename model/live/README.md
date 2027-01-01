@@ -314,6 +314,8 @@ python3 model/live/pack.py
 
 ### 立体哈士奇的哑光乳胶和印刷眼片
 
+原版哈士奇的头套、身体和尾巴共用 [`finish.charcoalRGB`](s18-surface.mjs) 定义的冷炭灰（sRGB `#46474C`）。烘焙时在线性空间抵消各材质的 `baseColorFactor`，再叠加喷涂颗粒，保留银灰过渡、暖白、耳内粉色和鼻头。此色值指受光前的底色，渲染时会随朝向和反光变化。
+
 原版哈士奇的 VRM 1.0 在烘焙时单独应用 [suitPigment](s18-coat.mjs)。胸腹的暖白向下收成圆角 V 形，前臂内侧的白色延伸至肘部，深灰背部向腰侧及后腿内侧过渡为银灰。分色参考[前胸](https://images.dog.ceo/breeds/husky/n02110185_2736.jpg)、[腰侧](https://images.dog.ceo/breeds/husky/n02110185_10967.jpg)和[后腿](https://images.dog.ceo/breeds/husky/n02110185_10898.jpg)实拍。调整时使用 T 姿势下的毫米坐标，保留领口原有的分界线。VRM 0.x 和 Blender 工程保留基础分色，哈士奇2和柴犬也从基础分色生成。
 
 预览和下载使用同一份 VRM 1.0。更新网格、顶点顺序、眼片或口腔形态后，先重新运行 Blender 采样。此步骤会调用 Node 读取动捕姿势，需先安装项目依赖。单独修改喷色、虹膜印花、粗糙度或法线时，从第二行开始。烘焙脚本会调用 Python 3、NumPy、SciPy 和 Pillow 生成眼片与脚底。省略 Node 命令中的输出路径会另存到 `build/live/S18-Live-1.0.vrm`，方便在发布前用「打开本机 VRM」比对。

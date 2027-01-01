@@ -26,6 +26,23 @@ const mix=(a,b,t)=>a+t*(b-a)
 const linear=Array.from({length:256},(_,i)=>i<=10?i/3294.6:((i/255+.055)/1.055)**2.4)
 const srgb=x=>bytes(x<.0031308?12.92*x:1.055*x**(1/2.4)-.055)
 
+// Use the same linear reflectance on both atlases. The source grey sits
+// between the black trim and silver spray. Fade its coverage in exposure
+// stops so the transition into ivory stays smooth. Grain goes on last.
+function paintLayer(image,white,factors){
+  const charcoal=finish.charcoalRGB.map((v,k)=>linear[v]/factors[k])
+  const sprayTint=[1.01,.94,.865],coat=[0,0,0]
+  return (i,albedo,pale,feather,density,mask=1)=>{
+    for(let k=0;k<3;k++){
+      coat[k]=(albedo[k]+feather*sprayTint[k])*mix(finish.dark[k],white[k],pale)
+    }
+    const g=coat[1]*factors[1]
+    const stops=Math.log2(Math.max(1,g/.10))
+    const coverage=mask*smooth(.035,.07,g)*smooth(2,0,stops)
+    for(let k=0;k<3;k++)image.data[i+k]=srgb(mix(coat[k],charcoal[k],coverage)*density)
+  }
+}
+
 function dense(name,field){
   const primitive=part(name)
   const a=doc.accessors[field==='indices'?primitive.indices:primitive.attributes[field]]
@@ -81,7 +98,8 @@ function garment(){
   const color=new PNG({width,height:1}),orm=new PNG({width,height:1})
   const uv=dense('Suit','TEXCOORD_0'),p=dense('Suit','POSITION')
   const ao=contactWeights('Suit',p.length/3)
-  const factor=pbr('Bicolor').baseColorFactor[0],coat={}
+  const base=pbr('Bicolor'),factor=base.baseColorFactor[1],coat={}
+  const paint=paintLayer(color,finish.suit,base.baseColorFactor)
   for(let i=0;i<ao.length;i++){
     const x=p[3*i]*1000,y=p[3*i+1]*1000,z=p[3*i+2]*1000
     const u=suitPigment(x,y,z,uv[2*i])
@@ -100,25 +118,23 @@ function garment(){
     const u=(i+.5)/width,t=Math.max(0,Math.min(palette.width-1.01,u*palette.width-.5))
     const j=Math.floor(t)
     const at=k=>mix(linear[palette.data[4*j+k]],linear[palette.data[4*j+4+k]],t-j)
-    const g=at(1)*factor,w=smooth(.155,.54,g),edge=smooth(.082,.61,g)
+    const albedo=[at(0),at(1),at(2)]
+    const g=albedo[1]*factor,w=smooth(.155,.54,g),edge=smooth(.082,.61,g)
     const feather=.48*4*edge*(1-edge)*(edge-.5)*.155/factor
     const density=smooth(.637,.70,u)*smooth(.812,.773,u)*Math.max(-1,Math.min(1,(u-.75)/.020))
-    for(let k=0;k<3;k++){
-      const c=(at(k)+feather*[1.01,.94,.865][k])*mix(finish.dark[k],finish.suit[k],w)
-      color.data[4*i+k]=srgb(c*(1+.029*density))
-    }
+    paint(4*i,albedo,w,feather,1+.029*density)
     orm.data.set([255,bytes(mix(finish.charcoal,finish.white,w)-.049*density),0,255],4*i)
   }
   views[imageView('Bicolor')]=encode(color)
-  const base=pbr('Bicolor')
   base.metallicRoughnessTexture=texture('Suit finish',orm)
   base.roughnessFactor=1
   material('Bicolor').normalTexture=surfaceDetail()
 }
 
 function shell(){
-  const mat=material('Hood'),base=pbr('Hood'),factor=base.baseColorFactor[0]
+  const mat=material('Hood'),base=pbr('Hood'),factor=base.baseColorFactor[1]
   const color=pixels('Hood'),{width,height}=color
+  const paint=paintLayer(color,finish.shell,base.baseColorFactor)
   const orm=new PNG({width,height}),r=orm.data
   const p=dense('Hood','POSITION'),uv=dense('Hood','TEXCOORD_0'),grain=dense('Hood','TEXCOORD_1')
   const ao=contactWeights('Hood',p.length/3)
@@ -145,10 +161,10 @@ function shell(){
     const spray=(1-smooth(.172,.22,z))*smooth(1.583,1.662,y)*(1-smooth(1.763,1.805,y))
     const feather=spray*4*edge*(1-edge)*((edge-.5)*.155+coat.overspray)/factor
     const pale=w*(1-smooth(.115,.20,(albedo[0]-albedo[2])*factor))
-    for(let k=0;k<3;k++){
-      const tint=(albedo[k]+feather*[1.01,.94,.865][k])*mix(finish.dark[k],finish.shell[k],pale)
-      color.data[i+k]=srgb(tint*coat.pigment)
-    }
+    // Exclude the coloured inner ears and the separate nose / lip finish.
+    const neutral=1-smooth(.022,.060,Math.abs(albedo[0]-albedo[2])*factor)
+    const mask=neutral*(1-smooth(.168,.202,z))
+    paint(i,albedo,pale,feather,coat.pigment,mask)
     let rough=mix(finish.charcoal,finish.white,w)+coat.roughness
     if(nose){
       const x=tile(sample(grain,2)),y=tile(sample(grain,2,1))
