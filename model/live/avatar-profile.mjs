@@ -13,6 +13,16 @@ const physical=o=>o?.material?.isMeshStandardMaterial&&!o.material.isMeshPhysica
 const materialList=o=>[o.material].flat()
 const ink=m=>m?.isMToonMaterial||m?.isMToonNodeMaterial
 
+export function validFibreCards(fur){
+ return list(fur?.patches,24)&&tuple(fur.detail,2,1,8000)&&fur.detail[0]<fur.detail[1]&&
+  fur.patches.every(p=>tuple(p,2,0,65535)&&Number.isInteger(p[0])&&p[1]>=.1&&p[1]<=1)&&
+  distinct(fur.patches.map(p=>p[0]))
+}
+
+export function validFibreTransport(t){
+ return range(t?.span,.25,8)&&range(t.occlusion,0,1)&&range(t.scatter,0,1)
+}
+
 function validGarment({sleeve,elbow,prefix}){
  if(!label(prefix)||!tuple(sleeve?.radius,4,.05,5)||!range(elbow?.offset,-1,1))return false
  const poses=Object.entries(sleeve.poses??{}),steps=Object.entries(elbow.profiles??{})
@@ -86,12 +96,22 @@ export function bindProfile(gltf,bone,complete){
   return result
  }
  const fur=effects.get('fibre-cards')
- if(list(fur?.patches,24)&&tuple(fur.detail,2,1,8000)&&fur.detail[0]<fur.detail[1]&&
-    fur.patches.every(p=>tuple(p,2,0,65535)&&p[1]>=.1&&p[1]<=1)){
+ if(validFibreCards(fur)){
   const patches=group(fur.patches.map(p=>p[0]))
   if(patches?.every(o=>o.material?.map&&o.geometry.attributes.color&&o.geometry.attributes.uv&&
    o.geometry.attributes.normal&&o.geometry.index?.count%6===0)){
    result.fur={detail:fur.detail,patches:patches.map((o,i)=>[o,fur.patches[i][1]])}
+   if(fur.coverage==='vertex-alpha'&&patches.every(o=>o.geometry.attributes.color.itemSize===4))result.fur.coverage=true
+   const t=fur.transport
+   if(validFibreTransport(t)&&(t.occlusion||t.scatter)&&patches.every(o=>o.isSkinnedMesh&&o.skeleton&&
+       o.geometry.attributes.skinWeight?.itemSize===4&&o.geometry.attributes.skinIndex?.itemSize===4&&
+       (o.morphTargetInfluences?.length??0)<=128)){
+    result.fur.transport={span:t.span,occlusion:t.occlusion,scatter:t.scatter}
+    const bed=group(t.undercoat,12)
+    if(bed?.every(o=>!patches.includes(o)&&physical(o)&&o.geometry.attributes.color&&o.geometry.attributes.normal)){
+     result.fur.undercoat=bed
+    }
+   }
   }
  }
  const eye=id=>{

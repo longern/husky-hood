@@ -73,11 +73,11 @@ def lens_mesh(surface, flip):
 
 
 def eyes(model, coat):
-    eye = model.material("Tiger • Amber iris", image=iris_texture(), roughness=.298)
+    eye = model.material("Tiger • Amber iris", image=iris_texture(), roughness=.214)
     # Clear-coated mesh print. The optional glTF factor softens panel
     # reflections without requiring a special lamp or a runtime shader.
     model.doc["extensionsUsed"].append("KHR_materials_specular")
-    model.doc["materials"][eye]["extensions"] = {"KHR_materials_specular": {"specularFactor": .46}}
+    model.doc["materials"][eye]["extensions"] = {"KHR_materials_specular": {"specularFactor": .63}}
     skin = model.velvet
     for s, blink in [(1, "blinkLeft"), (-1, "blinkRight")]:
         def disk(u, v, gx=0, gy=0):

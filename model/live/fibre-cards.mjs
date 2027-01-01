@@ -1,12 +1,13 @@
 // Fiber shading for the tiger's embedded groom. One skinned ribbon per
 // clump, with the same root normal on both sides. No shell copies or
 // geometry updates on the page thread.
-import {DoubleSide,MathUtils,MeshBasicNodeMaterial,PostProcessing} from 'three/webgpu'
+import {DoubleSide,MathUtils,MeshStandardMaterial,MeshStandardNodeMaterial,MeshBasicNodeMaterial,PostProcessing} from 'three/webgpu'
 import {Fn,vec3,vec4,uv,texture,vertexColor,normalWorldGeometry,positionWorld,
-        cameraPosition,vertexStage,pass,renderOutput} from 'three/tsl'
+        cameraPosition,materialColor,vertexStage,pass,renderOutput} from 'three/tsl'
 import room from './studio-bake.json' with {type:'json'}
+import {fibreTransport} from './fibre-transport.mjs'
 
-function guardHair(base) {
+function guardHair(base,transport,coverage) {
  const mat=new MeshBasicNodeMaterial({map:base.map,side:DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true})
  mat.name=base.name
  // The four large panels subtend a wide angle. Evaluate the broad
@@ -18,17 +19,26 @@ function guardHair(base) {
   const panels=room.panels.map(([,p])=>vec3(...p).sub(positionWorld).normalize())
   const wrap=[.55,.31,.23,.23]
   let light=vec3(.46,.455,.443).add(n.y.mul(.10))
-  for(const [i,dir] of panels.entries()){
-   light=light.add(n.dot(dir).add(.32).div(1.32).clamp().mul(wrap[i]))
-  }
+  const direct=panels.map((dir,i)=>n.dot(dir).add(.32).div(1.32).clamp().mul(wrap[i]))
+  for(const contribution of direct)light=light.add(contribution)
   const nap=vertexColor().rgb
-  const diffuse=nap.mul(light)
-  return diffuse.add(edge.mul(.057).mul(nap.mul(2).add(.36)))
+  const diffuse=transport ? transport.diffuse(nap,light,panels[0],direct[0],edge) : nap.mul(light)
+  if(!coverage)return diffuse.add(edge.mul(.057).mul(nap.mul(2).add(.36)))
+  // A coarse rough dielectric sheen responds to the whole studio, not
+  // just the key. Reserve the reflected fraction before tinting.
+  const f0=.04
+  const fresnel=edge.mul(.14).add(f0)
+  const sky=n.y.mul(.27).add(.63)
+  const tint=diffuse.mul(fresnel.oneMinus()).add(fresnel.mul(sky))
+                  .add(edge.mul(.1).mul(nap))
+  // Fade squat cards into the backing and retain the silhouette.
+  const opacity=vertexColor().a
+  return vec4(tint,opacity.add(opacity.oneMinus().mul(edge)))
  })
  const color=vertexStage(light())
  mat.colorNode=Fn(()=>{
   const st=uv()
-  const mask=texture(base.map,st).bias(-1.05)
+  const mask=texture(base.map,st).bias(coverage?-.28:-1.05)
   // Recover the direction along the bent ribbon from its UV chart.
   // It follows the skinning transform even on a twisted wrist.
   const strand=positionWorld.dFdy().mul(st.x.dFdx()).sub(positionWorld.dFdx().mul(st.x.dFdy()))
@@ -36,19 +46,43 @@ function guardHair(base) {
   const view=cameraPosition.sub(positionWorld).normalize()
   const key=vec3(...room.panels[0][1]).sub(positionWorld).normalize()
   const h=view.add(key).normalize()
-  const lobe=tangent.dot(h).pow2().oneMinus().clamp().pow(12)
+  const radial=tangent.dot(h).pow2().oneMinus().clamp()
+  const lobe=coverage?radial.pow2().pow2().pow2():radial.pow(12)
   const sheen=lobe.mul(normalWorldGeometry.dot(key).mul(.5).add(.5))
-  const tint=color.mul(mask.rgb).add(sheen.mul(.016))
+  const tint=color.rgb.mul(mask.rgb).add(sheen.mul(coverage?.055:.016))
+  if(coverage)return vec4(tint,mask.a.mul(.74).mul(color.a))
   return vec4(tint,mask.a.mul(.74))
  })()
  return mat
 }
 
-export function fitFur({patches:bindings,detail:[low,high]}) {
- const fitted=new Map(),patches=[]
+export function fitFur({patches:bindings,detail:[low,high],transport:settings,undercoat,coverage},anchor) {
+ const transport=settings&&fibreTransport(bindings,anchor,settings,coverage)
+ const patches=[]
+ // Transfer broad fur shadows to the backing, preserving standard PBR
+ // lighting, textures, skinning and vertex colours.
+ if(transport&&undercoat){
+  const fitted=new Map()
+  const shade=vertexStage(Fn(()=>transport.lining(vertexColor().rgb))())
+  for(const o of undercoat){
+   const base=o.material
+   if(base.isNodeMaterial)continue
+   if(!fitted.has(base)){
+    const mat=MeshStandardMaterial.prototype.copy.call(new MeshStandardNodeMaterial(),base)
+    mat.colorNode=materialColor.mul(vec4(shade,1))
+    fitted.set(base,mat)
+   }
+   o.material=fitted.get(base)
+  }
+ }
+ const fitted=new Map()
  for(const [o,minimum] of bindings){
   const base=o.material
-  if(!fitted.has(base))fitted.set(base,guardHair(base))
+  if(!fitted.has(base)){
+   const mat=guardHair(base,transport,coverage)
+   if(transport&&!fitted.size)mat.addEventListener('dispose',transport.dispose)
+   fitted.set(base,mat)
+  }
   o.material=fitted.get(base)
   o.castShadow=o.receiveShadow=false
   o.renderOrder=1
@@ -57,12 +91,14 @@ export function fitFur({patches:bindings,detail:[low,high]}) {
  // Use screen size in physical pixels. Lowering the studio's resolution
  // under load naturally reduces the number of guard hairs too. Keep the
  // finer whisker, eyelid and chin work intact at every distance.
- return pixelsPerMetre=>{
+ function groom(pixelsPerMetre){
   const detail=MathUtils.smoothstep(pixelsPerMetre,low,high)
   for(const {mesh,cards,minimum} of patches){
    mesh.setDrawRange(0,6*Math.round(cards*(minimum+(1-minimum)*detail)))
   }
  }
+ if(transport)groom.update=transport.update
+ return groom
 }
 
 // The browser composites the canvas with premultiplied sRGB. The studio

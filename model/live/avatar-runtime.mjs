@@ -167,7 +167,7 @@ function makeRig(gltf,version) {
   }
   if(o.isMesh && !o.material?.isMToonMaterial)o.castShadow=o.receiveShadow=!illustrated
  })
- const groom=binding.fur&&fitFur(binding.fur)
+ const groom=binding.fur&&fitFur(binding.fur,bone('hips'))
  const hasFur=!!groom
  // Four visible fingers can share the standard ring and little finger
  // chains. Older files store the same hints under the original keys.

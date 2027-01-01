@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
 import sleeve from '../model/live/arm-poses.json' with {type:'json'}
 import elbow from '../model/live/elbow-poses.json' with {type:'json'}
-import {profileKey} from '../model/live/avatar-profile.mjs'
+import {profileKey,validFibreCards,validFibreTransport} from '../model/live/avatar-profile.mjs'
 
 const tiger={
  torso:[['upperChest',.298],['chest',.271],['spine',.262],['hips',.287]],
@@ -36,6 +36,31 @@ function occluders(){
  ])
 }
 
+// The groom exporter owns the display ranges and optical parameters.
+// Check its references against the current glTF without rewriting the effect.
+function exportedGroom(doc){
+ const profile=doc.extras?.[profileKey]
+ const entries=profile?.effects?.filter(e=>e.id==='fibre-cards')
+ const fur=entries?.[0]
+ if(profile?.version!==1||entries?.length!==1||fur.version!==1||!validFibreCards(fur))
+  throw Error('Missing or invalid fibre-cards profile. Rebuild the groom before packaging.')
+ const primitive=i=>doc.meshes[doc.nodes[i]?.mesh]?.primitives[0]
+ for(const [i] of fur.patches){
+  const p=primitive(i),a=p?.attributes
+  if(!a||!doc.accessors[a.COLOR_0]||!doc.accessors[a.TEXCOORD_0]||!doc.accessors[a.NORMAL]||
+     doc.accessors[p.indices]?.count%6!==0||
+     (fur.coverage==='vertex-alpha'&&doc.accessors[a.COLOR_0].type!=='VEC4'))
+   throw Error('Invalid fibre patch at node '+i)
+ }
+ const t=fur.transport,bed=t?.undercoat
+ if(t&&!validFibreTransport(t))throw Error('Invalid fibre transport')
+ if(bed&&(!Array.isArray(bed)||!bed.length||bed.length>12||new Set(bed).size!==bed.length||
+    bed.some(i=>!Number.isInteger(i)||fur.patches.some(p=>p[0]===i)||
+     !doc.accessors[primitive(i)?.attributes.COLOR_0])))
+  throw Error('Invalid undercoat nodes')
+ return fur
+}
+
 export function authorProfile(doc,style){
  const effects=[]
  const add=(id,data={})=>effects.push({id,version:1,...data})
@@ -49,9 +74,7 @@ export function authorProfile(doc,style){
  if(style==='tiger'){
   add('arm-clearance',tiger)
   add('framing',{across:[.742,1.28,.595],faceHeight:.674,faceLift:.012,faceDepth:.084})
-  add('fibre-cards',{patches:meshes.filter(i=>
-   doc.materials[mesh(i).primitives[0].material].name==='Tiger • Guard hair'
-  ).map(i=>[i,({head:.54,body:.37})[doc.nodes[i].extras?.tigerGroom]??1]),detail:[200,940]})
+  effects.push(exportedGroom(doc))
   add('spring-floor',{height:.047})
  }else if(style==='graydog'){
   add('arm-clearance',{...dog,fitPreview:true})

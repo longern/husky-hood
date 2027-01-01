@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {Quaternion,Vector3} from 'three'
 import {inspectVRM,loadRig} from '../model/live/avatar-runtime.mjs'
+import {profileKey} from '../model/live/avatar-profile.mjs'
+import {authorProfile} from '../scripts/avatar-profiles.mjs'
+import {createFibreVolume} from '../model/live/fibre-transport.mjs'
 import {parseVRMA,bindRotations} from '../model/live/vrma.mjs'
 import {createTabletop} from '../model/live/quadruped.mjs'
 import {limitPawFlexion} from '../model/live/hand-motion.mjs'
@@ -15,6 +18,7 @@ async function motion(name){
 const src=readFileSync(new URL('../live/S18-Tiger-1.0.vrm',import.meta.url))
 const bytes=src.buffer.slice(src.byteOffset,src.byteOffset+src.byteLength)
 const doc=JSON.parse(src.subarray(20,20+src.readUInt32LE(12)))
+const groom=doc.extras[profileKey].effects.find(e=>e.id==='fibre-cards')
 
 test('white tiger is a self-contained articulated VRM, including its groom and tail',()=>{
  assert.equal(inspectVRM(bytes),'1.0')
@@ -40,7 +44,13 @@ test('white tiger is a self-contained articulated VRM, including its groom and t
   for(const name of ['Whisker pads','Whisker fringe','Cheeks','Chin','Chin fringe','Tongue','Mouth'])assert.ok(binds(key).includes(name))
  }
  const joints=doc.skins[0].joints
- for(const {mesh} of doc.nodes.filter(n=>n.extras?.tigerGroom)){
+ assert.deepEqual(authorProfile(doc,'tiger'),doc.extras[profileKey])
+ const custom=structuredClone(groom)
+ custom.detail[1]+=100
+ const repacked=authorProfile({...doc,extras:{[profileKey]:{version:1,effects:[custom]}}},'tiger')
+ assert.deepEqual(repacked.effects.find(e=>e.id==='fibre-cards'),custom)
+ for(const [i] of groom.patches){
+  const {mesh}=doc.nodes[i]
   const p=doc.meshes[mesh].primitives[0],a=p.attributes
   const material=doc.materials[p.material]
   assert.ok(material.doubleSided&&material.alphaMode==='MASK')
@@ -128,11 +138,22 @@ test('white tiger can blink, speak and gaze independently at both groom densitie
    assert.ok(a.distanceTo(b)<1e-6,'upper lip at '+i)
   }
  }
+ // The transport field follows the complete groom, never the LOD prefix.
+ const fur=['Crown_fringe','Pelt_fringe','Chin_fringe'].map(name=>[mesh(name)])
+ assert.equal(typeof rig.groom.update,'function')
+ const {volume,update}=createFibreVolume(fur,rig.bone('hips'),groom.transport.span,true)
+ t.after(()=>volume.dispose())
+ update()
+ const version=volume.version,rest=volume.image.data.slice()
+ assert.ok(rest.some(Boolean))
  for(const name of ['Crown_fringe','Pelt_fringe']){
   const g=mesh(name).geometry,index=g.index
-  rig.groom(180)
-  assert.ok(g.drawRange.count<index.count&&g.drawRange.count>index.count*.32)
-  assert.equal(g.drawRange.count%6,0)
+  const minimum=groom.patches.find(([i])=>doc.nodes[i].name.replaceAll(' ','_')===name)[1]
+  rig.groom(groom.detail[0])
+  update()
+  assert.equal(volume.version,version)
+  assert.ok(g.drawRange.count>0&&g.drawRange.count<index.count)
+  assert.equal(g.drawRange.count,6*Math.round(index.count/6*minimum))
   // Entire pelt is represented even in the reduced prefix.
   const ys=g.attributes.position
   let low=Infinity,high=-Infinity
@@ -141,10 +162,20 @@ test('white tiger can blink, speak and gaze independently at both groom densitie
    low=Math.min(low,y);high=Math.max(high,y)
   }
   assert.ok(high-low>(name==='Crown_fringe'?.37:1.4))
-  rig.groom(1250)
+  rig.groom(groom.detail[1])
   assert.equal(g.index,index)
   assert.equal(g.drawRange.count,index.count)
  }
+ rig.bone('head').rotation.y+=.35
+ rig.update(0)
+ rig.vrm.scene.updateMatrixWorld(true)
+ update()
+ assert.ok(!volume.image.data.every((x,i)=>x===rest[i]))
+ const turned=volume.image.data.slice(),chin=mesh('Chin_fringe')
+ const jaw=chin.morphTargetDictionary.open
+ chin.morphTargetInfluences[jaw]=1-chin.morphTargetInfluences[jaw]
+ update()
+ assert.ok(!volume.image.data.every((x,i)=>x===turned[i]))
 })
 
 test('thick paws relax inwards, flex without bottoming out, and plant on both sides',async t=>{

@@ -154,7 +154,7 @@ def tooth_warp(tooth):
 
 def mouth(model, coat):
     plush = model.velvet
-    salmon = model.material("Tiger • Rose nose", roughness=.33)
+    salmon = model.material("Tiger • Rose nose", roughness=.38)
     materials = model.doc["materials"]
     materials[salmon]["pbrMetallicRoughness"]["baseColorTexture"] = (
         materials[plush]["pbrMetallicRoughness"]["baseColorTexture"])

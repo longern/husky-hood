@@ -3,12 +3,14 @@ from io import BytesIO
 import json
 from pathlib import Path
 import struct
+from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
 
 from mesh import colors
 from coat import velvet_map
+from groom import bake_groom, fibre_profile
 from mitts import finger_origins
 
 LIVE = Path(__file__).resolve().parents[3] / "live"
@@ -136,7 +138,7 @@ class Avatar:
         pbr = {"baseColorFactor": [*colors(tint), 1], "roughnessFactor": roughness, "metallicFactor": 0}
         mat = {"name": name, "pbrMetallicRoughness": pbr}
         if cutout:
-            mat.update(doubleSided=True, alphaMode="MASK", alphaCutoff=.43)
+            mat.update(doubleSided=True, alphaMode="MASK", alphaCutoff=.31)
         if image is not None:
             buffer = BytesIO()
             Image.fromarray(image).save(buffer, "PNG")
@@ -182,7 +184,7 @@ class Avatar:
                     {key: d[keep] for key, d in dn.items()})
         self.groups.setdefault((name, mat), []).append(part)
 
-    def emit(self, name, mat, parts):
+    def prepare(self, name, parts):
         order = None
         if name in ("Crown fringe", "Pelt fringe"):
             # Each card owns four vertices and six indices. Interleave
@@ -219,21 +221,30 @@ class Avatar:
         assert np.isfinite(p).all() and np.allclose(np.linalg.norm(normal, axis=1), 1, atol=1e-5), name
         assert weights.min() >= 0 and weights.max() <= 255
         assert np.min(uv) >= 0 and np.max(uv) <= 1
-        attrs = {"POSITION": self.accessor(p*.001, limits=True, target=34962),
-                 "NORMAL": self.accessor(normal, target=34962),
-                 "JOINTS_0": self.accessor(joints, "u1", target=34962),
-                 "WEIGHTS_0": self.accessor(weights, "u1", True, target=34962)}
-        if "baseColorTexture" in self.doc["materials"][mat]["pbrMetallicRoughness"]:
-            attrs["TEXCOORD_0"] = self.accessor(np.rint(uv*65535), "<u2", True, target=34962)
+        color = None
         if parts[0][5] is not None:
             tint = np.clip(join(5), 0, 1)
-            attrs["COLOR_0"] = self.accessor(np.rint(np.column_stack((tint, np.ones(len(p))))*255),
-                                            "u1", True, target=34962)
+            color = np.rint(np.column_stack((tint, np.ones(len(p))))*255).astype("u1")
+        return SimpleNamespace(p=(p*.001).astype("<f4"), n=normal.astype("<f4"), color=color,
+                               uv=np.rint(uv*65535).astype("<u2"), tri=tri, is_head=is_head,
+                               joints=joints.astype("u1"), weights=weights.astype("u1"),
+                               ordered=order is not None)
+
+    def emit(self, name, mat, parts, batch):
+        is_head = batch.is_head
+        attrs = {"POSITION": self.accessor(batch.p, limits=True, target=34962),
+                 "NORMAL": self.accessor(batch.n, target=34962),
+                 "JOINTS_0": self.accessor(batch.joints, "u1", target=34962),
+                 "WEIGHTS_0": self.accessor(batch.weights, "u1", True, target=34962)}
+        if "baseColorTexture" in self.doc["materials"][mat]["pbrMetallicRoughness"]:
+            attrs["TEXCOORD_0"] = self.accessor(batch.uv, "<u2", True, target=34962)
+        if batch.color is not None:
+            attrs["COLOR_0"] = self.accessor(batch.color, "u1", True, target=34962)
         primitive = {"attributes": attrs, "material": mat,
-                     "indices": self.accessor(tri, "<u4" if len(p) >= 65536 else "<u2", target=34963)}
+                     "indices": self.accessor(batch.tri, "<u4" if len(batch.p) >= 65536 else "<u2", target=34963)}
         node = len(self.nodes)
         self.nodes.append({"name": name, "mesh": len(self.doc["meshes"]), "skin": 0})
-        if order is not None:
+        if batch.ordered:
             self.nodes[-1]["extras"] = {"tigerGroom": "head" if is_head else "body"}
         self.doc["scenes"][0]["nodes"].append(node)
         mesh = {"name": name, "primitives": [primitive]}
@@ -263,8 +274,18 @@ class Avatar:
             "node": node, "type": "thirdPersonOnly" if is_head else "both"})
 
     def save(self, path):
+        # Bake on the assembled, skinned surfaces in exported coordinates
+        # before assigning buffer offsets, so card removal leaves no holes.
+        batches = {name: self.prepare(name, parts) for (name, _), parts in self.groups.items()}
+        if len(batches) != len(self.groups):
+            raise ValueError("Mesh names must be unique across materials")
+        if any(name.endswith(" fringe") for name in batches):
+            bake_groom(batches, self.fiber_bounds)
         for (name, mat), parts in self.groups.items():
-            self.emit(name, mat, parts)
+            self.emit(name, mat, parts, batches[name])
+        fur = fibre_profile(self.nodes)
+        if fur:
+            self.doc["extras"] = {"men.pupplay.avatar": {"version": 1, "effects": [fur]}}
         for section in self.vrm["expressions"].values():
             for key, value in section.items():
                 assert value["morphTargetBinds"], key

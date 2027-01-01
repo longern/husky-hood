@@ -115,7 +115,10 @@ export async function createStage(canvas,width,signal,lost){
  studio=createStudio(renderer,scene,width)
  const studioQueue=remote?measureStudioQueue(backend.device.queue):null
  scene.add(ground)
- scene.onBeforeRender=()=>rig.prepareDraw?.()
+ scene.onBeforeRender=()=>{
+  rig.prepareDraw?.()
+  rig.groom?.update?.(backend)
+ }
  function pose(mode='stand',harness=false){
   const {bone,expr}=rig
   const setArm=rig.fitPreview?rig.fitArm:rig.setArm

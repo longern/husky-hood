@@ -7,66 +7,96 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.ndimage import map_coordinates, gaussian_filter
 
-from mesh import unit, xyz, ease, mix, srgb, colors
+from mesh import unit, ease, srgb, colors
 
 WHITE, INK, GOLD = map(colors, ("fff9ee", "16151c", "ffab07"))
 
 
-def plush_tile(rng, tile):
-    """Crimped guard hairs gathered into small, overlapping locks."""
-    y, x = np.mgrid[:256, :144]
-    y = (y-5)/246
-    cover = np.zeros_like(y)
-    value = np.ones_like(y)
-    sweep = rng.uniform(-12, 12)
-    # Each lock has a common bend but loose filaments of different
-    # lengths and colour. Split ends soften the alpha-tested VRM too.
-    for centre in np.linspace(-42, 42, 5):
-        end = .61*centre+rng.uniform(-12, 12)
-        peak = rng.uniform(.74, 1.04)
-        kink, phase = rng.uniform(2, 6), rng.uniform(0, 2*np.pi)
-        for i in range(5):
-            height = min(.993, peak*rng.uniform(.78, 1.08))
-            t = np.clip(y/height, 0, 1)
-            root, tip = centre+rng.uniform(-9, 9), end+rng.normal(0, 6)
-            line = 72+root*(1-t)+tip*t+sweep*np.sin(4*y)
-            line += kink*np.sin(8*y+phase)+1.4*np.sin(14*y+rng.uniform(0,6))
-            width = rng.uniform(1.04, 2.21)*(1-.81*t**1.54)
-            alpha = np.exp(-((line-x)/width)**2)*ease(height, height-.18, y)
-            value = np.where(alpha > cover, rng.uniform(.83, 1.), value)
-            cover += (1-cover)*alpha
-    tile[:, :, :3] = np.rint(255*value[:, :, None])
-    tile[:, :, 3] = np.rint(255*cover*ease(-.01, .13, y))
-
-
 def fiber_atlas():
-    """Body and face share a single sampler, each using two rows."""
-    rng = np.random.default_rng(538)
-    atlas = np.zeros((4*256, 4*144, 4), dtype='u1')
-    for i in range(16):
-        tile = atlas[i//4*256:i//4*256+256, i%4*144:i%4*144+144]
-        if i >= 8:
-            plush_tile(rng, tile)
-            continue
-        y, x = np.mgrid[0:256, 0:144]
-        y = (y-5)/246
-        alpha = np.zeros_like(y)
-        value = np.ones_like(y)*.97
-        curl = rng.uniform(-1, 1)*12
-        for _ in range(19):
-            anchor = rng.uniform(-50, 50)
-            height = min(.995, rng.uniform(.60, 1.05)-.07*abs(anchor)/55)
-            t = np.clip(y/height, 0, 1)
-            tip = .64*anchor+rng.normal(0, 11)
-            phase = rng.uniform(0, 6)
-            line = 72+anchor*(1-t)+tip*t+curl*np.sin(4*y)+3*np.sin(6*t+phase)
-            width = rng.uniform(1.22, 2.47)*(1-.83*t**1.73)
-            cover = np.exp(-((line-x)/width)**2)*ease(height, height-.21, y)
-            value = np.where(cover > alpha, rng.uniform(.93, 1), value)
-            alpha = 1-(1-alpha)*(1-cover)
-        tile[:, :, :3] = (255*value[:, :, None]).astype('u1')
-        tile[:, :, 3] = np.rint(255*alpha*ease(-.01, .16, y)).astype('u1')
-    return atlas
+    """Neutral white fibres. Store only coverage in the atlas, pigment in COLOR_0."""
+    state = 14123
+
+    def rand(a, b):
+        nonlocal state
+        state = (1664525*state+1013904223) % 2**32
+        return a+(b-a)*(state/2**32)
+
+    def jitter():
+        return sum(rand(-.5, .5) for _ in range(4))*1.732
+
+    atlas = np.full((1024, 576, 4), 255, dtype="u1")
+    bounds = []
+    y = (np.arange(256)-3.5)/247
+    x = np.arange(3, 141)[None, :]+.5
+    for tile in range(16):
+        face = tile >= 8
+        groups = 6 if face else 4
+        alpha = np.zeros((256, 144))
+        wind = (-1 if tile % 2 == 0 else 1)*rand(.052, .122)
+        wavelength, angle, centre = rand(4.6, 6.3), rand(-.75, .75), .5+rand(-.022, .022)
+        drag = np.sin(np.pi*y)
+        arc = wind*(np.sin(wavelength*y+angle)*.81+drag*.5)
+        for group in range(groups):
+            s = (group+.5)/groups-.5
+            start, end = rand(-.025, .025)+s*.77, s*.48+rand(-.05, .05)
+            height = rand(.82, .997)-abs(s)*.11
+            kink, phase, chord = rand(-.037, .037), rand(0, 6.28), rand(-.012, .012)
+            rand(0, 1)  # Preserve the lock sequence used during grooming.
+            for i in range(8 if face else 10):
+                loose = i == 0
+                length = np.clip(height+jitter()*.072-(0 if loose else .025), .5, 1)
+                root = start+jitter()*.037*(1.6 if loose else 1)
+                tip = end+jitter()*(.052 if loose else .021)
+                thickness = rand(.70, 1.89)*(.65 if loose else 1)
+                fuzz, bend = rand(0, 6.28), rand(-.026, .026)
+                rand(0, 1)
+                jitter()
+                t = y/length
+                offset = arc+kink*np.sin(8*y+phase)+chord*np.cos(15*y+phase)+bend*np.sin(np.pi*t)
+                pos = centre+root*(1-t)+tip*t+offset*drag+(.011 if face else .006)*np.sin(13*y+fuzz)
+                width = thickness*np.maximum(.01, .93-.78*t*t)
+                a = np.exp(-((x-144*pos[:, None])/width[:, None])**2)
+                a *= (.86*np.clip(y/.18, 0, 1)*np.clip((length-y)/.19, 0, 1))[:, None]
+                a[a < .004] = 0
+                alpha[:, 3:141] += a*(1-alpha[:, 3:141])
+        row, col = tile//4*256, tile%4*144
+        atlas[row:row+256, col:col+144, 3] = np.rint(255*alpha)
+        # Narrow the geometry and its UVs to the occupied trapezoid. Two
+        # spare texels keep filtering intact when the camera pulls back.
+        yy, xx = np.nonzero(alpha > .011)
+        slopes = np.arange(-55, 55.5, .5)
+        def edge(sign):
+            coord = sign*(xx+(sign > 0))
+            outside = np.full(256, -np.inf)
+            np.maximum.at(outside, yy, coord)
+            base = (outside[:, None]-np.arange(256)[:, None]*slopes/256).max(0)
+            best = np.argmin(base+.5*slopes)
+            ends = (base[best]+np.array([0, slopes[best]])+2)*sign/144
+            return np.clip(ends, .006, .994)
+        bounds.append(np.column_stack((edge(-1), edge(1))).ravel())
+    return atlas, np.array(bounds)
+
+
+def pile_grain(rng, p, flow, length):
+    """Convert pile lengths in millimetres to UV footprints via the surface metric."""
+    dv, du = np.gradient(p, axis=(0, 1))
+    def dot(a, b):
+        return (a*b).sum(-1)
+    a, b, c = dot(du, du), dot(du, dv), dot(dv, dv)
+    det = np.maximum(a*c-b*b, .0001)
+    pu, pv = dot(du, flow), dot(dv, flow)
+    sx, sy = (c*pu-b*pv)/det, (a*pv-b*pu)/det
+    window = (length*.52+2).clip(2.5, 19)/np.maximum(1, np.hypot(sx, sy))
+    gain = np.sqrt((length/16).clip(.02, 1))*np.minimum(np.maximum(.0001, a*c)**(-.125), 1)
+    h, w = length.shape
+    y, x = np.mgrid[:h, :w]
+    grain = 0
+    for scale, fraction, weight in ((.36, .36, .048), (.78, .72, .030), (1.85, 1, .020)):
+        noise = gaussian_filter(rng.standard_normal((h, w)), scale)
+        q = sum(map_coordinates(noise, [y+t*window*sy, x+t*window*sx], order=1, mode="reflect")
+                for t in np.linspace(-fraction/2, fraction/2, 11))
+        grain += weight*(q-q.mean())/max(q.std(), .0001)
+    return grain*gain
 
 
 def grain_field(rng, h, w, du, dv):
@@ -86,7 +116,8 @@ class Coat:
         self.model, self.scale = model, scale
         self.rng = np.random.default_rng(891)
         self.patches = []
-        self.fibers = model.material("Tiger • Guard hair", image=fiber_atlas(), cutout=True)
+        atlas, model.fiber_bounds = fiber_atlas()
+        self.fibers = model.material("Tiger • Guard hair", image=atlas, cutout=True)
         self.count = 0
 
     def patch(self, grid, bone, paint, groom, size, density, group="Pelt", *, plush=False):
@@ -97,12 +128,10 @@ class Coat:
         # markings and protruding hairs aligned, including around the ears.
         u, v = np.meshgrid(np.linspace(0, 1, w), np.linspace(0, 1, h))
         p = grid.surface(u.ravel(), v.ravel()).reshape(h, w, 3)
-        dv, du = np.gradient(p, axis=(0, 1))
         direction, length, *_ = groom(p.reshape(-1, 3), u.ravel(), v.ravel())
         direction = np.broadcast_to(direction, (w*h, 3))
-        d = direction.reshape(h, w, 3)
-        axis = unit(xyz((unit(du)*d).sum(-1), (unit(dv)*d).sum(-1), 0))
-        grain = grain_field(rng, h, w, axis[..., 0], axis[..., 1])
+        grain = pile_grain(rng, p, unit(direction).reshape(h, w, 3),
+                           np.broadcast_to(length, (w*h,)).reshape(h, w))
         if plush:
             # Short nap on the rounded mitts. Avoid streaks where the
             # UVs converge behind a bent fingertip.
@@ -126,6 +155,8 @@ class Coat:
         a, b, c = rest[grid.tri].swapaxes(0, 1)
         area = .5*np.linalg.norm(np.cross(b-a, c-a), axis=1)
         count = round(area.sum()*.01*density*self.scale)
+        if count <= 0:
+            return
         face = grid.tri[rng.choice(len(area), count, p=area/area.sum())]
         t = rng.random((count, 2))
         t[t.sum(-1) > 1] = 1-t[t.sum(-1) > 1]

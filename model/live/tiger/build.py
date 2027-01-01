@@ -1,4 +1,4 @@
-"""Rebuild the White Tiger from source. Run with Python, numpy, scipy and Pillow."""
+"""Rebuild the White Tiger from source. Requires NumPy, SciPy, Pillow and a C++17 compiler for fur."""
 import argparse
 from pathlib import Path
 import numpy as np
@@ -16,6 +16,8 @@ def build():
     parser.add_argument("--density", type=float, default=1., help="Scale the number of guard hairs")
     parser.add_argument("--portrait", action="store_true", help="Only build the head for sculpt reviews")
     args = parser.parse_args()
+    if not np.isfinite(args.density) or args.density < 0:
+        parser.error("--density must be a non-negative finite number")
     model = Avatar()
     fur = Coat(model, args.density)
     head(model, fur)
