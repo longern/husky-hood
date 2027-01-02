@@ -175,8 +175,13 @@ function makeRig(gltf,version) {
  const foot=vrm.humanoid.getRawBoneNode('leftFoot').userData
  const mitt=complete&&(hand.fingerPockets===4||hand.tigerMitt===true)
  const points=foot.footSupport??foot.tigerSole
- const sole=Array.isArray(points)&&points.length>0&&points.length<=512&&
+ let sole=Array.isArray(points)&&points.length>0&&points.length<=512&&
   points.every(p=>Array.isArray(p)&&p.length===3&&p.every(Number.isFinite))?points:undefined
+ const weights=foot.footSupportToeWeights
+ if(sole&&Array.isArray(weights)&&weights.length===sole.length&&
+    weights.every(w=>Number.isFinite(w)&&w>=0&&w<=1)){
+  sole=sole.map((p,i)=>[...p,weights[i]])
+ }
  if(binding.floor!=null&&vrm.springBoneManager){
   // The room floor belongs to this stage. The moving body colliders,
   // including both thighs, travel with the exported spring chain.

@@ -6,10 +6,35 @@ skin weights, so the fur moves without rebuilding geometry during a live take.
 from types import SimpleNamespace
 import numpy as np
 from scipy.ndimage import map_coordinates, gaussian_filter
+from scipy.spatial import cKDTree
 
 from mesh import unit, ease, srgb, colors
 
 WHITE, INK, GOLD = map(colors, ("fff9ee", "16151c", "ffab07"))
+
+
+def four_weights(binding):
+    indices = np.argpartition(-binding, 3, axis=1)[:, :4]
+    weights = np.take_along_axis(binding, indices, axis=1)
+    return indices, weights/weights.sum(axis=1, keepdims=True)
+
+
+def follow_surface(grid, skin, binding, footprint, normal, guard):
+    """Let low pile follow the cloth across a crease. Longer tips slide more."""
+    distance, near = cKDTree(grid.p).query(footprint, k=4)
+    align = np.maximum(0., (normal[:, None]*grid.n[near]).sum(axis=-1))
+    kernel = align**4/(4+distance**2)
+    influence = kernel/np.maximum(1e-8, kernel.sum(axis=1, keepdims=True))
+    # Rigid patches move as one. At the exact centre of a hinge the
+    # blended rotation already shortens the lock, so let its tip slide.
+    dominant = binding.max(axis=1, keepdims=True)
+    overlap = (1-dominant)*np.maximum(0., dominant-.5)
+    influence *= overlap*(2.2-.75*guard)
+    tips = binding*(1-influence.sum(axis=1, keepdims=True))
+    indices, weights = skin
+    np.add.at(tips, (np.arange(len(tips))[:, None, None], indices[near]),
+              weights[near]*influence[..., None])
+    return four_weights(tips)
 
 
 def fiber_atlas():
@@ -41,7 +66,12 @@ def fiber_atlas():
             start, end = rand(-.025, .025)+s*.77, s*.48+rand(-.05, .05)
             height = rand(.82, .997)-abs(s)*.11
             kink, phase, chord = rand(-.037, .037), rand(0, 6.28), rand(-.012, .012)
-            rand(0, 1)  # Preserve the lock sequence used during grooming.
+            curl = rand(-1, 1)
+            if not face:
+                # Loose guide tufts in the outer coat. Stagger their tips
+                # instead of ending four similar locks at the same height.
+                end = .84*end+.036*curl
+                height -= max(0, .11*curl)
             for i in range(8 if face else 10):
                 loose = i == 0
                 length = np.clip(height+jitter()*.072-(0 if loose else .025), .5, 1)
@@ -49,11 +79,18 @@ def fiber_atlas():
                 tip = end+jitter()*(.052 if loose else .021)
                 thickness = rand(.70, 1.89)*(.65 if loose else 1)
                 fuzz, bend = rand(0, 6.28), rand(-.026, .026)
-                rand(0, 1)
-                jitter()
+                fan, lift = rand(-1, 1), jitter()
+                if not face:
+                    flyaway = i%5 == 0
+                    length = np.clip(length+.050*lift+(.094 if flyaway else 0), .42, 1)
+                    tip += fan*(.077 if flyaway else .022)
+                    bend += lift*.024
+                    thickness *= .77 if flyaway else 1.06
                 t = y/length
                 offset = arc+kink*np.sin(8*y+phase)+chord*np.cos(15*y+phase)+bend*np.sin(np.pi*t)
                 pos = centre+root*(1-t)+tip*t+offset*drag+(.011 if face else .006)*np.sin(13*y+fuzz)
+                if not face:
+                    pos += (.023*np.sin(5*t+phase)+.007*np.sin(10*t+fuzz))*t
                 width = thickness*np.maximum(.01, .93-.78*t*t)
                 a = np.exp(-((x-144*pos[:, None])/width[:, None])**2)
                 a *= (.86*np.clip(y/.18, 0, 1)*np.clip((length-y)/.19, 0, 1))[:, None]
@@ -120,7 +157,7 @@ class Coat:
         self.fibers = model.material("Tiger • Guard hair", image=atlas, cutout=True)
         self.count = 0
 
-    def patch(self, grid, bone, paint, groom, size, density, group="Pelt", *, plush=False):
+    def patch(self, grid, bone, paint, groom, size, density, group="Pelt", *, plush=False, padding=None):
         """Size in texels. Density is clusters per square centimetre."""
         rng = self.rng
         w, h = size
@@ -136,6 +173,8 @@ class Coat:
             # Short nap on the rounded mitts. Avoid streaks where the
             # UVs converge behind a bent fingertip.
             grain *= .33+.51*ease(.05, .53, v)
+        elif group == "Pelt":
+            grain *= 1+.46*ease(17, 45, np.broadcast_to(length, (w*h,)).reshape(h, w))
         jitter = np.minimum(np.asarray(length).reshape(-1, 1)*.48, 18)
         points = p.reshape(-1, 3)-unit(direction)*jitter*np.clip(.45-2*grain.reshape(-1, 1), -.25, 1.25)
         c = paint(points, u.ravel(), v.ravel())
@@ -144,6 +183,25 @@ class Coat:
         skin = self.model.weights(bone, len(grid.p))
         self.patches.append((group, grid, skin, image))
         if self.scale > 0:
+            if padding:
+                assert grid.wrap and group == "Pelt"
+                pile, travel, bottom, top = padding
+                # A closed cap can omit vertices at its first pole. Only
+                # bind complete cross sections, leaving the seam pinned.
+                count, grid.skip = divmod(len(grid.p), grid.cols+1)
+                assert np.allclose(grid.u[grid.skip:].reshape(count, -1), np.linspace(0, 1, grid.cols+1))
+                # Keep axial resolution at bending joints, with fewer
+                # masses around narrow panels and along short mitts.
+                sections = grid.p[grid.skip:].reshape(count, grid.cols+1, 3)
+                circumference = np.linalg.norm(np.diff(sections, axis=1), axis=2).sum(1).max()
+                length = np.linalg.norm(np.diff(sections, axis=0), axis=2).sum(0).mean()
+                samples = [min(16, max(8, 4*round(circumference/225))),
+                           min(18, max(8, int(np.ceil(length/42))))]
+                grid.panel = dict(cols=grid.cols, rows=count-1, samples=samples, pile=pile,
+                                  travel=travel, margins=[bottom, top])
+                self.model.panels.append(grid.panel)
+                grid.slot = len(self.model.panels)
+                grid.pile = panel_coords(grid, grid.u, grid.v)
             self.grow(grid, skin, paint, groom, density, group, plush=plush)
 
     def grow(self, grid, skin, paint, groom, density, group, targets=None, guide=None, *, plush=False):
@@ -178,9 +236,8 @@ class Coat:
         binding = np.zeros((count, len(self.model.origin)))
         np.add.at(binding, (np.arange(count)[:, None, None], joints[face]),
                   weights[face]*blend[..., None])
-        indices = np.argpartition(-binding, 3, axis=1)[:, :4][keep]
-        weights = np.take_along_axis(binding[keep], indices, axis=1)
-        weights /= weights.sum(axis=1, keepdims=True)
+        binding = binding[keep]
+        roots = four_weights(binding)
         p, normal, uv, flow, length, loft, width = (
             item[keep] for item in (p, normal, uv, flow, length, loft, width))
         count = len(p)
@@ -192,6 +249,17 @@ class Coat:
         # facing planes at the roots by anchoring just below the base coat.
         drift = rng.normal(0, .15, (count, 1))
         lean = rng.normal(0, .13, (count, 1))
+        layered = group == "Pelt" and not plush
+        if layered:
+            # Short bottom fibres lie together, long guard hairs emerge
+            # at a steeper angle and occupy narrower ribbons. Stratify the
+            # existing samples so both layers survive the mobile draw range.
+            pile = ease(18, 38, length)[:, None]
+            guard = ease(.01, .125, lean)
+            drift *= 1-pile*(.43-.24*guard)
+            lean = lean*(1-.55*pile)+pile*(.21*guard-.084)
+            width = width*(1+pile[:, 0]*(.09-.29*guard[:, 0]))
+            length = length*(1+pile[:, 0]*(.29*guard[:, 0]-.065))
         tangent = unit(tangent + drift*across)
         radial = np.maximum(.16, loft[:, None]+lean)
         direction = unit(tangent+normal*radial)
@@ -221,9 +289,12 @@ class Coat:
             end = end*(1-.39*gather)
         pos = np.stack([root-half*across, root+half*across, tip-end, tip+end], axis=1)
         # Use comb normals, not the normals of individual card triangles.
+        if hasattr(grid, "pile_normal"):
+            normal = unit(.34*normal+.66*interp(grid.pile_normal)[keep])
         n = unit(normal+.05*tangent+.048*rng.normal(size=normal.shape))
         norm = unit(n[:, None]+across[:, None]*np.array([-.13, .13, -.09, .09])[None, :, None])
-        tint = paint(p, *uv.T)
+        dye = interp(rest)[keep] if group == "Pelt" and rest is not grid.p else p
+        tint = paint(dye, *uv.T)
         tint = np.broadcast_to(tint, p.shape) * rng.uniform(.92, 1.05, (count, 1))
         root_tone = .88 if group in ("Crown", "Chin", "Whisker") else .76
         if plush:
@@ -237,12 +308,21 @@ class Coat:
         tri = 4*np.arange(count)[:, None]+[0, 1, 2, 1, 3, 2]
         strand = SimpleNamespace(p=pos.reshape(-1, 3), n=norm.reshape(-1, 3),
                                  uv=tex.reshape(-1, 2), tri=tri.reshape(-1, 3))
+        if hasattr(grid, "slot"):
+            # Material coordinates are independent of the fibre texture atlas.
+            # The root and tip stay attached to the same patch of backing.
+            strand.pile = panel_coords(grid, *uv.T).repeat(4, axis=0)
         # The short nap on the brows and muzzle follows its moving base,
         # including when the mouth and smile shapes overlap.
         offsets = {key: interp(delta)[keep].repeat(4, axis=0)
                    for key, delta in (targets or {}).items()}
-        self.model.add(group+" fringe", self.fibers, strand,
-                       (indices.repeat(4, axis=0), weights.repeat(4, axis=0)), tint.reshape(-1, 3), offsets)
+        ribbon = tuple(a.repeat(4, axis=0) for a in roots)
+        if layered:
+            footprint = p+tangent*np.minimum(reach*.82, 36)
+            ends = follow_surface(grid, skin, binding, footprint, normal, guard)
+            for data, tail in zip(ribbon, ends):
+                data.reshape(-1, 4, 4)[:, 2:] = tail[:, None]
+        self.model.add(group+" fringe", self.fibers, strand, ribbon, tint.reshape(-1, 3), offsets)
 
     def finish(self):
         # Pack patches by shelf. Four-texel gutters protect the first mips.
@@ -264,18 +344,30 @@ class Coat:
                 collar=grid.collar
                 collar.uv=collar.uv*[w-1,h-1]+[x+4.5,y+4.5]
         atlas = np.zeros((height, width, 3), dtype="u1")
+        start = 0
         for _, grid, _, image, x, y in entries:
             h, w = image.shape[:2]
             atlas[y:y+h+8, x:x+w+8] = np.pad(image, ((4,4),(4,4),(0,0)), mode="edge")
             grid.uv /= [width, height]
         mat = self.model.material("Tiger • Undercoat", image=atlas)
         for group, grid, skin, *_ in entries:
+            if group == "Pelt":
+                if hasattr(grid, "panel"):
+                    grid.panel["start"] = start+grid.skip
+                start += len(grid.p)
             self.model.add(group, mat, grid, skin)
             if hasattr(grid,"collar"):
                 collar=grid.collar
                 collar.uv/=[width,height]
                 self.model.add("Cheeks",mat,collar,targets=collar.targets)
         print(f"Groom · {self.count:,} clusters · {width} × {height} undercoat")
+
+
+def panel_coords(grid, u, v):
+    """Panel UV and one-based slot. Slide and lift are added after grooming."""
+    first = grid.v[grid.skip]
+    t = np.clip((v-first)/(1-first), 0, 1)
+    return np.stack(np.broadcast_arrays(u*255, t*255, grid.slot, 0), axis=1).round().astype("u1")
 
 
 def velvet_map():

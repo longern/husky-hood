@@ -87,7 +87,7 @@ export function createTabletop(rig,clip){
  rig.update(0)
  rig.vrm.scene.updateMatrixWorld(true)
  const {samples,radius,slope,depth}=measurePlant(rig,bone)
- const support=footSupport(true,[],samples)
+ const support=footSupport(true,[],samples,bone)
  const floor=()=>Math.min(support(feet[0],0),support(feet[1],1))
  const minY=joint=>joint.getWorldPosition(v).y
  function solve(adjust,error,lo,hi){

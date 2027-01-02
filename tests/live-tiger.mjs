@@ -6,9 +6,11 @@ import {inspectVRM,loadRig} from '../model/live/avatar-runtime.mjs'
 import {profileKey} from '../model/live/avatar-profile.mjs'
 import {authorProfile} from '../scripts/avatar-profiles.mjs'
 import {createFibreVolume} from '../model/live/fibre-transport.mjs'
+import {createPadding} from '../model/live/fibre-padding.mjs'
 import {parseVRMA,bindRotations} from '../model/live/vrma.mjs'
 import {createTabletop} from '../model/live/quadruped.mjs'
 import {limitPawFlexion} from '../model/live/hand-motion.mjs'
+import {footSupport} from '../model/live/flex.mjs'
 import {relaxedArm} from '../model/live/elbow.js'
 async function motion(name){
  const b=readFileSync(new URL('../docs/motions/'+name+'.vrma',import.meta.url))
@@ -49,6 +51,8 @@ test('white tiger is a self-contained articulated VRM, including its groom and t
  custom.detail[1]+=100
  const repacked=authorProfile({...doc,extras:{[profileKey]:{version:1,effects:[custom]}}},'tiger')
  assert.deepEqual(repacked.effects.find(e=>e.id==='fibre-cards'),custom)
+ custom.padding.panels[0].start=Number.MAX_SAFE_INTEGER
+ assert.throws(()=>authorProfile({...doc,extras:{[profileKey]:{version:1,effects:[custom]}}},'tiger'),/padding/)
  for(const [i] of groom.patches){
   const {mesh}=doc.nodes[i]
   const p=doc.meshes[mesh].primitives[0],a=p.attributes
@@ -138,7 +142,7 @@ test('white tiger can blink, speak and gaze independently at both groom densitie
    assert.ok(a.distanceTo(b)<1e-6,'upper lip at '+i)
   }
  }
- // The transport field follows the complete groom, never the LOD prefix.
+ // The transport field follows the complete groom at every draw range.
  const fur=['Crown_fringe','Pelt_fringe','Chin_fringe'].map(name=>[mesh(name)])
  assert.equal(typeof rig.groom.update,'function')
  const {volume,update}=createFibreVolume(fur,rig.bone('hips'),groom.transport.span,true)
@@ -154,10 +158,12 @@ test('white tiger can blink, speak and gaze independently at both groom densitie
   assert.equal(volume.version,version)
   assert.ok(g.drawRange.count>0&&g.drawRange.count<index.count)
   assert.equal(g.drawRange.count,6*Math.round(index.count/6*minimum))
-  // Entire pelt is represented even in the reduced prefix.
+  // The last layer stays visible as shorter fibres appear beneath it.
+  const {start,count:drawn}=g.drawRange
+  assert.equal(start+drawn,index.count)
   const ys=g.attributes.position
   let low=Infinity,high=-Infinity
-  for(let i=0;i<g.drawRange.count;i+=6){
+  for(let i=start;i<start+drawn;i+=6){
    const y=ys.getY(index.getX(i))
    low=Math.min(low,y);high=Math.max(high,y)
   }
@@ -176,6 +182,40 @@ test('white tiger can blink, speak and gaze independently at both groom densitie
  chin.morphTargetInfluences[jaw]=1-chin.morphTargetInfluences[jaw]
  update()
  assert.ok(!volume.image.data.every((x,i)=>x===turned[i]))
+})
+
+test('a folded sleeve flattens the pile, displaces filling and recovers after release',async t=>{
+ globalThis.self=globalThis
+ globalThis.createImageBitmap=async()=>({width:32,height:32,close(){}})
+ globalThis.ProgressEvent??=class extends Event {}
+ const rig=await loadRig(bytes)
+ t.after(()=>rig.dispose())
+ const {scene}=rig.vrm
+ const base=scene.getObjectByName('Pelt'),fringe=scene.getObjectByName('Pelt_fringe')
+ assert.ok(base.material.positionNode&&fringe.material.positionNode)
+ const pad=createPadding({...groom.padding,base})
+ t.after(pad.dispose)
+ const {data}=pad.field.image
+ function bend(angle,dt){
+  rig.reset()
+  rig.setArm('left',1,.72,.15,angle,0,0,0,.1,0)
+  rig.update(0)
+  scene.updateMatrixWorld(true)
+  pad.update(dt)
+ }
+ bend(.1,0)
+ const rest=data.slice()
+ bend(2.18,0)
+ // The first half stores signed backing offset and relative pile compression.
+ const fold=data.findIndex((h,i)=>i<data.length/2&&i%4===0&&h<rest[i]-15&&data[i+1]>rest[i+1]+128)
+ assert.ok(fold>=0)
+ assert.ok(data.some((h,i)=>i<data.length/2&&i%4===0&&h>rest[i]+15))
+ const pressed=data[fold+1]
+ bend(.1,1/30)
+ assert.ok(rest[fold+1]<data[fold+1]&&data[fold+1]<pressed)
+ for(let i=0;i<30;i++)pad.update(1/30)
+ assert.deepEqual(data,rest)
+ assert.equal(pad.update(1/30),false)
 })
 
 test('thick paws relax inwards, flex without bottoming out, and plant on both sides',async t=>{
@@ -203,6 +243,22 @@ test('thick paws relax inwards, flex without bottoming out, and plant on both si
    assert.ok(curl>2&&curl<2.73)
   }
  }
+ // Bending the toes changes the support height even at a fixed ankle.
+ rig.reset()
+ const support=footSupport(true,[],rig.sole,bone)
+ const foot=bone('leftFoot'),flat=support(foot,0)
+ bone('leftToes').rotateX(.2)
+ rig.update(0)
+ vrm.scene.updateMatrixWorld(true)
+ const height=support(foot,0)
+ assert.ok(height<flat-.02)
+ let tip=Infinity
+ for(const name of ['Paw_soles','Claws','Pelt']){
+  const m=vrm.scene.getObjectByName(name),pos=m.geometry.attributes.position
+  for(let i=0;i<pos.count;i++)if(pos.getY(i)<.25&&pos.getX(i)>0)
+   tip=Math.min(tip,m.getVertexPosition(i,point).applyMatrix4(m.matrixWorld).y)
+ }
+ assert.ok(Math.abs(height-tip)<.0015,`predicted ${height}, skinned ${tip}`)
  const tabletop=createTabletop(rig,await motion('tabletop'))
  for(const yaw of [0,.41,-.52]){
   rig.reset()

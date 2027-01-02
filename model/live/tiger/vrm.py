@@ -61,6 +61,7 @@ class Avatar:
         self.doc["skins"] = [{"name": "White Tiger", "skeleton": 0, "joints": list(range(len(self.nodes))),
                               "inverseBindMatrices": self.accessor(ibm.reshape(-1, 16), "<f4")}]
         self.groups = {}
+        self.panels = []
         self.velvet = self.material("Tiger • Velvet nap", image=velvet_map())
 
     def rig(self, spring):
@@ -149,6 +150,21 @@ class Avatar:
         self.doc["materials"].append(mat)
         return len(self.doc["materials"])-1
 
+    def fabric(self, name, roughness, tint="ffffff", sheen=None):
+        """Share the fine nap across fabrics with different surface finishes."""
+        index = self.material(name, tint, roughness)
+        materials = self.doc["materials"]
+        mat = materials[index]
+        mat["pbrMetallicRoughness"]["baseColorTexture"] = (
+            materials[self.velvet]["pbrMetallicRoughness"]["baseColorTexture"])
+        if sheen:
+            extension = "KHR_materials_sheen"
+            if extension not in self.doc["extensionsUsed"]:
+                self.doc["extensionsUsed"].append(extension)
+            color, width = sheen
+            mat["extensions"] = {extension: {"sheenColorFactor": color, "sheenRoughnessFactor": width}}
+        return index
+
     def weights(self, bones, n):
         if isinstance(bones, str):
             bones = {bones: 1}
@@ -182,19 +198,24 @@ class Avatar:
             part = (*attributes, reindex.reshape(-1, 3),
                     {key: d[keep] for key, d in targets.items()},
                     {key: d[keep] for key, d in dn.items()})
+        if name in ("Pelt", "Pelt fringe"):
+            pile = getattr(grid, "pile", None)
+            if pile is None:
+                pile = np.zeros((len(part[0]), 4), dtype="u1")
+            part = (*part, pile)
         self.groups.setdefault((name, mat), []).append(part)
 
     def prepare(self, name, parts):
         order = None
         if name in ("Crown fringe", "Pelt fringe"):
             # Each card owns four vertices and six indices. Interleave
-            # patches so every prefix covers the whole groom without
+            # patches so each density band covers the whole groom without
             # storing additional LOD meshes, copies or index buffers.
             n = sum(len(p[0]) for p in parts)//4
             assert all(len(p[0]) % 4 == 0 and not p[7] for p in parts)
             cards = np.concatenate([np.arange(i, n, 32) for i in range(32)])
             if name == "Crown fringe":
-                # Low-detail prefixes must include the ear and cheek tips.
+                # The low-detail suffix must include the ear and cheek tips.
                 # In each density band, comb from deep layers outwards so
                 # the outer locks cover the undercoat in a blended viewer.
                 centres = np.concatenate([p[0] for p in parts]).reshape(n, 4, 3).mean(axis=1)
@@ -228,7 +249,8 @@ class Avatar:
         return SimpleNamespace(p=(p*.001).astype("<f4"), n=normal.astype("<f4"), color=color,
                                uv=np.rint(uv*65535).astype("<u2"), tri=tri, is_head=is_head,
                                joints=joints.astype("u1"), weights=weights.astype("u1"),
-                               ordered=order is not None)
+                               ordered=order is not None,
+                               pile=join(9) if self.panels and len(parts[0]) > 9 else None)
 
     def emit(self, name, mat, parts, batch):
         is_head = batch.is_head
@@ -240,6 +262,8 @@ class Avatar:
             attrs["TEXCOORD_0"] = self.accessor(batch.uv, "<u2", True, target=34962)
         if batch.color is not None:
             attrs["COLOR_0"] = self.accessor(batch.color, "u1", True, target=34962)
+        if batch.pile is not None:
+            attrs["_PILE"] = self.accessor(batch.pile, "u1", True, target=34962)
         primitive = {"attributes": attrs, "material": mat,
                      "indices": self.accessor(batch.tri, "<u4" if len(batch.p) >= 65536 else "<u2", target=34963)}
         node = len(self.nodes)
@@ -283,7 +307,8 @@ class Avatar:
             bake_groom(batches, self.fiber_bounds)
         for (name, mat), parts in self.groups.items():
             self.emit(name, mat, parts, batches[name])
-        fur = fibre_profile(self.nodes)
+        slide = getattr(batches.get("Pelt fringe"), "slide", None)
+        fur = fibre_profile(self.nodes, self.panels, slide)
         if fur:
             self.doc["extras"] = {"men.pupplay.avatar": {"version": 1, "effects": [fur]}}
         for section in self.vrm["expressions"].values():

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 
 import numpy as np
+from scipy.cluster.vq import kmeans2, vq
 from scipy.ndimage import map_coordinates
 from scipy.spatial import cKDTree
 
@@ -14,18 +15,24 @@ from mesh import ease, unit
 BED = {"Crown": .35, "Cheeks": .27, "Pelt": .51}
 # Minimum draw fractions apply only to the two interleaved card buffers.
 # Expression-controlled tufts always use their complete index range.
-MINIMUM = {"Crown fringe": .50, "Pelt fringe": .29}
+MINIMUM = {"Crown fringe": .41, "Pelt fringe": .22}
 
 
-def fibre_profile(nodes):
+def fibre_profile(nodes, panels, slide):
     meshes = [(i, node["name"]) for i, node in enumerate(nodes) if "mesh" in node]
     patches = [[i, MINIMUM.get(name, 1)] for i, name in meshes if name.endswith(" fringe")]
     if not patches:
         return None
-    return {"id": "fibre-cards", "version": 1, "patches": patches, "detail": [258, 1620],
-            "transport": {"undercoat": [i for i, name in meshes if name in BED],
-                          "span": 2.45, "occlusion": .9, "scatter": .9},
-            "coverage": "vertex-alpha"}
+    profile = {"id": "fibre-cards", "version": 1, "patches": patches, "detail": [258, 1620],
+               "transport": {"undercoat": [i for i, name in meshes if name in BED],
+                             "span": 2.45, "occlusion": .9, "scatter": .9},
+               "coverage": "vertex-alpha", "range": "suffix"}
+    if panels and slide:
+        ids = {name: i for i, name in meshes}
+        profile["padding"] = {"base": ids["Pelt"], "fringe": ids["Pelt fringe"],
+                              "panels": panels, "slide": slide, "floor": 0,
+                              "recovery": .085, "frequency": 6.2}
+    return profile
 
 
 def norm(v):
@@ -123,8 +130,8 @@ def visibility(bake, meshes, head, collar=False):
     return out
 
 
-def comb(key, batch, flux, noise):
-    """Deflect tips with a shared flow field and bake low-frequency shading."""
+def comb(key, batch, noise):
+    """Deflect tips with a shared flow field and return its shading gradients."""
     def field(p, scale, offset):
         coords = np.array([3.12, 28.95, 52.31])*(1+offset)+p/scale
         return map_coordinates(noise, coords.T, mode="grid-wrap", order=1)/.556
@@ -152,19 +159,29 @@ def comb(key, batch, flux, noise):
     roll = np.tanh(.50*field(mid, scale*2.9, 8)+.45*stream(scale*1.15, 7))
     rise = np.tanh(.58*f+.35*g+.28*broad)
     strength = .42 if short else 1.
-    if not head:
-        # Comb the descending chest fibres away from the raised bib.
-        x, y, z = root.T
-        bib = np.clip((z-80)/50, 0, 1)*np.exp(-(x/197)**4)
-        sweep = np.sin((y-1145)*.016)*.44+.15*np.sin((y-940)*.027)
-        roll += np.tanh(x/45)*sweep*bib*np.sign(a[:, 0])
-
     limit = np.clip((length-8)/28, 0, 1)*(.80 if head else 1)*strength
-    sway = (.22*roll+.048*g)*limit*1.73
-    lift = .115*rise*limit*1.73
+    sway = (.22*roll+.048*g)*limit*(1.73 if head else .99)
+    lift = rise*limit*(.199 if head else .089)
+    if not head:
+        # Gather tips toward the ridges of the same field along the nap.
+        offset = a*(scale*.33)
+        slope = np.tanh(field(mid+offset, scale, 4.8)-field(mid-offset, scale, 4.8))
+        sway += .19*slope*limit
+        lift += .045*f*limit
     delta = (a*sway[:, None]+n*lift[:, None])*length[:, None]
     xyz[:, 2:] += delta[:, None]*.001
+    angle = stream(scale*.76, 4.1)
+    smooth = (a*np.tanh(.48*angle+.45*roll)[:, None]*.35+
+              t*np.tanh(.55*rise+.46*field(mid, scale*1.3, 11))[:, None]*.24)
+    if not head:
+        smooth -= .29*a*(slope*limit)[:, None]
+    value = 1+.72*strength*(.077*f+.035*g+.058*broad)
+    return strength*smooth, value, rise
 
+
+def shade_pile(key, batch, flux, groom):
+    smooth, value, rise = groom
+    short = key not in MINIMUM
     # Light pile returns more indirect light. Keep bright tips distinct
     # from roots even in a standard viewer with no volume support.
     col = batch.color.reshape(-1, 4, 4)
@@ -176,17 +193,20 @@ def comb(key, batch, flux, noise):
     ao1 = .85+.04*warm+.22*(.25*m+.75*end)
     ambient = np.stack([ao0, ao0, ao1, ao1], axis=1)
     ambient = 1+scatter*(ambient-1)*(.80 if short else 1)
-    value = 1+.72*strength*(.077*f+.035*g+.058*broad)
     fres = (1-np.clip(lin[:, 0].sum(1)*1.45, 0, 1))[:, None, None]
     tone = lin*ambient[:, :, None]*value[:, None, None]
     rim = np.array([.003, .003, .009, .009])[:, None]*np.array([.86, .98, 1.08])
     tone += fres*rim*scatter*(.89+.58*rise[:, None, None])
     col[:, :, :3] = np.rint(255*np.clip(tone, 0, 1))
     bent = flux[:, 0, 1:]*.30+flux[:, 1, 1:]*.50+flux[:, 2, 1:]*.20
-    angle = stream(scale*.76, 4.1)
-    smooth = (a*np.tanh(.48*angle+.45*roll)[:, None]*.35+
-              t*np.tanh(.55*rise+.46*field(mid, scale*1.3, 11))[:, None]*.24)
-    base[:] = unit(base+(bent*.83+strength*smooth)[:, None]*1.20)
+    base = batch.n.reshape(-1, 4, 3)
+    if key == "Pelt fringe":
+        # Keep the broad light wrap on the backing. The long tips turn
+        # toward the shared lock tangent while roots retain its normal.
+        fall = np.array([.19, .19, .84, .84])
+        base[:] = unit(base+bent[:, None]+smooth[:, None]*fall[None, :, None])
+    else:
+        base[:] = unit(base+(bent*.83+smooth)[:, None]*1.20)
 
 
 def shade_bed(key, batch, flux):
@@ -229,14 +249,49 @@ def prune(key, batch, visibility):
     keep = (visibility[:, :, 0].max(1) > (.022 if body else .052)) | (extent < 12)
     if body:
         keep |= (abs(root[:, 0]) > .25) | (root[:, 1] > 1.395) | (root[:, 1] < .90)
-        strength = .96-.20*ease(38, 70, extent)
-        p[:, 2:] += ((root-p[:, 2:].mean(1))*(1-strength[:, None]))[:, None]
     assert batch.ordered
     assert np.array_equal(batch.tri.reshape(-1, 6), np.arange(len(p))[:, None]*4+[0, 1, 2, 1, 3, 2])
-    vertices = np.repeat(keep, 4)
+    ids = np.flatnonzero(keep)
+    if body:
+        # Composite short nap before the guard hairs. Repeat the order in
+        # each density band so the smallest draw range retains both layers.
+        n = unit(batch.n.reshape(-1, 4, 3).mean(1))
+        lift = ((p[:, 2:].mean(1)-root)*n).sum(axis=1)
+        cuts = np.linspace(0, 1-MINIMUM[key], 5)[1:]
+        bands = np.split(ids, np.rint(len(ids)*cuts).astype(int))
+        ids = np.concatenate([b[np.argsort(lift[b], kind="stable")] for b in bands])
+        if batch.pile is not None:
+            batch.pile = batch.pile.reshape(-1, 4, 4)[ids].reshape(-1, 4)
+    vertices = (ids[:, None]*4+np.arange(4)).ravel()
     for attr in ("p", "n", "uv", "joints", "weights", "color"):
         setattr(batch, attr, getattr(batch, attr)[vertices])
-    batch.tri = batch.tri[:6*int(keep.sum())]
+    batch.tri = batch.tri[:6*len(ids)]
+
+
+def bake_slide(batch):
+    """Bend long guards along their actual grain, without another vertex stream."""
+    packed = batch.pile.reshape(-1, 4, 4)
+    p = batch.p.reshape(-1, 4, 3).astype(float)
+    d = p[:, 2:].mean(1)-p[:, :2].mean(1)
+    n = unit(batch.n.reshape(-1, 4, 3).mean(1))
+    # On flattening a tuft of height h and length L, its projection t
+    # grows by L-t = h²/(L+t). Store the slide per unit of lost height.
+    h = np.clip((d*n).sum(1), 0, .08)*(packed[:, 0, 2] != 0)
+    packed[:, 2:, 3] = np.rint(h[:, None]*(255/.08))
+    tangent = d-h[:, None]*n
+    slide = unit(tangent)*np.minimum(.64, h/np.maximum(1e-6, norm(d)+norm(tangent)))[:, None]
+    # Use the upper four bits of the panel byte for a small direction
+    # table. Weight longer guards more heavily, keeping slot zero still.
+    active = h > .004
+    if active.sum() < 16:
+        return [[0., 0., 0.]]
+    weight = np.clip((h[active]/.010)**2, 1, 12).astype(int)
+    samples = np.repeat(slide[active], weight, axis=0)
+    centres = kmeans2(samples, 15, minit="++", seed=21)[0]
+    table = np.vstack(([0., 0., 0.], centres)).round(5)
+    indices = vq(slide, table)[0]
+    packed[:, 2:, 2] |= (indices[:, None] << 4).astype("u1")
+    return table.tolist()
 
 
 def filter_pile(batch):
@@ -276,6 +331,16 @@ def filter_pile(batch):
 
 
 def bake_groom(meshes, bounds):
+    noise = np.random.default_rng(3117319).normal(size=(80, 80, 80))
+    # Use the actual layered, combed geometry for both visibility passes.
+    # Keep the portrait's existing visibility and morph calibration intact.
+    if "Pelt fringe" in meshes:
+        body = meshes["Pelt fringe"]
+        groom = comb("Pelt fringe", body, noise)
+        p = body.p.reshape(-1, 4, 3)
+        span = p[:, 2:].mean(1)-p[:, :2].mean(1)
+        trim = .04+.15*ease(38, 70, norm(span)*1000)
+        p[:, 2:] -= (span*trim[:, None])[:, None]
     with tempfile.TemporaryDirectory() as directory:
         bake = load_baker(directory)
         flux = visibility(bake, meshes, head=True)
@@ -283,17 +348,19 @@ def bake_groom(meshes, bounds):
         if "Pelt fringe" in meshes:
             safe["Pelt fringe"] = visibility(bake, meshes, head=False)["Pelt fringe"]
             flux.update(visibility(bake, meshes, head=False, collar=True))
-    noise = np.random.default_rng(3117319).normal(size=(80, 80, 80))
     contacts = {"Nose": .16, "Eye sockets": .18, "Chin": .37, "Whisker pads": .50,
                 "Paw pads": .28, "Claws": .28}
     for key, samples in flux.items():
         batch = meshes[key]
         if key.endswith(" fringe"):
-            comb(key, batch, samples, noise)
+            field = groom if key == "Pelt fringe" else comb(key, batch, noise)
+            shade_pile(key, batch, samples, field)
             crop(batch, bounds)
             if key in safe:
                 prune(key, batch, safe[key])
             filter_pile(batch)
+            if batch.pile is not None:
+                batch.slide = bake_slide(batch)
         elif key in BED:
             shade_bed(key, batch, samples)
         elif key in contacts and batch.color is not None:

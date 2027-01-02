@@ -75,19 +75,6 @@ def mitt_weights(side, pocket, height):
     return weights
 
 
-def pad_material(model):
-    # Reuse the existing fine velvet weave, with its own warmer tint and
-    # a broader specular lobe than the nose leather. Soles stay dark.
-    mat = model.material("Tiger • Blush minky", roughness=.48)
-    m = model.doc["materials"]
-    m[mat]["pbrMetallicRoughness"]["baseColorTexture"] = (
-        m[model.velvet]["pbrMetallicRoughness"]["baseColorTexture"])
-    model.doc["extensionsUsed"].append("KHR_materials_sheen")
-    m[mat]["extensions"] = {"KHR_materials_sheen": {
-        "sheenColorFactor": [.39, .27, .25], "sheenRoughnessFactor": .64}}
-    return mat
-
-
 def closed_curve(points):
     return CubicSpline(np.linspace(0, 1, len(points)+1), [*points, points[0]], bc_type="periodic")
 
@@ -105,7 +92,7 @@ def cap(grid, *poles):
     for pole in poles:
         faces = faces[np.sum(grid.v[faces] == pole, axis=1) < 2]
     used, indices = np.unique(faces.ravel(), return_inverse=True)
-    return SimpleNamespace(surface=grid.surface, tri=indices.reshape(-1, 3),
+    return SimpleNamespace(surface=grid.surface, cols=grid.cols, wrap=grid.wrap, tri=indices.reshape(-1, 3),
                            p=grid.p[used], n=grid.n[used], uv=grid.uv[used],
                            u=grid.u[used], v=grid.v[used])
 
@@ -219,7 +206,8 @@ def hand(model, coat, sign, side, nails, blush):
         cols = 56 if main else 36
         cover = cap(Grid(cols, 28, shell, flip=sign < 0), 0)
         coat.patch(cover, binding(cover), paint, groom,
-                   (300, 156) if main else (174, 112), 2.1 if main else 1.94, plush=True)
+                   (300, 156) if main else (174, 112), 2.1 if main else 1.94, plush=True,
+                   padding=(.009, .012, .15, .25) if main else None)
 
         # Fine flyaways along the rolled hem soften the transition to
         # the much shorter nap on the pressed, pink side.
@@ -263,7 +251,7 @@ def hand(model, coat, sign, side, nails, blush):
                 [1, *place(x0+dx, y0+dy, zc+(23 if thumb else 16))]]
         g = cap(tube(path, 19, 17, radius), 0, 1)
         # Same end weights as the fingertip so the claw root stays seated.
-        model.add("Claws", nails, g, mitt_weights(side, pocket, y0+dy))
+        model.add("Claws", nails, g, mitt_weights(side, pocket, y0+dy), color=1.)
 
     pocket_pair(None)
     for pocket in POCKETS:

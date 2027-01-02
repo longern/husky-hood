@@ -152,17 +152,10 @@ def tooth_warp(tooth):
 
 def mouth(model, coat):
     plush = model.velvet
-    salmon = model.material("Tiger • Rose nose", roughness=.38)
-    materials = model.doc["materials"]
-    materials[salmon]["extensions"] = {"KHR_materials_sheen": {
-        "sheenColorFactor": [.30,.16,.14], "sheenRoughnessFactor": .47}}
+    salmon = model.fabric("Tiger • Rose nose", .38, sheen=([.30, .16, .14], .47))
     ivory = model.material("Tiger • Milk teeth", "fffaf1", .47)
-    cavity = model.material("Tiger • Inner mouth")
-    pink = model.material("Tiger • Tongue", roughness=.72)
-    # Reuse the neutral nap texture for the fabric inside the mouth.
-    for cloth in (salmon, pink, cavity):
-        materials[cloth]["pbrMetallicRoughness"]["baseColorTexture"] = (
-            materials[plush]["pbrMetallicRoughness"]["baseColorTexture"])
+    cavity = model.fabric("Tiger • Inner mouth", .92)
+    pink = model.fabric("Tiger • Tongue", .72)
     from types import SimpleNamespace
     from inset import panel, closest
     upper, cap = panel(LIP_STEPS)

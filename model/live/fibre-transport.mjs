@@ -6,7 +6,7 @@ import {normalWorldGeometry,positionWorld,texture3D,uniform,vec3} from 'three/ts
 const size=32, plane=size*size, samples=4096
 const strides=[0,1,size,size+1,plane,plane+1,plane+size,plane+size+1]
 
-// Stratify on the full index buffer, never on a changing LOD prefix.
+// Stratify on the full index buffer, never on the current draw range.
 // Projected area accounts for different length/width distributions.
 function representatives(patches,scale,coverage){
  const total=patches.reduce((sum,[o])=>sum+o.geometry.index.count/3,0)
@@ -147,7 +147,7 @@ export function createFibreVolume(patches,anchor,span,coverage=false){
 
 export function fibreTransport(patches,anchor,{span,occlusion,scatter},coverage){
  const {update,volume,centre}=createFibreVolume(patches,anchor,span,coverage)
- function diffuse(nap,light,key,direct,edge){
+ function shade(nap,light,key,direct){
   const n=normalWorldGeometry
   const st=positionWorld.sub(centre).div(span).add(.5).toVar()
   const near=texture3D(volume,st.add(n.mul(1.1/size))).level(0).toVar()
@@ -157,18 +157,22 @@ export function fibreTransport(patches,anchor,{span,occlusion,scatter},coverage)
   // The backing already includes a static root shadow. Roll off the
   // faint tail of the footprint before accumulating extra occlusion.
   const density=near.a.sub(.09).div(.91).clamp().toVar()
-  const blocked=density.mul(density.add(.25)).mul(occlusion*.73).toVar()
-  const shadow=ray.a.mul(.95*occlusion)
-  const visible=light.sub(light.sub(direct).mul(blocked)).sub(direct.mul(shadow)).toVar()
-  if(!scatter)return nap.mul(visible)
+  const blocked=density.mul(density.add(.55)).mul(occlusion*.64).toVar()
+  const shadow=ray.a.mul(.95*occlusion).toVar()
+  const incident=light.sub(direct.mul(shadow)).toVar()
+  const visible=incident.mul(blocked.oneMinus()).toVar()
+  const transmission=shadow.oneMinus().mul(blocked.oneMinus())
+  if(!scatter)return {diffuse:nap.mul(visible),transmission}
   // Each collision sends at most half the energy back into the coat.
   // With a local fibre density d, the repeated series q + q² + ...
   // stays bounded by 1 and naturally vanishes in empty space.
-  const q=nap.clamp().sqrt().mul(density).mul(.5).toVar()
+  const q=nap.clamp().sqrt().mul(density).mul(.36).add(near.rgb.mul(.14)).toVar()
   const gain=q.div(q.oneMinus()).mul(scatter)
-  const ambient=vec3(1.02,1.015,1).add(n.y.mul(.087)).add(edge.mul(.25))
-  const indirect=ambient.mul(blocked.mul(.63).oneMinus()).add(near.rgb.mul(.18))
-  return nap.mul(visible.add(indirect.sub(visible).mul(gain)))
+  // Only redirected light can return. The last flight back to the
+  // surface must still escape the layer above the scattering event.
+  const returnPath=blocked.mul(-.65).add(1)
+  const diffuse=nap.mul(visible.add(light.sub(visible).mul(gain).mul(returnPath)))
+  return {diffuse,transmission}
  }
  function lining(nap){
   const st=positionWorld.sub(centre).div(span).add(.5)
@@ -177,5 +181,5 @@ export function fibreTransport(patches,anchor,{span,occlusion,scatter},coverage)
   const fill=local.rgb.mul(.095).add(lost.mul(.32)).mul(nap.clamp().sqrt()).mul(scatter)
   return vec3(lost.oneMinus()).add(fill)
  }
- return {update,diffuse,lining,dispose:()=>volume.dispose()}
+ return {update,shade,lining,dispose:()=>volume.dispose()}
 }

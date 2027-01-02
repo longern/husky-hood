@@ -15,12 +15,28 @@ const ink=m=>m?.isMToonMaterial||m?.isMToonNodeMaterial
 
 export function validFibreCards(fur){
  return list(fur?.patches,24)&&tuple(fur.detail,2,1,8000)&&fur.detail[0]<fur.detail[1]&&
+  (fur.range===undefined||fur.range==='prefix'||fur.range==='suffix')&&
   fur.patches.every(p=>tuple(p,2,0,65535)&&Number.isInteger(p[0])&&p[1]>=.1&&p[1]<=1)&&
   distinct(fur.patches.map(p=>p[0]))
 }
 
 export function validFibreTransport(t){
  return range(t?.span,.25,8)&&range(t.occlusion,0,1)&&range(t.scatter,0,1)
+}
+
+export function validPadding(p,vertices){
+ return Number.isInteger(vertices)&&list(p?.panels,8)&&range(p.recovery,.02,.5)&&
+  list(p.slide,16)&&p.slide.every(v=>tuple(v,3,-1,1)&&Math.hypot(...v)<=1)&&
+  range(p.frequency,2,20)&&(p.floor===undefined||range(p.floor,-2,2))&&
+  p.panels.every((panel,i)=>{
+   const {start,cols,rows,samples,pile,travel,margins}=panel??{}
+   return Number.isInteger(start)&&start>=0&&Number.isInteger(cols)&&range(cols,8,512)&&
+    Number.isInteger(rows)&&range(rows,8,512)&&start+(cols+1)*(rows+1)<=vertices&&
+    tuple(samples,2,6,18)&&samples.every(Number.isInteger)&&samples[0]<=cols&&samples[1]<=rows&&
+    range(pile,.001,.06)&&range(travel,.001,.04)&&tuple(margins,2,.01,.5)&&
+    p.panels.slice(0,i).every(prev=>prev.start+(prev.cols+1)*(prev.rows+1)<=start||
+     start+(cols+1)*(rows+1)<=prev.start)
+  })
 }
 
 function validGarment({sleeve,elbow,prefix}){
@@ -100,7 +116,7 @@ export function bindProfile(gltf,bone,complete){
   const patches=group(fur.patches.map(p=>p[0]))
   if(patches?.every(o=>o.material?.map&&o.geometry.attributes.color&&o.geometry.attributes.uv&&
    o.geometry.attributes.normal&&o.geometry.index?.count%6===0)){
-   result.fur={detail:fur.detail,patches:patches.map((o,i)=>[o,fur.patches[i][1]])}
+   result.fur={detail:fur.detail,range:fur.range,patches:patches.map((o,i)=>[o,fur.patches[i][1]])}
    if(fur.coverage==='vertex-alpha'&&patches.every(o=>o.geometry.attributes.color.itemSize===4))result.fur.coverage=true
    const t=fur.transport
    if(validFibreTransport(t)&&(t.occlusion||t.scatter)&&patches.every(o=>o.isSkinnedMesh&&o.skeleton&&
@@ -110,6 +126,17 @@ export function bindProfile(gltf,bone,complete){
     const bed=group(t.undercoat,12)
     if(bed?.every(o=>!patches.includes(o)&&physical(o)&&o.geometry.attributes.color&&o.geometry.attributes.normal)){
      result.fur.undercoat=bed
+     const p=fur.padding,base=mesh(p?.base),fringe=mesh(p?.fringe)
+     if(bed.includes(base)&&patches.includes(fringe)&&[base,fringe].every(o=>{
+      const {position,normal,_pile,skinIndex,skinWeight}=o.geometry.attributes
+      return o.isSkinnedMesh&&o.skeleton&&position?.itemSize===3&&normal?.itemSize===3&&
+       normal.count===position.count&&
+       _pile?.itemSize===4&&_pile.count===position.count&&_pile.normalized&&
+       _pile.array instanceof Uint8Array&&skinWeight?.itemSize===4&&skinIndex?.itemSize===4&&
+       skinIndex.count===position.count&&skinWeight.count===position.count
+     })&&validPadding(p,base.geometry.attributes.position.count)){
+      result.fur.padding={...p,base,fringe}
+     }
     }
    }
   }

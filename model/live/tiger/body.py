@@ -1,7 +1,7 @@
 """Plush suit panels and the wrapped markings of the white tiger."""
 import numpy as np
 
-from mesh import PI, Grid, xyz, curve, ease, mix, skin, sphere, tube, colors
+from mesh import PI, Grid, xyz, curve, ease, mix, skin, unit, tube
 from coat import WHITE, INK, GOLD
 
 # Profile section tables for a padded, relaxed silhouette. Coordinates are
@@ -13,6 +13,60 @@ torso = curve([
     [1457, 164, 136, -9], [1516, 134, 123, -2], [1590, 121, 112, 0],
     [1655, 92, 79, 4], [1679, 4, 4, 3]
 ])
+
+
+def yoke(p):
+    """A continuous signed stripe across the chest, scapula and sleeve cap."""
+    x, y, z = p.T
+    x = abs(x)
+    front = ease(-65, 65, z)
+    r = x/229
+    # Intersect the ascending collar and the stripe wrapping the arm.
+    # Round off the turn so that a single guard hair can span the join.
+    collar = 1300+80*r+16*r*r+16*ease(60, 175, x)+(54-16*ease(50, 155, x))*(1-front)
+    chest = (y-collar)*.90
+    arm = (228+.46*(y-1378)-18*front-x)*.92
+    radius = 29
+    band = np.minimum(chest, arm)-np.maximum(0, radius-abs(chest-arm))**2/(4*radius)
+    return mix(WHITE, mix(GOLD, INK, ease(21, 29, band)), ease(-29, -21, band))
+
+
+def shoulder_flow(p):
+    x = p[:, 0]
+    sweep = ease(88, 225, abs(x))
+    return xyz(np.sign(x)*(.28+.72*sweep), -.96+.90*sweep, -.1*np.sin(x*.022)**2)
+
+
+def round_yoke(grid):
+    """Lift the seam onto a soft union, keeping the underside of the sleeve free."""
+    x, y, _ = grid.p.T
+    joint = (abs(x) > 129) & (abs(x) < 305) & (y > 1270) & (y < 1520)
+    p = grid.p[joint]
+
+    def fields(q):
+        x, y, z = q.T
+        w, d, centre = torso(y).T
+        chest = (np.hypot(x/w, (z-centre)/d)-1)*d
+        up, out, w, d = arm_shape(abs(x)).T
+        cap = (np.hypot((y-up)/w, (z-out)/d)-1)*d
+        return np.stack((chest, cap), axis=-1)
+
+    # The gradient of a smooth union gives a common normal at the seam.
+    # Restrict the transfer to the length of the pile. Buried faces keep
+    # their own normals for when the upper arm rotates away.
+    chest, cap = fields(p).T
+    gradient = np.stack([fields(p+axis)-fields(p-axis) for axis in np.eye(3)], axis=-1)
+    a, b = unit(gradient).transpose(1, 0, 2)
+    radius = 62
+    target = unit(mix(a, b, np.clip(.5+(chest-cap)/(2*radius), 0, 1)))
+    distance = np.maximum(abs(chest), abs(cap))
+    zone = ease(1270, 1350, p[:, 1])*ease(130, 161, abs(p[:, 0]))
+    height = zone*np.maximum(0, radius-distance)**2/(4*radius)
+    if not hasattr(grid, "groom_rest"):
+        grid.groom_rest = grid.p.copy()
+    grid.p[joint] += height[:, None]*target
+    w = zone*ease(radius, 12, distance)
+    grid.n[joint] = unit(mix(grid.n[joint], target, w))
 
 
 def trunk(coat):
@@ -27,15 +81,10 @@ def trunk(coat):
     def paint(p, u, v):
         x, y, z = p.T
         x = abs(x)
-        r = x/229
         front = ease(-22, 20, z)
-        collar = 1306+80*r+16*r*r+54*(1-front)
-        yoke = ease(collar-34, collar-27, y)
-        neck = ease(collar+17, collar+26, y)
         # The cream throat tapers into the central point of the black yoke.
         bib = ease(42, 32, x-.55*(y-1360))*front*ease(1317, 1339, y)
-        chevron = mix(GOLD, INK, neck)
-        col = mix(WHITE, chevron, yoke*(1-bib))
+        col = mix(yoke(p), WHITE, bib)
         col = mix(col, GOLD, ease(38, 31, abs(x)+.73*abs(y-1183-.62*x))*front)
         col = mix(col, GOLD, ease(75, 63, x+.72*abs(y-1002))*front)
         bib_tip = ease(40, 30, abs(y-1347-.87*x))*ease(91, 35, x)*front
@@ -65,7 +114,10 @@ def trunk(coat):
     def comb(p, u, v):
         x, y, z = p.T
         tuft = np.exp(-((y-1385)/101)**2-(x/81)**2)*ease(0, 96, z)
-        d = xyz(-.14*np.sign(x)*ease(20, 180, abs(x))+.095*np.sin(y*.04), -1, .07*np.cos(x*.043))
+        flare = np.exp(-((y-1285)/120)**2)-.55*np.exp(-((y-1090)/145)**2)
+        d = xyz(.43*np.tanh(x/72)*flare, -1, -.13*ease(70, 210, abs(x)))
+        clavicle = ease(1235, 1380, y)*ease(65, 160, abs(x))
+        d = mix(d, shoulder_flow(p), clavicle)
         # Shorten the pile under the moving chin. Longer locks start
         # just below the throat and fall down over the upper chest.
         jaw = ease(1379, 1452, y)*ease(48, 120, z)*ease(118, 75, abs(x))
@@ -73,13 +125,33 @@ def trunk(coat):
         # and narrow only those cards so that turning the shorter nape
         # never pulls the dark collar tips through the white undercoat.
         lining = ease(1505, 1551, y)*ease(18, -43, z)
-        length = (48+24*tuft)*(1-.97*jaw)*(1-.92*lining)
-        return d, length, .41+.38*tuft, (29+8*tuft)*(1-.85*lining)
+        length = (43+25*tuft+5*clavicle)*(1-.97*jaw)*(1-.92*lining)
+        return d, length, .39+.32*tuft, (27+5*tuft)*(1-.85*lining)
 
     g = Grid(80, 66, surface)
+    # Loft beneath the bib and the soft turn under the rib cage. Keep
+    # the grain and the dyed shapes on the original cut of cloth.
+    g.groom_rest = g.p.copy()
+    x, y, z = g.p.T
+    chest = np.exp(-((y-1252)/90)**2)
+    roll = np.exp(-((y-1147)/43)**2)
+    flare = np.exp(-((abs(x)-90)/78)**2)
+    pad = (12+9*flare)*chest-6*roll
+    g.p += (pad*ease(33, 150, z))[:, None]*g.n
+    g.normals()
+    round_yoke(g)
     weights = skin([(911, "hips"), (1048, "spine"), (1170, "chest"), (1338, "upperChest"),
                     (1478, "neck"), (1610, "head")], g.p[:, 1])
-    coat.patch(g, weights, paint, comb, (736, 524), 1.05)
+    # Carry the top of the bodice with the clavicle, just like the
+    # adjoining sleeve, while leaving room for the arm below the fold.
+    x, y, _ = g.p.T
+    for s, side in ((1, "left"), (-1, "right")):
+        w = ease(110, 170, s*x)*ease(1255, 1340, y)*ease(1478, 1440, y)
+        for key in ("chest", "upperChest", "neck"):
+            weights[key] *= 1-w
+        weights[side+"Shoulder"] = w
+    # Metres of uncompressed pile, usable foam travel and the sewn margins.
+    coat.patch(g, weights, paint, comb, (736, 524), 1.05, padding=(.019, .022, .19, .24))
     if coat.scale > 0:
         chest_ruff(coat)
 
@@ -148,12 +220,30 @@ def leg(coat, s, side):
     def groom(p, u, v):
         x, y, z = p.T
         shank = ease(148, 261, y)
-        return xyz(.075*np.sin(y/28), -1, -.23*np.sin(PI*v)), 29+26*shank, .5, 27+8*shank
+        # The grain fans over the haunch, turns in above the knee and
+        # rolls out again along the calf. Follow the local circumference.
+        a = (u-.5)*2*PI
+        thigh = np.exp(-((y-735)/162)**2)
+        knee = np.exp(-((y-536)/99)**2)
+        turn = .42*thigh-.32*knee+.18*np.exp(-((y-344)/102)**2)
+        flow = xyz(s*turn*np.cos(a), -1, -turn*np.sin(a))
+        return flow, 28+22*shank-7*knee+4*thigh, .45-.12*knee, 24+6*shank
 
     g = Grid(58, 56, surface, flip=s<0)
+    g.groom_rest = g.p.copy()
+    a = (g.u-.5)*2*PI
+    y = g.p[:, 1]
+    # Plush sweeps from the outside of the haunch toward the kneecap.
+    pad = 18*np.exp(-((y-673-70*np.sin(a))/118)**2)*ease(-.46, .86, np.cos(a-.39))
+    crease = 12*np.exp(-((y-488+26*np.sin(a))/50)**2)
+    calf = 11*np.exp(-((y-352)/91)**2)*ease(.51, -.85, np.cos(a+.52))
+    # Keep the front of the knee on its original support plane.
+    support = ease(.58, .91, np.cos(a))*ease(104, 40, abs(y-476))
+    g.p += ((pad-crease+calf)*(1-support))[:, None]*g.n
+    g.normals()
     weights = skin([(96, side+"Foot"), (184, side+"LowerLeg"), (448, side+"LowerLeg"),
                     (626, side+"UpperLeg"), (792, side+"UpperLeg"), (940, "hips")], g.p[:, 1])
-    coat.patch(g, weights, paint, groom, (480, 452), .97)
+    coat.patch(g, weights, paint, groom, (480, 452), .97, padding=(.022, .029, .14, .18))
 
 
 arm_shape = curve([
@@ -177,9 +267,7 @@ def sleeve(coat, s, side):
         x, y, z = p.T
         x = abs(x)
         outer = (y-1397)*.01
-        top = 216+.37*(y-1378)-16*ease(46,114,z)
-        col = mix(WHITE, INK, ease(top+18, top+6, x))
-        col = mix(col, GOLD, ease(32, 25, abs(x-top+1))*ease(1275, 1332, y))
+        col = yoke(p)
         # Each band wraps across the triceps with an open inner seam.
         for start, slope, r in [(309, .34, 34), (408, .34, 30), (556, -.37, 31)]:
             centre = start+slope*(y-1400)+12*np.sin(z*.025+.05*start)
@@ -198,13 +286,20 @@ def sleeve(coat, s, side):
         outer = ease(1325, 1430, y)
         # Taper the white cuff into the mitt behind its main pad.
         pad = ease(694, 746, abs(x))*ease(1421, 1378, y)
-        return xyz(s, -.24+.15*np.sin(x/38), -.16), (28+18*outer)*(1-pad), .44, 24+4*outer
+        elbow = np.exp(-((abs(x)-468)/68)**2)
+        a = (u-.5)*2*PI
+        turn = -.22+.42*elbow
+        axis = xyz(s, turn*np.cos(a), -turn*np.sin(a))
+        d = mix(shoulder_flow(p), axis, ease(195, 315, abs(x)))
+        length = (28+18*outer-7*elbow)*(1-pad)
+        return d, length, .4-.1*elbow, 22+4*outer
 
     g = Grid(48, 54, surface, flip=s>0)
-    weights = skin([(110, "upperChest"), (170, side+"Shoulder"), (258, side+"UpperArm"),
+    round_yoke(g)
+    weights = skin([(110, "upperChest"), (170, side+"Shoulder"), (278, side+"UpperArm"),
                     (391, side+"UpperArm"), (530, side+"LowerArm"),
                     (679, side+"LowerArm"), (750, side+"Hand")], abs(g.p[:,0]))
-    coat.patch(g, weights, paint, groom, (380, 440), 1.25)
+    coat.patch(g, weights, paint, groom, (380, 440), 1.25, padding=(.016, .018, .23, .14))
 
 
 def tail(model, coat):
@@ -223,17 +318,17 @@ def tail(model, coat):
 
     g = tube(knots, 32, 70, radius, reference=(0, 0, 1))
     bones = skin([(k/6, f"Tail{k:02}") for k in range(7)], g.v)
-    coat.patch(g, bones, paint, groom, (208, 584), 1.1)
+    coat.patch(g, bones, paint, groom, (208, 584), 1.1, padding=(.021, .009, .13, .12))
 
 
 def body(model, coat):
     from paws import foot
-    from mitts import hand, pad_material
+    from mitts import hand
     trunk(coat)
     tail(model, coat)
-    claws = model.material("Tiger • Onyx claw", "15141a", .47)
+    claws = model.fabric("Tiger • Onyx claw", .58, "15141a", sheen=([.065, .063, .075], .59))
     pads = model.material("Tiger • Pads", "75534b", .77)
-    blush = pad_material(model)
+    blush = model.fabric("Tiger • Blush minky", .48, sheen=([.39, .27, .25], .64))
     for s, side in ((1, "left"), (-1, "right")):
         sleeve(coat, s, side)
         leg(coat, s, side)

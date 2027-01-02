@@ -108,7 +108,7 @@ export function motionClips(){
   }
   const {bone}=rig
   const feet=sides.map(([side])=>bone(side+'Foot'))
-  const support=footSupport(!!rig.garment||!!rig.sole,[],rig.sole)
+  const support=footSupport(!!rig.garment||!!rig.sole,[],rig.sole,bone)
   const height=()=>Math.min(...feet.map(support))
   const floor=height()
   // Matching hip heights does not match femur/shin proportions. Remove

@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import {createHash} from 'node:crypto'
 import sleeve from '../model/live/arm-poses.json' with {type:'json'}
 import elbow from '../model/live/elbow-poses.json' with {type:'json'}
-import {profileKey,validFibreCards,validFibreTransport} from '../model/live/avatar-profile.mjs'
+import {profileKey,validFibreCards,validFibreTransport,validPadding} from '../model/live/avatar-profile.mjs'
 
 const tiger={
  torso:[['upperChest',.298],['chest',.271],['spine',.262],['hips',.287]],
@@ -58,6 +58,14 @@ function exportedGroom(doc){
     bed.some(i=>!Number.isInteger(i)||fur.patches.some(p=>p[0]===i)||
      !doc.accessors[primitive(i)?.attributes.COLOR_0])))
   throw Error('Invalid undercoat nodes')
+ const pad=fur.padding
+ if(pad&&(!bed?.includes(pad.base)||!fur.patches.some(([i])=>i===pad.fringe)||
+    !validPadding(pad,doc.accessors[primitive(pad.base).attributes.POSITION]?.count)||
+    [pad.base,pad.fringe].some(i=>{
+     const a=primitive(i).attributes,binding=doc.accessors[a._PILE]
+     return binding?.type!=='VEC4'||!binding.normalized||binding.componentType!==5121||
+      binding.count!==doc.accessors[a.POSITION]?.count
+    })))throw Error('Invalid padding profile')
  return fur
 }
 

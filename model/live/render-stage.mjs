@@ -282,7 +282,7 @@ export async function createStage(canvas,width,signal,lost){
   rig.fitHarness(harness)
   if(rig.hasFur){
    const distance=camera.position.distanceTo(rig.bone('head').getWorldPosition(point))
-   rig.groom(.5*canvas.height*camera.projectionMatrix.elements[5]/Math.max(.1,distance))
+   rig.groom(.5*canvas.height*camera.projectionMatrix.elements[5]/Math.max(.1,distance),motion?.dt)
    furOutput??=createFurOutput(renderer,scene,camera)
    furOutput.draw()
   }else renderer.render(scene,camera)

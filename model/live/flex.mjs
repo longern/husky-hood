@@ -139,9 +139,11 @@ export function flexDriver(suit,bone,{sleeve,elbow}={}){
 
 // Project the boot's support points onto world up. The tiger's samples
 // include the claws and the rolling toe cap, relative to its own ankle.
-export function footSupport(fitted=true,extra=[],samples=sole){
+export function footSupport(fitted=true,extra=[],samples=sole,bone){
  const points=samples.concat(extra)
  const localUp=new Vector3(),p=new Vector3(),q=new Quaternion()
+ const toes=bone&&points.some(p=>p[3]>0)?sides.map(([side])=>bone(side+'Toes')):null
+ const delta=new Vector3()
  return (foot,i)=>{
   foot.getWorldPosition(p)
   if(!fitted)return p.y
@@ -149,8 +151,22 @@ export function footSupport(fitted=true,extra=[],samples=sole){
   // Support points relative to the ankle, in mm.
   // Mirror the offset (not the slope) for the other boot.
   const n=localUp.set(0,1,0).applyQuaternion(q.invert())
+  // Transform the support plane into toe space once, then blend the
+  // two projected heights with the same weights as the skinned shoe.
+  const toe=toes?.[i]
+  const flex=toe?.parent===foot
+  let pivot=0
+  if(flex){
+   delta.copy(n).applyQuaternion(q.copy(toe.quaternion).invert()).sub(n)
+   pivot=1000*delta.dot(toe.position)
+  }
   let h=Infinity
-  for(const point of points)h=Math.min(h,(i?-n.x:n.x)*point[0]+n.y*point[1]+n.z*point[2])
+  for(const point of points){
+   const x=i?-point[0]:point[0],y=point[1],z=point[2]
+   let d=n.x*x+n.y*y+n.z*z
+   if(flex&&point[3])d+=point[3]*(delta.x*x+delta.y*y+delta.z*z-pivot)
+   h=Math.min(h,d)
+  }
   return p.y+.001*h
  }
 }
@@ -163,7 +179,7 @@ export function legDriver(bone, fitted=true,samples){
  const restX=root.position.x,restZ=root.position.z
  const ankles=feet.map(foot=>foot.getWorldPosition(new Vector3()))
  const centreZ=(ankles[0].z+ankles[1].z)*.5-restZ
- const height=footSupport(fitted,[],samples),q=new Quaternion()
+ const height=footSupport(fitted,[],samples,bone),q=new Quaternion()
  const floor=Math.min(...feet.map(height))
  const counter=new Quaternion(),vertical=new Vector3(0,1,0)
  return (legs,yaw=0)=>{

@@ -36,12 +36,12 @@ def iris_texture():
     sclera = mix(colors("dbe6fb"), colors("947785"), ease(-30,27,y))
     sclera *= (.80+.20*ease(.97,1.13,r0))[:,:,None]
     eye = mix(iris, sclera, ease(.977,1.024,r))
-    # A soft, angled reflection is part of the physical print. Keep
-    # that detail legible in VRM viewers without an environment map.
-    glint = (abs((x+8.7-.13*(y-16))/9.7)**2.46+abs((y-17.9-.21*x)/7.5)**2.46)**(1/2.46)
-    eye = mix(eye, colors("fff4eb"), .41*ease(1.12,.58,glint)+.054*ease(1.9,.61,glint))
+    # Leave a small, subdued catchlight in the artwork for unlit players.
+    # The larger reflection comes from the surface and follows the camera.
+    glint = (abs((x+8.7-.13*(y-16))/7.2)**2.46+abs((y-17.9-.21*x)/5.65)**2.46)**(1/2.46)
+    eye = mix(eye, colors("fff4eb"), .31*ease(1.12,.58,glint)+.038*ease(1.9,.61,glint))
     lower = np.hypot((x-22.8)/4.3,(y+17-.39*(x-23))/3.7)
-    eye = mix(eye, colors("fff1de"), .42*ease(1.03,.25,lower))
+    eye = mix(eye, colors("fff1de"), .24*ease(1.03,.25,lower))
     weave = np.sin(x*4.6+y*.23)*np.sin(y*4.6-x*.23)
     return srgb(eye*(1+.081*weave+.020*grain)[:,:,None])
 
@@ -73,11 +73,11 @@ def lens_mesh(surface, flip):
 
 
 def eyes(model, coat):
-    eye = model.material("Tiger • Amber iris", image=iris_texture(), roughness=.214)
+    eye = model.material("Tiger • Amber iris", image=iris_texture(), roughness=.20)
     # Clear-coated mesh print. The optional glTF factor softens panel
     # reflections without requiring a special lamp or a runtime shader.
     model.doc["extensionsUsed"].append("KHR_materials_specular")
-    model.doc["materials"][eye]["extensions"] = {"KHR_materials_specular": {"specularFactor": .63}}
+    model.doc["materials"][eye]["extensions"] = {"KHR_materials_specular": {"specularFactor": .52}}
     skin = model.velvet
     for s, blink in [(1, "blinkLeft"), (-1, "blinkRight")]:
         def disk(u, v, gx=0, gy=0):

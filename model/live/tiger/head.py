@@ -320,9 +320,12 @@ def ears(coat, s):
         x, y, z = p.T
         inner = ease(.6, .78, v)
         edge = ease(213, 172, y-H)
-        length = 12+edge*11-inner*7
+        # Clip the lining to a fine nap. Only the small white fan at the
+        # inner fold projects across the hollow of the ear.
+        length = (12+edge*11)*(1-inner)+inner*(4+edge*2)
         wave = np.sin(8*PI*u+v*6+.22*s)
-        return xyz(s*(.58-1.02*inner+.22*wave), .85-1.15*inner, -.48+1.3*inner), length, .54, 9+edge*6
+        flow = xyz(s*(.58-1.02*inner+.22*wave), .85-1.15*inner, -.48+1.3*inner)
+        return flow, length, .54-.16*inner, (7+edge*6)*(1-.58*inner)
 
     coat.patch(Grid(64, 38, surface, flip=s>0), "head", paint, groom, (280, 184), 3.8, "Crown")
 
@@ -331,6 +334,8 @@ def ears(coat, s):
 
     g = sphere([s*185, H+138, 86], [13, 31, 11], 24, 20,
                lambda x,y,z: xyz(x*(.95-.35*y)+s*.44*y, y, z-.6*y))
+    opening = unit(np.array([s*np.sin(yaw), .22, np.cos(yaw)]))
+    g.pile_normal = np.broadcast_to(opening, g.p.shape)
     coat.grow(g, coat.model.weights("head", len(g.p)), lambda *_: WHITE, tufts, 16, "Crown")
 
     def lining(u,v):
@@ -341,6 +346,7 @@ def ears(coat, s):
         return flow, (16+53*np.sin(u*PI))*ease(1,.73,v),.55,9
 
     fringe = Grid(40,12,lining,flip=s>0,wrap=False)
+    fringe.pile_normal = np.broadcast_to(opening, fringe.p.shape)
     coat.grow(fringe, coat.model.weights("head",len(fringe.p)), lambda *_: WHITE,silk,29,"Crown")
 
 
@@ -437,18 +443,25 @@ def forehead(model, coat):
     # Feather the short forehead into the longer locks. Keep the dark
     # point on the crown clear of overlapping white fibres.
     def ridge(u, v):
-        y = 152+41*v
+        y = 146+49*v
         x = (2*u-1)*head_curve(y)[:,0]*.87
         return xyz(x, H+y, skull_z(x,y))
 
     def loft(p, u, v):
         x, y, _ = p.T
         part = .48*np.sin(.086*x+.041*(y-H))+.28*np.sin(.11*x-.07*(y-H))
-        lift = ease(0, .46, v)*ease(1, .77, v)*ease(3, 32, abs(x))
-        return xyz(.004*x+part, 1, -.31), (26+12*part)*lift, .81, 12
+        # Carry the forehead pile over the horizon of the skull. Open the
+        # centre part only above the tip of the dark marking.
+        lift = ease(0, .40, v)*ease(1, .78, v)
+        lift *= np.maximum(ease(4, 26, abs(x)), ease(.46, .67, v))
+        # The dark embroidery is clipped short. Only the surrounding
+        # white pile grows into the crest, even with glTF alpha testing.
+        lift *= ease(.15, .93, head_paint(p, u, v)[:, 0])
+        return xyz(.002*x+.45*part, 1, .26), (49+13*part)*lift, 1.76, 16
 
     bridge = Grid(52, 14, ridge, wrap=False)
-    coat.grow(bridge,model.weights("head",len(bridge.p)),head_paint,loft,16,"Crown")
+    bridge.pile_normal = unit(bridge.n+np.array([0, 0, 1.22]))
+    coat.grow(bridge,model.weights("head",len(bridge.p)),head_paint,loft,11.6,"Crown")
 
 
 def cheek(model, coat, s):
@@ -507,6 +520,9 @@ def ruff(coat):
             return d, length*(1.15-.33*v), slope, radius*.73
 
         g = tube(knots, 24, 17, section)
+        # A guide tube is a volume of fur, not a solid horn. Transport
+        # the broad skull normal through it for softer light at the tips.
+        g.pile_normal = unit((g.p-[0, H, 50])/np.square([214, 184, 152]))
         coat.grow(g, coat.model.weights("head", len(g.p)), lambda *_: tint, flow, density, "Crown", guide=guide)
 
     # Short, swept crowns are staggered like overlapping tufts of fleece.
